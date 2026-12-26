@@ -7,7 +7,7 @@ description: "Open a pull request or merge a worktree locally, then remove it."
 
 Create the pull request or merge request from the **Git** menu. Soviff pushes the branch if needed. You can have the title and description written for you and edit them.
 
-**Settings → Git** has defaults: create as a draft, use the repository's template and open the page afterwards. Follow discussions and checks in [Tasks](/docs/guides/integrations/github-gitlab/).
+**Settings → Git** has defaults: create as a draft, use the repository's template and open the page afterwards. Open [GitLab or GitHub](/docs/guides/integrations/github-gitlab/) to follow discussions and checks.
 
 ## Locally
 

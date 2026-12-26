@@ -12,7 +12,7 @@ import {
   makeTab,
 } from "../../entities/workspace-layout/model/tabs-store";
 import { useRouterStore } from "../../shared/router/hash-router";
-import { outsideActiveSpace } from "../../entities/space/model/spaces";
+import { outsideActiveSpace, projectSpaceName } from "../../entities/space/model/spaces";
 import { openAgentSession } from "../session-history/open-session";
 import type { AgentSession } from "../session-history/session-library";
 import { spaceOrder, type Target } from "./ranking";
@@ -46,6 +46,7 @@ export function catalog() {
     if (!p || p.hiddenAt || w.isArchived) continue;
     const info = {
       project: p.id,
+      space: outside(p.id) ? projectSpaceName(p.id) : undefined,
       outside: outside(p.id),
       workspace: w.id,
       current: route.screen === "workspaces" && route.workspaceId === w.id,
@@ -121,6 +122,7 @@ export function catalog() {
       agent: chat.provider,
       workspace: w.id,
       project: p.id,
+      space: outside(p.id) ? projectSpaceName(p.id) : undefined,
       outside: outside(p.id),
       section: "Chats",
       title: chatDisplayTitle(chat.title),
@@ -147,6 +149,7 @@ export function catalog() {
       targets.push({
         id: "project:" + p.id,
         project: p.id,
+        space: outside(p.id) ? projectSpaceName(p.id) : undefined,
         outside: outside(p.id),
         workspace: w.workspace,
         title: p.displayName,
@@ -158,6 +161,7 @@ export function catalog() {
         targets.push({
           id: "group:" + p.projectGroupId,
           project: p.id,
+          space: outside(p.id) ? projectSpaceName(p.id) : undefined,
           outside: outside(p.id),
           workspace: w.workspace,
           title: p.projectGroupName || p.projectGroupId,
@@ -184,6 +188,7 @@ export function sessionTargets(sessions: AgentSession[]) {
       agent: session.agent,
       workspace: workspace.id,
       project: project.id,
+      space: outside(project.id) ? projectSpaceName(project.id) : undefined,
       outside: outside(project.id),
       section: "Agent Sessions",
       title: session.title || msg("Untitled session"),

@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Columns3, List, Loader2, Plus } from "lucide-react";
+import { CalendarClock, Columns3, List, Plus } from "lucide-react";
 import { useRefresh } from "@/components/ui/refresh-icon";
-import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
+import { useTaskWorkspaces } from "../use-task-workspaces";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { Button } from "../../../shared/ui/button";
+import { SkeletonRows } from "../../../shared/ui/skeleton";
 import { SelectField } from "../../../shared/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "../../../shared/ui/toggle-group";
 import { RailPageHeader, RailPagePrimaryButton, RailPageRefreshButton } from "../../rail-page/RailPage";
 import { JiraIcon } from "../../settings/ui/integrations/JiraIcon";
-import { useAccountSwitch } from "../HostedAccounts";
+import { reportAccount } from "../../../features/spaces/connections";
+import { SpaceConnection } from "../../../features/spaces/SpaceConnection";
 import { TaskEmpty } from "../TaskEmpty";
 import { jiraApi } from "./api";
 import { findIssueWorkspaces, loadJiraState, loadSavedProjectKey, loadSavedViewMode, saveJiraState, saveSelectedProjectKey, saveViewMode } from "./helpers";
@@ -30,8 +32,10 @@ import { JiraProjectPicker } from "./JiraProjectPicker";
 import { JiraStartChat } from "./JiraStartChat";
 import { JiraWorkDialog, type WorkEntry } from "./JiraWorkDialog";
 import { formatDuration, isoDate, weekStart } from "./time";
-import type { JiraIssue, JiraSiteSummary, JiraViewMode } from "./types";
+import type { JiraIssue, JiraProject, JiraViewMode } from "./types";
 import "./jira.css";
+
+const noProjects: JiraProject[] = [];
 
 function TodayChip({ siteId, onOpen }: { siteId: string; onOpen: () => void }) {
   const today = isoDate(new Date());
@@ -47,46 +51,13 @@ function TodayChip({ siteId, onOpen }: { siteId: string; onOpen: () => void }) {
   );
 }
 
-export function JiraTasksView({ headerScope, activeSite = "" }: { headerScope?: React.ReactNode; activeSite?: string }) {
-  const status = useQuery({
-    queryKey: ["jira-connection-status"],
-    staleTime: 30_000,
-    queryFn: ({ signal }) => jiraApi.status(signal),
-  });
-  const { refresh, refreshing } = useRefresh(() => status.refetch());
-  if (status.data?.connected)
-    return <ConnectedJira key={activeSite} headerScope={headerScope} activeSite={status.data.activeSiteId ?? activeSite} sites={status.data.sites} />;
-  return (
-    <>
-      <RailPageHeader title={msg("Tasks")} scope={headerScope}>
-        <RailPageRefreshButton label={msg("Refresh")} busy={refreshing} onRefresh={() => void refresh()} />
-      </RailPageHeader>
-      {status.isLoading ? (
-        <div className="loading-cue mt-4 flex items-center justify-center py-14"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
-      ) : status.error ? (
-        <TaskEmpty kind="error" title={msg("Could not connect to Jira")} description={String(status.error)} action={msg("Retry")} onAction={() => void refresh()} />
-      ) : (
-        <TaskEmpty
-          kind="issues"
-          title={msg("Connect your Jira site")}
-          description={msg("Work with your board, log time and start chats from issues without opening Jira.")}
-          action={msg("Connect Jira")}
-          onAction={() => useRouterStore.getState().navigate({ screen: "settings", settingsSection: "integrations" })}
-        />
-      )}
-    </>
-  );
-}
-
-function ConnectedJira({ headerScope, activeSite, sites }: { headerScope?: React.ReactNode; activeSite: string; sites: JiraSiteSummary[] }) {
+export function JiraTasksView({ siteId: site, spaceId }: { siteId: string; spaceId: string }) {
   const client = useQueryClient();
-  const { change, busy } = useAccountSwitch();
-  const workspacesById = useWorkspacesStore((state) => state.byId);
-  const [siteId, setSiteId] = useState(activeSite);
-  const site = siteId === "all" ? activeSite : siteId;
+  const workspaces = useTaskWorkspaces();
+  const stateKey = spaceId + ":" + site;
   const [view, setView] = useState<JiraViewMode>(loadSavedViewMode);
-  const [board, setBoard] = useState<JiraBoardChoice | null>(() => loadJiraState("board", activeSite, null));
-  const [projectKey, setProjectKey] = useState(() => loadSavedProjectKey(activeSite));
+  const [board, setBoard] = useState<JiraBoardChoice | null>(() => loadJiraState("board", stateKey, loadJiraState("board", site, null)));
+  const [projectKey, setProjectKey] = useState(() => loadSavedProjectKey(stateKey));
   const [selected, setSelected] = useState<JiraIssue | null>(null);
   const [page, setPage] = useState<{ target: JiraIssueTarget; initial?: JiraIssue } | null>(null);
   const [chatIssue, setChatIssue] = useState<JiraIssue | null>(null);
@@ -98,30 +69,29 @@ function ConnectedJira({ headerScope, activeSite, sites }: { headerScope?: React
   const incoming = useJiraTarget((state) => state.target);
   useEffect(() => {
     if (!incoming) return;
-    setPage({ target: incoming });
+    setPage({ target: { ...incoming, siteId: incoming.siteId || site } });
     useJiraTarget.setState({ target: null });
-  }, [incoming]);
+  }, [incoming, site]);
 
   const projectsQuery = useQuery({
-    queryKey: ["jira-projects", siteId],
+    queryKey: ["jira-projects", site],
     staleTime: 60_000,
-    queryFn: ({ signal }) => jiraApi.listProjects(siteId, signal),
+    queryFn: ({ signal }) => jiraApi.listProjects(site, signal),
   });
-  const projects = useMemo(() => (projectsQuery.data ?? []).map((project) => {
-    if (siteId !== "all") return project;
-    const owner = sites.find((item) => item.id === project.siteId);
-    return { ...project, siteName: [owner?.displayName || project.siteName, owner?.email].filter(Boolean).join(" · ") };
-  }), [projectsQuery.data, siteId, sites]);
-  const filterProjects = siteId === "all" ? [...new Map(projects.map((project) => [project.key, project])).values()] : projects;
+  const projects = projectsQuery.data ?? noProjects;
   useEffect(() => {
     if (!projects.length || !projectKey || projects.some((project) => project.key === projectKey)) return;
     setProjectKey("");
-    saveSelectedProjectKey("", siteId);
-  }, [projects, projectKey, siteId]);
+    saveSelectedProjectKey("", stateKey);
+  }, [projects, projectKey, stateKey]);
+
+  useEffect(() => {
+    if (!projectsQuery.isPending) reportAccount("Jira", site, projectsQuery.error, projectsQuery.error ? projectsQuery.errorUpdatedAt : projectsQuery.dataUpdatedAt);
+  }, [projectsQuery.isPending, projectsQuery.error, projectsQuery.errorUpdatedAt, projectsQuery.dataUpdatedAt, site]);
 
   const boards = useQuery({
     queryKey: ["jira-boards", site, ""],
-    enabled: view === "board" && siteId !== "all" && !board,
+    enabled: view === "board" && !board,
     staleTime: 60_000,
     retry: false,
     queryFn: ({ signal }) => jiraApi.boards(site, "", signal),
@@ -129,7 +99,7 @@ function ConnectedJira({ headerScope, activeSite, sites }: { headerScope?: React
   const pickBoard = (next: JiraBoardChoice) => {
     setSelected(null);
     setBoard(next);
-    saveJiraState("board", site, next);
+    saveJiraState("board", stateKey, next);
   };
   const only = boards.data?.length === 1 ? boards.data[0] : undefined;
   useEffect(() => {
@@ -167,6 +137,7 @@ function ConnectedJira({ headerScope, activeSite, sites }: { headerScope?: React
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector('[data-state="open"][role="dialog"], [role="menu"]')) return;
       const field = document.activeElement;
+      if (field?.closest(".task-agent-panel, [contenteditable=true]")) return;
       if (field instanceof HTMLElement && field.matches("input, textarea") && (field as HTMLInputElement).value) return field.blur();
       escape.current();
     };
@@ -175,49 +146,29 @@ function ConnectedJira({ headerScope, activeSite, sites }: { headerScope?: React
   }, [!!shown]);
 
   const reviewsFor = (issue: JiraIssueTarget) =>
-    findIssueWorkspaces({ key: issue.key, url: "" }, Object.values(workspacesById)).filter((workspace) => workspace.review?.url);
-  const onBoard = view === "board" && siteId !== "all" && !!board?.id;
-  const choosing = view === "board" && siteId !== "all" && !board && (boards.isLoading || (boards.data?.length ?? 0) > 1);
+    findIssueWorkspaces({ key: issue.key, url: "" }, workspaces).filter((workspace) => workspace.review?.url);
+  const onBoard = view === "board" && !!board?.id;
+  const choosing = view === "board" && !board && (boards.isLoading || (boards.data?.length ?? 0) > 1);
   const backLabels: Record<JiraViewMode, string> = { board: msg("Board"), list: msg("List"), time: msg("My work") };
 
   return (
     <div className="jira-page flex min-h-0 flex-1 flex-col overflow-hidden">
       <RailPageHeader
-        title={msg("Tasks")}
+        title={msg("Jira")}
         scope={
           <>
-            {headerScope}
-            {sites.length > 1 && (
-              <SelectField
-                size="xs"
-                className="max-w-45 min-w-0"
-                aria-label={msg("Jira site")}
-                value={siteId}
-                disabled={busy}
-                onValueChange={async (value) => {
-                  if (value !== "all" && value !== activeSite) return void (await change("Jira", "select", value));
-                  setPage(null);
-                  setSelected(null);
-                  setSiteId(value);
-                  setProjectKey(loadSavedProjectKey(value));
-                }}
-                options={[
-                  { value: "all", label: msg("All Jira sites") },
-                  ...sites.map((item) => ({ value: item.id, label: [item.displayName, item.email].filter(Boolean).join(" · ") })),
-                ]}
-              />
-            )}
-            {view === "board" && siteId !== "all" && <JiraBoardPicker siteId={site} board={board} choosing={choosing} onSelect={(next) => { setPage(null); pickBoard(next); }} />}
+            <SpaceConnection service="Jira" />
+            {view === "board" && <JiraBoardPicker siteId={site} board={board} choosing={choosing} onSelect={(next) => { setPage(null); pickBoard(next); }} />}
             {(view === "list" || (view === "board" && !onBoard && !choosing)) && (
               <JiraProjectPicker
-                projects={filterProjects}
+                projects={projects}
                 selectedProjectKey={projectKey}
                 loading={projectsQuery.isLoading}
                 onSelect={(key) => {
                   setPage(null);
                   setSelected(null);
                   setProjectKey(key);
-                  saveSelectedProjectKey(key, siteId);
+                  saveSelectedProjectKey(key, stateKey);
                 }}
               />
             )}
@@ -248,8 +199,7 @@ function ConnectedJira({ headerScope, activeSite, sites }: { headerScope?: React
         />
       )}
       <div className="relative flex min-h-0 min-w-0 flex-1" hidden={!!page}>
-        <JiraProgress active={busy} />
-        {view === "time" ? (
+                {view === "time" ? (
           <JiraMyWork key={site} siteId={site} onEntry={(next) => setEntry({ siteId: site, entry: next })} />
         ) : choosing ? (
           boards.isLoading ? <JiraBoardSkeleton /> : (
@@ -266,7 +216,7 @@ function ConnectedJira({ headerScope, activeSite, sites }: { headerScope?: React
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {onBoard
               ? <JiraBoardView key={site + board!.id} siteId={site} boardId={board!.id} selected={selected} move={move} chatsFor={chatsFor} actions={actions} />
-              : <JiraIssueBrowser key={view + siteId} siteId={siteId} projectKey={projectKey} view={view} selected={selected} move={move} chatsFor={chatsFor} actions={actions} />}
+              : <JiraIssueBrowser key={view + site} siteId={site} projectKey={projectKey} view={view} selected={selected} move={move} chatsFor={chatsFor} actions={actions} />}
           </div>
         )}
         {selected && view !== "time" && (

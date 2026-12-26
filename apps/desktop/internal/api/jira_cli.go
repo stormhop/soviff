@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"regexp"
 	"slices"
 	"strconv"
@@ -25,16 +24,19 @@ func jiraIssueRow(issue jira.Issue) map[string]any {
 	return row
 }
 
-func (h *Harness) cliJira(ctx context.Context, command string, f orchestration.Flags) (any, error) {
-	if slices.Contains([]string{"comment", "move", "create"}, command) && !h.currentAppSettings().AgentJiraWrites {
-		return nil, orchestration.Fail("disabled", "Agents cannot change Jira issues. The user can allow it in Settings → Integrations")
-	}
-	entries, err := jiraClientsForSite(ctx, "")
+func (h *Harness) cliJira(ctx context.Context, caller, command string, f orchestration.Flags) (any, error) {
+	project, err := h.callerProject(caller)
 	if err != nil {
 		return nil, err
 	}
-	if len(entries) == 0 {
-		return nil, errors.New("Connect Jira in Settings → Integrations")
+	change := slices.Contains([]string{"comment", "move", "create"}, command)
+	space, err := agentSpace(h.currentAppSettings(), project, "Jira", change)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := jiraClientsForSite(ctx, space.Accounts["Jira"])
+	if err != nil {
+		return nil, err
 	}
 	return runJiraCommand(ctx, entries[0].client, command, f)
 }

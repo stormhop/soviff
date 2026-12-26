@@ -244,33 +244,24 @@ export function formatRelativeDate(iso?: string, locale?: string): string {
   }
 }
 
-export function issueMatchesWorkspace(
-  issue: Pick<JiraIssue, "key" | "url">,
-  workspaces: ReadonlyArray<{
-    isArchived?: boolean;
-    branch?: string;
-    linkedItems?: ReadonlyArray<{ url?: string; identifier?: string }>;
-  }>,
-): boolean {
-  const keyLower = issue.key.toLowerCase();
-  const urlLower = (issue.url || "").toLowerCase();
-  for (const ws of workspaces) {
-    if (ws.isArchived) continue;
-    if (ws.branch && ws.branch.toLowerCase().includes(keyLower)) {
-      return true;
-    }
-    if (ws.linkedItems) {
-      for (const item of ws.linkedItems) {
-        if (item.identifier && item.identifier.toLowerCase() === keyLower) {
-          return true;
-        }
-        if (urlLower && item.url && item.url.toLowerCase() === urlLower) {
-          return true;
-        }
-      }
-    }
-  }
-  return false;
+type IssueWorkspace = {
+  isArchived?: boolean;
+  branch?: string;
+  linkedItems?: ReadonlyArray<{ url?: string; identifier?: string }>;
+};
+
+export function workspaceForIssue(issue: Pick<JiraIssue, "key" | "url">) {
+  const key = issue.key.toLowerCase();
+  const url = (issue.url || "").toLowerCase();
+  const branch = /^[a-z][a-z0-9_]*-\d+$/.test(key) ? new RegExp(`(?:^|[^a-z0-9])${key}(?![a-z0-9])`, "i") : undefined;
+  return (ws: IssueWorkspace) => !ws.isArchived && (
+    !!(ws.branch && branch?.test(ws.branch)) ||
+    !!ws.linkedItems?.some((item) => item.identifier?.toLowerCase() === key || (url && item.url?.toLowerCase() === url))
+  );
+}
+
+export function issueMatchesWorkspace(issue: Pick<JiraIssue, "key" | "url">, workspaces: readonly IssueWorkspace[]) {
+  return workspaces.some(workspaceForIssue(issue));
 }
 
 export function sortJiraIssues(
@@ -549,27 +540,6 @@ export function groupJiraIssuesByStatus(
   return statusDirection === "desc" ? sorted.reverse() : sorted;
 }
 
-export function findIssueWorkspaces<
-  W extends {
-    id: string;
-    isArchived?: boolean;
-    branch?: string;
-    displayName?: string;
-    path?: string;
-    linkedItems?: ReadonlyArray<{ url?: string; identifier?: string }>;
-  },
->(issue: Pick<JiraIssue, "key" | "url">, workspaces: readonly W[]): W[] {
-  const keyLower = issue.key.toLowerCase();
-  const urlLower = (issue.url || "").toLowerCase();
-  return workspaces.filter((ws) => {
-    if (ws.isArchived) return false;
-    if (ws.branch && ws.branch.toLowerCase().includes(keyLower)) return true;
-    if (ws.linkedItems) {
-      for (const item of ws.linkedItems) {
-        if (item.identifier && item.identifier.toLowerCase() === keyLower) return true;
-        if (urlLower && item.url && item.url.toLowerCase() === urlLower) return true;
-      }
-    }
-    return false;
-  });
+export function findIssueWorkspaces<W extends IssueWorkspace>(issue: Pick<JiraIssue, "key" | "url">, workspaces: readonly W[]): W[] {
+  return workspaces.filter(workspaceForIssue(issue));
 }

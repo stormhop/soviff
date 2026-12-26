@@ -6,37 +6,6 @@ export const MIN_TERMINAL_HEIGHT_PX = 24;
 export const MIN_TERMINAL_COLS = 8;
 export const MIN_TERMINAL_ROWS = 4;
 
-// Global split-drag resize hold: prevents spamming SIGWINCH to PTYs while dragging dividers.
-let holdDepth = 0;
-const releaseListeners = new Set<() => void>();
-
-export function beginTerminalResizeHold() {
-  holdDepth += 1;
-}
-
-export function endTerminalResizeHold() {
-  if (holdDepth <= 0) return;
-  holdDepth -= 1;
-  if (holdDepth === 0) {
-    for (const cb of Array.from(releaseListeners)) {
-      try {
-        cb();
-      } catch {}
-    }
-  }
-}
-
-export function isTerminalResizeHeld() {
-  return holdDepth > 0;
-}
-
-export function onTerminalResizeHoldEnd(cb: () => void): () => void {
-  releaseListeners.add(cb);
-  return () => {
-    releaseListeners.delete(cb);
-  };
-}
-
 export type ScrollAnchor = {
   bufferType: "normal" | "alternate";
   wasAtBottom: boolean;

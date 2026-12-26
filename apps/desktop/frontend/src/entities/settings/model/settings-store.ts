@@ -10,7 +10,7 @@ import type { Space, Team } from "../../session/model/generated";
 
 export type AppSettings = {
   onboarding?: OnboardingProgress;
- hostedReview:{sources:Record<string,boolean>;draft:boolean;open:boolean;template:boolean;jiraCasing:string};
+ hostedReview:{draft:boolean;open:boolean;template:boolean;jiraCasing:string};
   hiddenStatusSegments: string[];
   headerProviders: string[];
   usageDetailed: boolean;
@@ -125,9 +125,6 @@ export type AppSettings = {
   notifyDone: boolean;
   defaultEditor: EditorTarget;
   permissions: PermissionsSettings;
-  agentJiraWrites: boolean;
-  agentGitHubWrites: boolean;
-  agentGitLabWrites: boolean;
   mcpServers: MCPServer[];
 };
 
@@ -149,9 +146,12 @@ export type PermissionsSettings = {
 
 export type MCPServer = {
   name: string;
+  transport?: string;
   command: string;
   args: string[];
   env: Record<string, string>;
+  url?: string;
+  headers?: Record<string, string>;
   enabled: boolean;
 };
 
@@ -247,7 +247,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   suppressWhileFocused: true,
   notifyBell: true,
   notifyChecks: true,
-  hostedReview:{sources:{},draft:false,open:false,template:true,jiraCasing:"uppercase"},
+  hostedReview:{draft:false,open:false,template:true,jiraCasing:"uppercase"},
   terminalMiddleClickBehavior: "open",
   chatLinkClickBehavior: "actions",
   notificationSound: "System Default",
@@ -255,9 +255,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   notifyApproval: true,
   notifyDone: true,
   defaultEditor: "goland",
-  agentJiraWrites: false,
-  agentGitHubWrites: false,
-  agentGitLabWrites: false,
   permissions: { allowedTools: [], disallowedTools: [], rules: [] },
   mcpServers: [],
 };

@@ -23,6 +23,19 @@ type HostedAccount struct {
 	HTTP     *http.Client `json:"-"`
 }
 
+type HostedStatusError struct {
+	StatusCode int
+	text       string
+}
+
+func (e *HostedStatusError) Error() string { return e.text }
+
+func Unauthorized(err error) bool {
+	var hosted *HostedStatusError
+	var jira *HTTPStatusError
+	return errors.As(err, &hosted) && hosted.StatusCode == http.StatusUnauthorized || errors.As(err, &jira) && jira.StatusCode == http.StatusUnauthorized
+}
+
 type hostedKey struct{}
 
 func WithHosted(ctx context.Context, account HostedAccount) context.Context {
@@ -78,21 +91,11 @@ func (a HostedAccount) Request(ctx context.Context, method, path string, fields 
 	if etag != "" {
 		req.Header.Set("If-None-Match", etag)
 	}
-	client := http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if a.HTTP != nil {
-		client.Transport = a.HTTP.Transport
-	}
-	res, err := client.Do(req)
+	res, err := a.do(req, include)
 	if err != nil {
 		return nil, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode == 429 {
-		return nil, errors.New("API rate limit reached")
-	}
-	if res.StatusCode/100 != 2 && !(include && res.StatusCode == 304) {
-		return nil, fmt.Errorf("%s (%s): %s", a.Provider, a.Host, res.Status)
-	}
 	const limit = 32 << 20
 	raw, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil {
@@ -115,6 +118,91 @@ func (a HostedAccount) Request(ctx context.Context, method, path string, fields 
 		raw = append([]byte(header), raw...)
 	}
 	return raw, nil
+}
+
+func (a HostedAccount) do(req *http.Request, include bool) (*http.Response, error) {
+	client := http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if a.HTTP != nil {
+		client.Transport = a.HTTP.Transport
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode == http.StatusTooManyRequests {
+		res.Body.Close()
+		return nil, errors.New("API rate limit reached")
+	}
+	if res.StatusCode/100 != 2 && !(include && res.StatusCode == http.StatusNotModified) {
+		res.Body.Close()
+		return nil, &HostedStatusError{StatusCode: res.StatusCode, text: fmt.Sprintf("%s (%s): %s", a.Provider, a.Host, res.Status)}
+	}
+	return res, nil
+}
+
+func (a HostedAccount) RequestTail(ctx context.Context, path string, limit int) ([]byte, bool, error) {
+	if path == "" || limit < 1 || limit > 1<<20 {
+		return nil, false, errors.New("Unsupported hosted operation")
+	}
+	if a.Provider == "GitHub" {
+		return a.redirectedTail(ctx, path, limit)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+a.Host+"/api/v4/"+path, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	req.Header.Set("PRIVATE-TOKEN", a.Token)
+	res, err := a.do(req, false)
+	if err != nil {
+		return nil, false, err
+	}
+	defer res.Body.Close()
+	tail := NewLogTail(limit)
+	if _, err := io.Copy(tail, res.Body); err != nil {
+		return nil, false, err
+	}
+	return tail.Bytes(), tail.Truncated(), nil
+}
+
+func (a HostedAccount) redirectedTail(ctx context.Context, path string, limit int) ([]byte, bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	base := "https://" + a.Host + "/api/v3/"
+	if a.Host == "github.com" {
+		base = "https://api.github.com/"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	req.Header.Set("Authorization", "Bearer "+a.Token)
+	client := http.Client{CheckRedirect: func(next *http.Request, via []*http.Request) error {
+		if len(via) > 3 || next.URL.Scheme != "https" {
+			return errors.New("Unexpected redirect")
+		}
+		if next.URL.Host != via[0].URL.Host {
+			next.Header.Del("Authorization")
+		}
+		return nil
+	}}
+	if a.HTTP != nil {
+		client.Transport = a.HTTP.Transport
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, false, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, false, fmt.Errorf("%s (%s): %s", a.Provider, a.Host, res.Status)
+	}
+	tail := NewLogTail(limit)
+	if _, err := io.Copy(tail, res.Body); err != nil {
+		return nil, false, err
+	}
+	return tail.Bytes(), tail.Truncated(), nil
 }
 
 func (a HostedAccount) API(ctx context.Context, args ...string) ([]byte, error) {

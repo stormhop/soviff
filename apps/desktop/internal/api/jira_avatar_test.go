@@ -23,7 +23,7 @@ func TestJiraAvatarKeepsTokenOnTheSite(t *testing.T) {
 			return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {kind}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 		}
 		switch r.URL.Path {
-		case "/secure/useravatar":
+		case "/secure/useravatar", "/secure/relative":
 			return reply(200, "image/png", png)
 		case "/secure/moved", "/secure/stolen":
 			res, _ := reply(302, "text/html", "")
@@ -42,6 +42,8 @@ func TestJiraAvatarKeepsTokenOnTheSite(t *testing.T) {
 	}
 	for _, tc := range []struct{ address, kind, asked string }{
 		{"https://jira.example.test/secure/useravatar?avatarId=1", "image/png", "jira.example.test Bearer secret"},
+		{"/secure/useravatar?avatarId=2", "image/png", "jira.example.test Bearer secret"},
+		{"//jira.example.test/secure/relative", "image/png", "jira.example.test Bearer secret"},
 		{"https://jira.example.test/secure/moved", "image/png", "jira.example.test Bearer secret|secure.gravatar.com "},
 		{"https://jira.example.test/secure/stolen", "", "jira.example.test Bearer secret"},
 		{"https://jira.example.test/secure/vector", "image/svg+xml", "jira.example.test Bearer secret"},

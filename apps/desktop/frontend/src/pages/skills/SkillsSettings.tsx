@@ -11,6 +11,7 @@ import { useRefresh } from "../../shared/ui/refresh-icon";
 import { SkeletonRows } from "../../shared/ui/skeleton";
 import { RailPageFilters, RailPageRefreshButton, RailPageSearchInput } from "../rail-page/RailPage";
 import { SelectField } from "../../shared/ui/select";
+import { AgentAccess } from "../settings/ui/integrations/AgentAccess";
 import { SettingsGroup } from "../settings/ui/SettingsGroup";
 import { InstallSkillsDialog } from "./InstallSkillsDialog";
 import { NewSkillDialog } from "./NewSkillDialog";
@@ -192,6 +193,7 @@ export function SkillsSettings() {
           )}
         </>
       )}
+      <AgentAccess />
       {catalog.data && (
         <div className="flex items-center gap-1">
           <SourcesMenu sources={visibleSources(sources)} />

@@ -331,6 +331,19 @@
   }
 }
 
+.select-viewport[data-radix-select-viewport] {
+  scrollbar-width: thin;
+  scrollbar-gutter: auto;
+}
+.select-viewport[data-radix-select-viewport]::-webkit-scrollbar {
+  display: block;
+}
+@supports (font: -apple-system-body) {
+  .select-viewport[data-radix-select-viewport] {
+    scrollbar-width: auto;
+  }
+}
+
 @layer components {
   .menu-list-bounds {
     min-width: min(var(--menu-min-width, 11rem), var(--radix-popper-available-width, 100vw));

@@ -1,3 +1,4 @@
+const { chooseSource, connectSpaces } = require("./lib/task-navigation.cjs");
 const assert = require("node:assert/strict");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
@@ -97,7 +98,6 @@ async function run() {
     await page.route("**/api/integrations/accounts", (route) =>
       route.fulfill({
         json: {
-          active: { GitHub: "personal", GitLab: "work" },
           accounts: [
             { id: "personal", login: "alex", host: "github.com", provider: "GitHub" },
             { id: "work", login: "alex", host: "gitlab.com", provider: "GitLab" },
@@ -173,8 +173,9 @@ async function run() {
       });
     });
     await page.request.post(preview.url + "/api/settings/set", { data: { patch: { uiLanguage: language } } });
+    await connectSpaces(preview.url, { GitHub: "personal", GitLab: "work" });
     await page.goto(preview.url + "/#screen=tasks");
-    await page.locator('[data-task-source="github"]').click();
+    await chooseSource(page, "github");
     await page
       .locator('[data-slot="toggle-group-item"]')
       .filter({ hasText: /^Issues$/ })
@@ -289,12 +290,7 @@ async function run() {
     assert(calls.some((call) => call.action === "open-link" && /issues\/87/.test(call.text)));
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
-    await page.locator('[data-task-source="gitlab"]').click();
-    await page
-      .locator('[data-slot="toggle-group-item"]')
-      .filter({ hasText: /^Issues$/ })
-      .click();
-
+    await chooseSource(page, "gitlab-issues");
     await page.getByText("Наследование скриптов в коллекции").first().click();
     await dialog.getByRole("alert").filter({ hasText: "Comments unavailable" }).waitFor();
     await dialog.getByRole("button", { name: /Retry|Повторить/ }).click();
@@ -303,7 +299,8 @@ async function run() {
     assert.equal(calls.at(-1).account.siteId, "work");
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
-    await page.locator('[data-task-source="github"]').click();
+    await chooseSource(page, "github");
+    await page.locator('[data-slot="toggle-group-item"]').filter({ hasText: /^Issues$/ }).click();
     await page.getByText("Задача без описания").click();
     const emptyDialog = page.locator(".task-issue");
     await emptyDialog.waitFor();

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
 	"github.com/stormhop/soviff/apps/desktop/internal/jira"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
@@ -26,9 +27,8 @@ type IntegrationCLIStatus struct {
 
 type JiraConnectionStatus struct {
 	Connected            bool                      `json:"connected"`
-	Viewer               *jira.Viewer              `json:"viewer"`
 	Sites                []tracker.JiraSiteSummary `json:"sites"`
-	ActiveSiteID         string                    `json:"activeSiteId,omitempty"`
+	ID                   string                    `json:"id,omitempty"`
 	SupportsScopedTokens bool                      `json:"supportsScopedTokens"`
 }
 
@@ -95,11 +95,13 @@ func probeGitHubCLI(ctx context.Context) IntegrationCLIStatus {
 }
 
 func probeGitLabCLI(ctx context.Context) IntegrationCLIStatus {
-	host := strings.TrimSpace(os.Getenv("GITLAB_HOST"))
-	if host == "" {
-		host = "gitlab.com"
-	}
+	host := gitlab.CLIHost()
 	res := IntegrationCLIStatus{Provider: "gitlab", Host: host, Status: "not-installed"}
+	if host == "" {
+		res.Status = "unavailable"
+		res.Error = "Invalid GitLab CLI host"
+		return res
+	}
 	path, err := executable("glab")
 	if err != nil {
 		return res
@@ -155,17 +157,8 @@ func jiraStatusSnapshot(ctx context.Context) JiraConnectionStatus {
 		return status
 	}
 	status.Connected = true
-	status.ActiveSiteID = store.ActiveSiteID
 	for _, site := range store.Sites {
 		status.Sites = append(status.Sites, site.Summary())
-	}
-	if active, ok := store.Active(); ok {
-		status.ActiveSiteID = active.ID
-		status.Viewer = &jira.Viewer{
-			AccountID:   active.AccountID,
-			DisplayName: active.DisplayName,
-			Email:       active.Email,
-		}
 	}
 	return status
 }
@@ -213,9 +206,9 @@ func (a *API) integrationsRoute(ctx context.Context, route string, r Request) (a
 			if err != nil {
 				return nil, errors.New("Install the GitLab CLI (glab) first")
 			}
-			host := strings.TrimSpace(os.Getenv("GITLAB_HOST"))
+			host := gitlab.CLIHost()
 			if host == "" {
-				host = "gitlab.com"
+				return nil, errors.New("Invalid GitLab CLI host")
 			}
 			if err := a.SignIn(ctx, path, []string{"auth", "login", "--hostname", host}); err != nil {
 				return nil, err
@@ -224,20 +217,13 @@ func (a *API) integrationsRoute(ctx context.Context, route string, r Request) (a
 		default:
 			return nil, errors.New("Unknown integration provider")
 		}
+	case "integrations/project-hosts":
+		return a.projectHosts(r.SpaceID)
+	case "integrations/events-status":
+		return a.serviceEventsStatus(r.SpaceID)
+	case "integrations/disconnect":
+		return a.disconnectSpace(ctx, r)
 	case "integrations/jira/status":
-		return jiraStatusSnapshot(ctx), nil
-	case "integrations/jira/select":
-		store, err := tracker.LoadJiraStore(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if store.Find(r.ID) == nil {
-			return nil, errors.New("Jira account not found")
-		}
-		store.ActiveSiteID = r.ID
-		if err = tracker.SaveJiraStore(ctx, store); err != nil {
-			return nil, err
-		}
 		return jiraStatusSnapshot(ctx), nil
 	case "integrations/jira/connect":
 		authType := strings.TrimSpace(r.Account.AuthType)
@@ -271,23 +257,22 @@ func (a *API) integrationsRoute(ctx context.Context, route string, r Request) (a
 				}
 			}
 		}
+		if r.ID != "" && site.ID != r.ID {
+			return JiraActionResult{OK: false, Error: "This token belongs to another account"}, nil
+		}
 		store.Upsert(site)
 		if err := tracker.SaveJiraStore(ctx, store); err != nil {
 			return JiraActionResult{OK: false, Error: err.Error()}, nil
 		}
 		snap := jiraStatusSnapshot(ctx)
+		snap.ID = site.ID
 		return JiraActionResult{OK: true, Status: &snap}, nil
 	case "integrations/jira/test":
 		store, err := tracker.LoadJiraStore(ctx)
 		if err != nil || len(store.Sites) == 0 {
 			return JiraActionResult{OK: false, Error: "Jira is not connected."}, nil
 		}
-		var target *tracker.JiraAccount
-		if strings.TrimSpace(r.ID) != "" {
-			target = store.Find(strings.TrimSpace(r.ID))
-		} else if active, ok := store.Active(); ok {
-			target = &active
-		}
+		target := store.Find(strings.TrimSpace(r.ID))
 		if target == nil {
 			return JiraActionResult{OK: false, Error: "Selected Jira site was not found."}, nil
 		}
@@ -300,7 +285,10 @@ func (a *API) integrationsRoute(ctx context.Context, route string, r Request) (a
 		if loadErr != nil && tracker.HasJiraStore(ctx) {
 			return nil, loadErr
 		}
-		store.Remove(strings.TrimSpace(r.ID))
+		if err := a.detachAccount("Jira", r.ID); err != nil {
+			return nil, err
+		}
+		store.Remove(r.ID)
 		if err := tracker.SaveJiraStore(ctx, store); err != nil {
 			return nil, err
 		}

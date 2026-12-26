@@ -3,7 +3,7 @@ import { useThreadList } from "../../../entities/session/model/thread-list";
 import type { Thread } from "../../../entities/session/model/types";
 import type { Workspace, Project } from "../../../entities/workspace/model/generated-workspace";
 import { ChevronRight, CircleHelp, CircleX } from "lucide-react";
-import { useActiveSpace } from "../../../entities/space/model/spaces";
+import { spaceName, useActiveSpace } from "../../../entities/space/model/spaces";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { chatDisplayTitle } from "../../../entities/provider/model/types";
@@ -75,7 +75,7 @@ export function RecentChats({ workspaceId, excludeThreadId }: { workspaceId: str
         <h2>{msg("Continue working")}</h2>
         <div className="recent-chats-filter" role="group" aria-label={msg("Filter recent chats")}>
           <button type="button" aria-pressed={!projectOnly} onClick={() => setProjectOnly(false)}>
-            {space?.name ?? msg("All projects")}
+            {space ? spaceName(space) : msg("All projects")}
           </button>
           <button type="button" aria-pressed={projectOnly} onClick={() => setProjectOnly(true)}>
             {currentWorkspace

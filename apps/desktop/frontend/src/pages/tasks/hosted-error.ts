@@ -26,6 +26,21 @@ export function formatHostedError(provider: string, error: unknown): string {
   if (status === 403 || /forbidden|did not allow access/i.test(text)) {
     return msg("{{provider}} denied access. Check your permissions.", { provider });
   }
+  if (provider === "GitLab" && text.startsWith("Merge request label does not exist: ")) {
+    return msg("This label no longer exists. Reopen the label picker to refresh the list.");
+  }
+  if (provider === "GitLab" && text === "Invalid merge request label name") {
+    return msg("Edit labels containing commas in GitLab.");
+  }
+  if (provider === "GitLab" && /GitLab returned (incomplete merge request labels|a repeated page of labels)/.test(text)) {
+    return msg("GitLab returned an incomplete label list. Refresh the merge request.");
+  }
+  if (provider === "GitLab" && status === 409) {
+    return msg("The merge request changed. Refresh and check the new revision.");
+  }
+  if (provider === "GitLab" && status === 404) {
+    return msg("GitLab could not find this item or your account cannot access it.");
+  }
   if (status >= 500 || /bad gateway|service unavailable|internal server error/i.test(text)) {
     return msg("{{provider}} is temporarily unavailable. Try again later.", { provider });
   }

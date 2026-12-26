@@ -37,12 +37,14 @@ import { shouldAdjustTranscriptScroll } from "./lib/scroll-adjust";
 import { glideAllowed, glideStep } from "./lib/follow-glide";
 import type { NativeChatRailItem } from "./lib/rail-ticks";
 import { trackTranscriptWidth } from "../../../shared/lib/pane-size";
+import { holdWidthWhileResizing } from "../../../shared/lib/resize-hold";
 
 function distanceToEnd(el: HTMLElement) {
   return el.scrollHeight - el.clientHeight - el.scrollTop;
 }
 
 const GLIDE_TAIL_MS = 700;
+const RESIZE_SETTLE_MS = 150;
 const MAX_SLACK_PX = 48;
 
 function followEnd(el: HTMLElement) {
@@ -264,7 +266,9 @@ export function NativeChatTranscriptViewport({
     () => rows.length <= 50 && rows.every(row => row.text.length <= 120) ? rows.length : 6,
     [rows],
   );
-  useLayoutEffect(() => trackTranscriptWidth(scroll.current), []);
+  const frame = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => holdWidthWhileResizing(scroll.current, frame.current), []);
+  useLayoutEffect(() => trackTranscriptWidth(scroll.current, frame.current), []);
   const list = useVirtualizer({
     useFlushSync: false,
     initialRect: { width: 640, height: 1 },
@@ -494,6 +498,7 @@ export function NativeChatTranscriptViewport({
     let pending = 0;
     let width = 0;
     let height = 0;
+    let resizedAt = -RESIZE_SETTLE_MS;
     let painted = 0;
     let slack = 0;
     const setSlack = (value: number) => {
@@ -527,8 +532,10 @@ export function NativeChatTranscriptViewport({
       gliding.current = requestAnimationFrame(step);
     };
     const pin = () => {
-      const resized = width !== el.clientWidth || height !== el.clientHeight;
-      width = el.clientWidth;
+      const nextWidth = stack.current?.clientWidth ?? el.clientWidth;
+      if (width && width !== nextWidth) resizedAt = performance.now();
+      const resized = width !== nextWidth || height !== el.clientHeight || performance.now() - resizedAt < RESIZE_SETTLE_MS;
+      width = nextWidth;
       height = el.clientHeight;
       if (!resized && streamed.current && !scrollbarPointer.current && glideAllowed()) {
         const clamped = el.scrollTop < painted;
@@ -953,70 +960,72 @@ export function NativeChatTranscriptViewport({
           setAway(!atEnd);
         }}
       >
-        <div className="native-chat-transcript-inset overflow-x-clip pt-10 pb-8">
-          <NativeChatTranscriptColumn ref={stack}>
-            <div ref={content} className="flex w-full flex-col gap-4">
-              {hasEarlier && (
-                <button
-                  type="button"
-                  className="self-center text-xs text-chat-link hover:underline"
-                  onClick={() => {
-                    follow.current = false;
-                    const key = rows[0]?.key;
-                    if (key) anchor.current = { key, offset: 0 };
-                    fetchEarlier();
-                  }}
-                >
-                  {msg("Load earlier messages")}
-                </button>
-              )}
-              <div
-                ref={listWrap}
-                className="relative flex w-full flex-col"
-                style={{
-                  minHeight: totalSize,
-                  paddingBottom: after,
-                  justifyContent: follow.current ? "flex-end" : undefined,
-                }}
-              >
-                {entries.map(({ i, before }) => (
-                  <div
-                    key={rows[i].key}
-                    className="relative flex w-full min-w-0 shrink-0 flex-col [overflow-wrap:anywhere]"
-                    data-match={i === selected || undefined}
-                    data-index={i}
-                    ref={list.measureElement}
-                    style={{
-                      paddingTop: chatRowGap(rows[i - 1], rows[i]),
-                      marginTop: before,
+        <div ref={frame}>
+          <div className="native-chat-transcript-inset overflow-x-clip pt-10 pb-8">
+            <NativeChatTranscriptColumn ref={stack}>
+              <div ref={content} className="flex w-full flex-col gap-4">
+                {hasEarlier && (
+                  <button
+                    type="button"
+                    className="self-center text-xs text-chat-link hover:underline"
+                    onClick={() => {
+                      follow.current = false;
+                      const key = rows[0]?.key;
+                      if (key) anchor.current = { key, offset: 0 };
+                      fetchEarlier();
                     }}
                   >
-                    {i === gapIndex && (
-                      <button
-                        type="button"
-                        className="text-chat-link hover:underline"
-                        onClick={fillGap}
-                      >
-                        {msg("Load more")}
-                      </button>
-                    )}
-                    {i === unread && (
-                      <NativeChatDividerRow label={msg("New")} />
-                    )}
-                    <TranscriptItem
-                      index={i}
-                      sourceIndex={rows[i].index}
-                      searching={i === selected}
-                      expandedGroup={expandedGroup}
-                      jump={jump}
-                      render={render}
-                    />
-                  </div>
-                ))}
+                    {msg("Load earlier messages")}
+                  </button>
+                )}
+                <div
+                  ref={listWrap}
+                  className="relative flex w-full flex-col"
+                  style={{
+                    minHeight: totalSize,
+                    paddingBottom: after,
+                    justifyContent: follow.current ? "flex-end" : undefined,
+                  }}
+                >
+                  {entries.map(({ i, before }) => (
+                    <div
+                      key={rows[i].key}
+                      className="relative flex w-full min-w-0 shrink-0 flex-col [overflow-wrap:anywhere]"
+                      data-match={i === selected || undefined}
+                      data-index={i}
+                      ref={list.measureElement}
+                      style={{
+                        paddingTop: chatRowGap(rows[i - 1], rows[i]),
+                        marginTop: before,
+                      }}
+                    >
+                      {i === gapIndex && (
+                        <button
+                          type="button"
+                          className="text-chat-link hover:underline"
+                          onClick={fillGap}
+                        >
+                          {msg("Load more")}
+                        </button>
+                      )}
+                      {i === unread && (
+                        <NativeChatDividerRow label={msg("New")} />
+                      )}
+                      <TranscriptItem
+                        index={i}
+                        sourceIndex={rows[i].index}
+                        searching={i === selected}
+                        expandedGroup={expandedGroup}
+                        jump={jump}
+                        render={render}
+                      />
+                    </div>
+                  ))}
+                </div>
+                {children}
               </div>
-              {children}
-            </div>
-          </NativeChatTranscriptColumn>
+            </NativeChatTranscriptColumn>
+          </div>
         </div>
       </div>
       <NativeChatMessageRail

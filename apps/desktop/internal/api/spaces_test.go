@@ -40,7 +40,9 @@ func TestSpacesSettings(t *testing.T) {
 		"missing id":        {{Name: "A"}},
 		"bad permissions":   {{ID: "a", Name: "A", PermissionMode: "root"}},
 		"bad notifications": {{ID: "a", Name: "A", Notifications: "sometimes"}},
-		"bad account":       {{ID: "a", Name: "A", Accounts: map[string]string{"Jira": "one"}}},
+		"bad account":       {{ID: "a", Name: "A", Accounts: map[string]string{"Linear": "one"}}},
+		"Jira without id":   {{ID: "a", Name: "A", Accounts: map[string]string{"Jira": "cli"}}},
+		"bad agent access":  {{ID: "a", Name: "A", AgentWrites: map[string]bool{"Linear": true}}},
 		"duplicate id":      {work, {ID: "work", Name: "Other"}},
 		"duplicate name":    {work, {ID: "other", Name: "work "}},
 	} {
@@ -55,7 +57,7 @@ func TestSpacesSettings(t *testing.T) {
 	if err := save(); err != nil {
 		t.Fatal(err)
 	}
-	if settings, err = a.GetSettings(); err != nil || len(settings.Spaces) != 0 {
+	if settings, err = a.GetSettings(); err != nil || len(settings.Spaces) != 1 || settings.Spaces[0].ID != model.DefaultSpaceID {
 		t.Fatal(settings.Spaces, err)
 	}
 }
@@ -142,8 +144,9 @@ func TestSpaceInbox(t *testing.T) {
 	}
 	for provider, want := range map[string][]string{"GitHub": {"web"}, "GitLab": {"web", "api"}} {
 		account := tracker.HostedAccount{Provider: provider, ID: "one", Host: host, Token: "example"}
-		s := hostedAccounts{Accounts: []tracker.HostedAccount{account}, Active: map[string]string{provider: "one"}}
-		r := Request{Provider: provider, Account: tracker.Account{SiteID: "one"}, Action: "all", ProjectIDs: []string{ids["api"], ids["other"], ids["web"]}}
+		s := hostedAccounts{Accounts: []tracker.HostedAccount{account}}
+		saveSpaces(t, &a, model.Space{ID: "work", Name: "Work", Accounts: map[string]string{provider: "one"}})
+		r := Request{Provider: provider, SpaceID: "work", Account: tracker.Account{SiteID: "one"}, Action: "all", ProjectIDs: []string{ids["api"], ids["other"], ids["web"]}}
 		result, err := a.inbox(t.Context(), s, "hosted/inbox/issues", r)
 		if err != nil {
 			t.Fatal(provider, err)
@@ -185,7 +188,7 @@ func TestSpaceAgentDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	saveSpaces(t, a, model.Space{ID: "work", Name: "Work", Provider: "claude", PermissionMode: "ask"}, model.Space{ID: "home", Name: "Home", Provider: "antigravity"})
-	for space, want := range map[string][2]string{"work": {"claude", "ask"}, "home": {"codex", "full-access"}, "": {"codex", "full-access"}, "deleted": {"codex", "full-access"}} {
+	for space, want := range map[string][2]string{"work": {"claude", "ask"}, "home": {"codex", "full-access"}, "": {"claude", "ask"}, "deleted": {"codex", "full-access"}} {
 		req := Request{SpaceID: space}
 		req.Path = repo(t)
 		added, err := a.workspaceRoute("project/add", req)
@@ -261,14 +264,13 @@ func TestSpaceAccount(t *testing.T) {
 			{Provider: "GitHub", ID: "company", Host: "github.company.test"},
 			{Provider: "GitHub", ID: "spare", Host: "github.com"},
 		},
-		Active: map[string]string{"GitHub": "personal"},
 	}
 	saveSpaces(t, a,
 		model.Space{ID: "work", Name: "Work", Accounts: map[string]string{"GitHub": "company"}},
 		model.Space{ID: "cli", Name: "CLI", Accounts: map[string]string{"GitHub": "cli"}},
 		model.Space{ID: "gone", Name: "Gone", Accounts: map[string]string{"GitHub": "removed"}},
 	)
-	for space, want := range map[string]string{"work": "company", "cli": "", "gone": "personal", "": "personal"} {
+	for space, want := range map[string]string{"work": "company", "cli": "", "gone": "", "": ""} {
 		scoped, err := a.accountsForProject(accounts, model.Project{SpaceID: space})
 		if err != nil || scoped.current("GitHub").ID != want {
 			t.Fatalf("%q: account %q, want %q: %v", space, scoped.current("GitHub").ID, want, err)
@@ -277,13 +279,28 @@ func TestSpaceAccount(t *testing.T) {
 			t.Fatal("company host is not recognized")
 		}
 	}
-	if accounts.Active["GitHub"] != "personal" {
-		t.Fatal("space changed the active account")
-	}
-	for id, allowed := range map[string]bool{"personal": true, "company": true, "": true, "spare": false} {
-		scoped, err := a.accountsForRequest(accounts, "GitHub", id)
-		if (err == nil) != allowed || allowed && scoped.current("GitHub").ID != id {
-			t.Fatal(id, scoped.current("GitHub").ID, err)
+	for space, connected := range map[string]bool{"work": true, "cli": true, "gone": false, "": false} {
+		scoped, err := a.accountsForProject(accounts, model.Project{SpaceID: space})
+		if err != nil || scoped.connected("GitHub") != connected || scoped.connected("GitLab") {
+			t.Fatal(space, err)
 		}
 	}
+	for _, tc := range []struct {
+		space, id string
+		allowed   bool
+	}{{"work", "company", true}, {"cli", "", true}, {"work", "personal", false}, {"work", "", false}, {"cli", "company", false}, {"gone", "removed", false}, {"gone", "", false}, {"", "personal", false}} {
+		_, err := a.accountsForRequest(accounts, "GitHub", Request{SpaceID: tc.space, Account: tracker.Account{SiteID: tc.id}})
+		if (err == nil) != tc.allowed {
+			t.Fatal(tc, err)
+		}
+	}
+}
+
+func spaceAPI(t *testing.T, accounts map[string]string) *API {
+	t.Helper()
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	t.Cleanup(func() { h.Close() })
+	a := &API{Harness: h, Store: h.store}
+	saveSpaces(t, a, model.Space{ID: "work", Name: "Work", Accounts: accounts})
+	return a
 }

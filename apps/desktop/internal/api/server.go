@@ -27,9 +27,10 @@ type API struct {
 	gitlabClient         gitlab.Client
 	githubClient         github.Client
 	focusedWorkspace     atomic.Value
+	eventFailures        atomic.Value
 	DeliverActivity      func(store.Activity, AppSettings) error
 	Badge                func(int)
-	PopTasks             func()
+	PopTasks             func(provider, view string)
 	OpenActivityTarget   func(store.Activity)
 	terminals            pty.Client
 	termWS               terminalWSState
@@ -82,6 +83,7 @@ func (a *API) rememberProject(repo string, navigation int64) error {
 
 type Request struct {
 	SpaceID       string   `json:"spaceId"`
+	Username      string   `json:"username"`
 	ProjectIDs    []string `json:"projectIds"`
 	WorktreePaths []string `json:"worktreePaths"`
 	Navigation    int64    `json:"navigation"`
@@ -112,6 +114,12 @@ type Request struct {
 	Content           string               `json:"content"`
 	EntityID          string               `json:"entityId"`
 	Offset            int                  `json:"offset"`
+	PipelineID        int64                `json:"pipelineId"`
+	JobID             int64                `json:"jobId"`
+	ExpectedSHA       string               `json:"expectedSha"`
+	PipelinePage      int                  `json:"pipelinePage"`
+	LabelPage         int                  `json:"labelPage"`
+	LabelChanges      gitlab.LabelChanges  `json:"labelChanges"`
 	Dir               string               `json:"dir"`
 	Layout            json.RawMessage      `json:"layout"`
 	KnownTabIDs       []string             `json:"knownTabIds"`
@@ -120,16 +128,17 @@ type Request struct {
 		Kind  string `json:"kind"`
 		Value string `json:"value"`
 	} `json:"source"`
-	BaseRef        string             `json:"baseRef"`
-	BranchName     string             `json:"branchName"`
-	SparsePresetID string             `json:"sparsePresetId"`
-	ParentID       string             `json:"parentId"`
-	Note           string             `json:"note"`
-	RunSetup       string             `json:"runSetup"`
-	Always         bool               `json:"always"`
-	Search         string             `json:"query"`
-	IncludeCounts  bool               `json:"includeCounts"`
-	IssueFilter    github.IssueFilter `json:"issueFilter"`
+	BaseRef            string                    `json:"baseRef"`
+	BranchName         string                    `json:"branchName"`
+	SparsePresetID     string                    `json:"sparsePresetId"`
+	ParentID           string                    `json:"parentId"`
+	Note               string                    `json:"note"`
+	RunSetup           string                    `json:"runSetup"`
+	Always             bool                      `json:"always"`
+	Search             string                    `json:"query"`
+	IncludeCounts      bool                      `json:"includeCounts"`
+	IssueFilter        github.IssueFilter        `json:"issueFilter"`
+	MergeRequestFilter gitlab.MergeRequestFilter `json:"mergeRequestFilter"`
 
 	WorkspaceID string                     `json:"workspaceId"`
 	ProjectID   string                     `json:"projectId"`
@@ -221,9 +230,18 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.notificationSound(w, r)
 		return
 	}
+	if route == "gitlab/image" && r.Method == http.MethodGet {
+		a.serveGitLabImage(w, r)
+		return
+	}
 	if route == "jira/avatar" && r.Method == "GET" {
 		w.Header().Del("Content-Type")
 		serveJiraAvatar(w, r)
+		return
+	}
+	if route == "jira/attachment" && r.Method == "GET" {
+		w.Header().Del("Content-Type")
+		serveJiraAttachment(w, r)
 		return
 	}
 	if route == "fs/raw" && (r.Method == "GET" || r.Method == "HEAD") {
@@ -351,11 +369,16 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = a.Harness.orchestrationUI(route, req)
 	case "integrations/accounts":
 		result, err = a.hostedAccountsRoute(r.Context(), req)
-	case "integrations/jira/select", "integrations/status", "integrations/cli-status", "integrations/cli-login", "integrations/jira/status", "integrations/jira/connect", "integrations/jira/test", "integrations/jira/disconnect":
+	case "integrations/project-hosts", "integrations/events-status", "integrations/disconnect", "integrations/status", "integrations/cli-status", "integrations/cli-login", "integrations/jira/status", "integrations/jira/connect", "integrations/jira/test", "integrations/jira/disconnect":
 		result, err = a.integrationsRoute(r.Context(), route, req)
 	case "jira/board/config", "jira/board/issues", "jira/board/totals", "jira/board/times", "jira/myself", "jira/pick", "jira/worklogs", "jira/issue-worklogs", "jira/worklog/save", "jira/worklog/delete", "jira/chat-time", "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields", "jira/projects", "jira/filters", "jira/issues", "jira/issue", "jira/create", "jira/update", "jira/transitions", "jira/comments", "jira/comment/add", "jira/priorities", "jira/users", "jira/issue-types", "jira/create-fields", "jira/status-order":
 		result, err = a.jiraRoute(r.Context(), route, req)
-	case "hosted/inbox/issues", "hosted/inbox/comments", "hosted/inbox", "hosted/inbox/detail", "hosted/inbox/diff", "hosted/inbox/thread", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/comments", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/generate":
+		if tracker.Unauthorized(err) {
+			err = withErrorCode("unauthorized", err)
+		}
+	case "hosted/inbox/users", "hosted/inbox/card", "hosted/inbox/reaction", "hosted/inbox/people", "hosted/inbox/approval", "hosted/inbox/labels", "hosted/inbox/labels/update", "hosted/inbox/pipelines", "hosted/inbox/pipeline/jobs", "hosted/inbox/pipeline/log", "hosted/inbox/pipeline/create", "hosted/inbox/pipeline/retry":
+		result, err = a.hostedRoute(r.Context(), route, req)
+	case "hosted/inbox/issues", "hosted/inbox/comments", "hosted/inbox/options", "hosted/inbox", "hosted/inbox/detail", "hosted/inbox/thread", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/comments", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/generate":
 		if req.ProjectID == "Jira" {
 			result, err = trackerRoute(r.Context(), route, req)
 		} else {
@@ -381,7 +404,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result = systemSounds()
 	case "window/tasks":
 		if a.PopTasks != nil {
-			a.PopTasks()
+			a.PopTasks(req.Provider, req.Action)
 			result = true
 		} else {
 			result = false
@@ -589,6 +612,12 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			result, err = a.NotifyAuthorization()
 		}
+	case "mcp/discover":
+		result, err = a.listFoundMCPServers()
+	case "mcp/import":
+		result, err = a.importMCPServers(req.IDs)
+	case "mcp/check":
+		result, err = a.checkMCPServer(r.Context(), req.Name)
 	case "menu/sync":
 		if a.SyncMenu != nil {
 			a.SyncMenu(req.Menu, req.Language)
@@ -596,7 +625,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result = true
 	case "agent/providers", "agent/update", "agent/browser-sign-in", "agent/configure", "agent/check-provider", "agent/models", "agent/cli-updates", "agent/cli-update", "agent/runtime-status", "agent/runtime-install", "agent/runtime-cancel", "agent/runtime-remove",
 		"threads/list", "thread/attention", "thread/read", "thread/get", "chat/read", "chat/earlier", "chat/page", "chat/find", "chat/create", "thread/send", "thread/continue", "thread/interrupt", "thread/stop-task", "thread/cancel-auto-continue",
-		"thread/compact", "thread/handoff", "thread/rewind", "thread/fork", "thread/rename", "thread/archive", "thread/restore", "thread/delete", "thread/finish/preview", "thread/finish",
+		"thread/compact", "thread/goal", "thread/handoff", "thread/rewind", "thread/fork", "thread/rename", "thread/archive", "thread/restore", "thread/delete", "thread/finish/preview", "thread/finish",
 		"approval/respond", "approval/cancel", "queue/remove", "queue/update", "queue/steer", "queue/resume", "queue/clear", "queue/send-all", "queue/retry", "turn/undo":
 		if a.Harness == nil {
 			err = errors.New("Agent harness is unavailable")
@@ -716,6 +745,9 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			result = err == nil
 		case "thread/compact":
 			err = a.Harness.CompactThread(req.ID)
+			result = err == nil
+		case "thread/goal":
+			err = a.Harness.ChangeGoal(req.ID, req.Action)
 			result = err == nil
 		case "thread/handoff":
 			result, err = a.Harness.HandoffChat(HandoffRequest{ID: req.ID, Provider: req.Provider, Model: req.Model, Settings: req.Settings, Context: req.HandoffContext})

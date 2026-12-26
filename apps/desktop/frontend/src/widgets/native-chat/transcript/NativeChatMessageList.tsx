@@ -1047,7 +1047,7 @@ const MessageBlock = memo(function MessageBlock({
               ? msg("A background agent needs you")
               : msg("Background work finished")
             : block.detail
-              ? `${block.text} · ${block.detail}`
+              ? `${block.statusKind === "goal" ? msg(block.text) : block.text} · ${block.detail}`
               : block.text
         }
       />

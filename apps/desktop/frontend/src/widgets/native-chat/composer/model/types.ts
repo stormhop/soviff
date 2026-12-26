@@ -24,6 +24,7 @@ export type NativeChatComposerProps = {
   onRevealReply?: (id: string) => void;
   onChange: (value: string) => void;
   promptSuggestion?: string;
+  active?: boolean;
   onSend: (text: string) => void;
   onStop: () => void;
   running: boolean;

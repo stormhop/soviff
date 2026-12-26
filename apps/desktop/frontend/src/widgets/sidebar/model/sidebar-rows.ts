@@ -1,5 +1,3 @@
-import type { Space } from "../../../entities/session/model/generated";
-import { projectSpaceId } from "../../../entities/space/model/spaces";
 import { compareIds, compareNames } from "./text-order";
 import type { FoundWorktree, Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import type { Thread } from "../../../entities/session/model/types";
@@ -30,7 +28,7 @@ export type Filters = {
 export const defaultFilters: Filters = { query: "", hiddenProjects: [], hidden: [] };
 export type Collapse = Record<string, boolean>;
 export type Row = (
-  | { type: "section-header"; name: string; count?: number; space?: Space; group?: { id: string; spaceId: string } }
+  | { type: "section-header"; name: string; count?: number; group?: { id: string } }
   | {
       type: "project";
       project: Project;
@@ -45,7 +43,6 @@ export type Row = (
   | { type: "empty"; name: string }
 ) & { key: string; grouped?: boolean };
 export const collapsedByDefault = (key: string) => key === "sleeping" || key.startsWith("found:");
-export const spaceKey = (id: string) => "space:" + id;
 export const projectGroupKey = (project: Project) =>
   "group:" + project.projectGroupId + (project.spaceId ? "@" + project.spaceId : "");
 export const listedWithoutChats = (w: Workspace) => !w.isMain && w.creationSource !== "orchestration";
@@ -98,7 +95,6 @@ export function buildSidebarRows(
     permissions: ReadonlyMap<string, unknown>;
     branches: boolean;
   },
-  spaces: Space[] = [],
 ): Row[] {
   const rows: Row[] = [];
   const query = filters.query.trim().toLowerCase();
@@ -243,7 +239,7 @@ export function buildSidebarRows(
       }
     }
   } else if (!collapse.projects) {
-    const sections = new Map<string, Map<string, Project[]>>();
+    const groups = new Map<string, Project[]>();
     const sorted = [...projects].sort(
       (a, b) => Number(!!sessions?.pinned.has(b.id)) - Number(!!sessions?.pinned.has(a.id))
         || a.sortOrder - b.sortOrder || a.addedAt.localeCompare(b.addedAt) || a.id.localeCompare(b.id),
@@ -253,83 +249,70 @@ export function buildSidebarRows(
       if (!name || (query && !byProject.has(project.id) && !name.toLowerCase().includes(query))) continue;
       if (sessions && filters.onlyOpen && !byProject.get(project.id)?.some(w => chats.has(w.id) || sessions.permissions.has(w.id))) continue;
       const key = project.projectGroupId && !sessions?.pinned.has(project.id) ? projectGroupKey(project) : project.id;
-      const spaceId = projectSpaceId(project, spaces);
-      const groups = sections.get(spaceId) ?? new Map<string, Project[]>();
-      sections.set(spaceId, groups);
       const members = groups.get(key);
       if (members) members.push(project);
       else groups.set(key, [project]);
     }
-    for (const space of [...spaces, undefined]) {
-      const groups = sections.get(space?.id ?? "");
-      if (!groups) continue;
-      if (spaces.length) {
-        const key = spaceKey(space?.id ?? "");
-        const count = [...groups.values()].reduce((sum, members) => sum + members.length, 0);
-        rows.push({ type: "section-header", key, name: space?.name ?? "No space", count, space });
+    for (const [key, members] of groups) {
+      const grouped = !!members[0].projectGroupId && !sessions?.pinned.has(members[0].id);
+      if (grouped) {
+        rows.push({
+          type: "section-header",
+          key,
+          name: members[0].projectGroupName || members[0].projectGroupId!,
+          count: members.length,
+          group: { id: members[0].projectGroupId! },
+        });
         if (collapse[key]) continue;
       }
-      for (const [key, members] of groups) {
-        const grouped = !!members[0].projectGroupId && !sessions?.pinned.has(members[0].id);
-        if (grouped) {
-          rows.push({
-            type: "section-header",
-            key,
-            name: members[0].projectGroupName || members[0].projectGroupId!,
-            count: members.length,
-            group: { id: members[0].projectGroupId!, spaceId: space?.id ?? "" },
-          });
-          if (collapse[key]) continue;
-        }
-        const start = rows.length;
-        for (const project of members) {
-          if (sessions) {
-            const workspaces = (byProject.get(project.id) ?? []).sort(
-              (a, b) => Number(!!b.isPinned) - Number(!!a.isPinned),
-            );
-            const count = workspaces.reduce((n, w) => n + (chats.get(w.id)?.length ?? 0), 0);
-            rows.push({ type: "project", key: project.id, project, count, workspaces });
-            if (collapse[project.id]) continue;
-            pushFound(project);
-            for (const workspace of workspaces) {
-              const id = workspace.id;
-              if (sessions.permissions.has(id)) rows.push({ type: "permissions", key: "permissions:" + id, workspace });
-              const threads = chats.get(id) ?? [];
-              if (!threads.length && (filters.onlyOpen || !listedWithoutChats(workspace))) continue;
-              if (threads.length > 1 && openChats?.[id]) {
-                const order = new Map(Array.from(openChats[id], (key, i) => [key, i]));
-                threads.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
-              }
-              if (filters.sort && filters.sort !== "manual") {
-                threads.sort((a, b) => {
-                  if (filters.sort === "name") return compareNames(a.title, b.title);
-                  if (filters.sort === "agent") {
-                    const rank = (activityRank[a.status] ?? 3) - (activityRank[b.status] ?? 3);
-                    if (rank) return rank;
-                  }
-                  return b.updatedAt.localeCompare(a.updatedAt);
-                });
-              }
-              rows.push({ type: "project-agents", key: "agents:" + workspace.id, project, workspace, threads });
-              if (threads.length > 1 && collapse["agents:" + workspace.id]) continue;
-              const { name, emoji } = splitWorkspaceName(workspace.displayName);
-              const branch = sessions.branches && !workspace.isMain ? workspace.branch || name : "";
-              for (const thread of threads) {
-                rows.push({ type: "session", key: "chat:" + thread.id, workspace, thread, branch, emoji });
-              }
-            }
-            continue;
-          }
-          const group = (byProject.get(project.id) ?? []).filter(
-            (w) => !pinnedIds.has(w.id) && !inSleepingSection(w),
+      const start = rows.length;
+      for (const project of members) {
+        if (sessions) {
+          const workspaces = (byProject.get(project.id) ?? []).sort(
+            (a, b) => Number(!!b.isPinned) - Number(!!a.isPinned),
           );
-          rows.push({ type: "project", key: project.id, project, count: group.length });
+          const count = workspaces.reduce((n, w) => n + (chats.get(w.id)?.length ?? 0), 0);
+          rows.push({ type: "project", key: project.id, project, count, workspaces });
           if (collapse[project.id]) continue;
           pushFound(project);
-          tree(group);
+          for (const workspace of workspaces) {
+            const id = workspace.id;
+            if (sessions.permissions.has(id)) rows.push({ type: "permissions", key: "permissions:" + id, workspace });
+            const threads = chats.get(id) ?? [];
+            if (!threads.length && (filters.onlyOpen || !listedWithoutChats(workspace))) continue;
+            if (threads.length > 1 && openChats?.[id]) {
+              const order = new Map(Array.from(openChats[id], (key, i) => [key, i]));
+              threads.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+            }
+            if (filters.sort && filters.sort !== "manual") {
+              threads.sort((a, b) => {
+                if (filters.sort === "name") return compareNames(a.title, b.title);
+                if (filters.sort === "agent") {
+                  const rank = (activityRank[a.status] ?? 3) - (activityRank[b.status] ?? 3);
+                  if (rank) return rank;
+                }
+                return b.updatedAt.localeCompare(a.updatedAt);
+              });
+            }
+            rows.push({ type: "project-agents", key: "agents:" + workspace.id, project, workspace, threads });
+            if (threads.length > 1 && collapse["agents:" + workspace.id]) continue;
+            const { name, emoji } = splitWorkspaceName(workspace.displayName);
+            const branch = sessions.branches && !workspace.isMain ? workspace.branch || name : "";
+            for (const thread of threads) {
+              rows.push({ type: "session", key: "chat:" + thread.id, workspace, thread, branch, emoji });
+            }
+          }
+          continue;
         }
-        if (grouped) for (const row of rows.slice(start)) row.grouped = true;
+        const group = (byProject.get(project.id) ?? []).filter(
+          (w) => !pinnedIds.has(w.id) && !inSleepingSection(w),
+        );
+        rows.push({ type: "project", key: project.id, project, count: group.length });
+        if (collapse[project.id]) continue;
+        pushFound(project);
+        tree(group);
       }
+      if (grouped) for (const row of rows.slice(start)) row.grouped = true;
     }
   }
   if (sleeping.length) {

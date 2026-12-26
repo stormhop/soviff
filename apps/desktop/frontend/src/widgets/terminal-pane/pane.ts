@@ -10,11 +10,8 @@ import {
   registerTerminalProtocols,
   type Osc133Event,
 } from "./protocols";
-import {
-  isTerminalResizeHeld,
-  onTerminalResizeHoldEnd,
-  safeFit,
-} from "./resize";
+import { isResizeHeld, onResizeHoldEnd } from "../../shared/lib/resize-hold";
+import { safeFit } from "./resize";
 import { terminalTransport } from "./transport";
 import { onTerminalFontsLoaded, webglPool } from "./webgl-pool";
 import { osPlatform } from "../../app/platform";
@@ -392,7 +389,7 @@ class Pane {
       if (!live || !this.visible) return;
       const dims = safeFit(el, this.term, this.fit);
       if (!dims) return;
-      if (isTerminalResizeHeld()) {
+      if (isResizeHeld()) {
         pendingResize = true;
         return;
       }
@@ -426,7 +423,7 @@ class Pane {
     });
     const obs = new ResizeObserver(resize);
     obs.observe(el);
-    const stopHold = onTerminalResizeHoldEnd(() => {
+    const stopHold = onResizeHoldEnd(() => {
       if (pendingResize) resize();
     });
     const stopFonts = onTerminalFontsLoaded(() => {

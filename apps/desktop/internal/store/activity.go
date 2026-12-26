@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -15,7 +16,11 @@ id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DEL
 thread_id TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
 created_at TEXT NOT NULL, read_at TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', tab_id TEXT NOT NULL DEFAULT '', cleared INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS activity_thread ON activity(thread_id);
-CREATE INDEX IF NOT EXISTS activity_workspace_read ON activity(workspace_id,read_at);`
+CREATE INDEX IF NOT EXISTS activity_workspace_read ON activity(workspace_id,read_at);
+CREATE TABLE IF NOT EXISTS service_activity(
+id TEXT PRIMARY KEY, space_id TEXT NOT NULL, service TEXT NOT NULL, account_id TEXT NOT NULL, project_id TEXT NOT NULL, kind TEXT NOT NULL,
+context TEXT NOT NULL, item TEXT NOT NULL, actor TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, url TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1,
+created_at TEXT NOT NULL, read_at TEXT NOT NULL DEFAULT '', cleared INTEGER NOT NULL DEFAULT 0);`
 
 func seedPendingActivity(db *sql.DB) error {
 	_, err := db.Exec(`INSERT INTO activity(id,workspace_id,thread_id,kind,title,body,created_at,tab_id)
@@ -36,6 +41,15 @@ type Activity struct {
 	ReadAt      string `json:"readAt"`
 	ResolvedAt  string `json:"resolvedAt"`
 	TabID       string `json:"tabId"`
+	Service     string `json:"service,omitempty"`
+	SpaceID     string `json:"spaceId,omitempty"`
+	AccountID   string `json:"accountId,omitempty"`
+	ProjectID   string `json:"projectId,omitempty"`
+	Context     string `json:"context,omitempty"`
+	Item        string `json:"item,omitempty"`
+	Actor       string `json:"actor,omitempty"`
+	URL         string `json:"url,omitempty"`
+	Count       int    `json:"count,omitempty"`
 }
 
 func (s *Store) Activities() ([]Activity, error) {
@@ -52,18 +66,31 @@ func (s *Store) Activities() ([]Activity, error) {
 		}
 		list = append(list, a)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	services, err := s.serviceActivities()
+	if err != nil {
+		return nil, err
+	}
+	list = append(list, services...)
+	slices.SortStableFunc(list, func(a, b Activity) int { return parseTime(b.CreatedAt).Compare(parseTime(a.CreatedAt)) })
+	return list, nil
 }
 
 func (s *Store) UnreadActivity() (int, error) {
 	var count int
-	err := s.db.QueryRow("SELECT count(*) FROM activity WHERE cleared=0 AND read_at='' AND workspace_id IN (SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE p.hidden_at IS NULL AND json_extract(w.data,'$.hiddenAt') IS NULL)").Scan(&count)
+	err := s.db.QueryRow("SELECT (SELECT count(*) FROM service_activity WHERE cleared=0 AND read_at='')+count(*) FROM activity WHERE cleared=0 AND read_at='' AND workspace_id IN (SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE p.hidden_at IS NULL AND json_extract(w.data,'$.hiddenAt') IS NULL)").Scan(&count)
 	return count, err
 }
 
 func (s *Store) ChangeActivity(action string, ids []string, workspace string) error {
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
 		now := formatTime(time.Now())
+		events, err := s.changeServiceActivity(tx, action, now, ids)
+		if err != nil {
+			return nil, err
+		}
 		query := "UPDATE activity SET read_at=?"
 		args := []any{now}
 		switch action {
@@ -83,7 +110,7 @@ func (s *Store) ChangeActivity(action string, ids []string, workspace string) er
 		default:
 			return nil, errors.New("Unknown activity action")
 		}
-		return s.updateActivity(tx, nil, action, query, args...)
+		return s.updateActivity(tx, events, action, query, args...)
 	})
 	return err
 }
@@ -374,4 +401,24 @@ func (s *Store) RecordCheckFailure(workspaceID, runID, title, body string) error
 		return errors.New("Check failure requires workspace and run IDs")
 	}
 	return s.TerminalEvent("checks.failed", map[string]string{"workspaceId": workspaceID, "id": runID, "title": title, "body": body})
+}
+
+func (s *Store) JiraProjects() (map[string][]string, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT project_id,substr(key,1,instr(key,'-')-1) FROM (
+ SELECT w.project_id project_id,json_extract(t.meta_json,'$.issue.key') key FROM threads t JOIN workspaces w ON w.id=t.workspace_id
+ UNION ALL SELECT w.project_id,json_extract(item.value,'$.identifier') FROM workspaces w,json_each(w.data,'$.linkedItems') item WHERE lower(json_extract(item.value,'$.provider'))='jira'
+) WHERE instr(key,'-')>1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	projects := map[string][]string{}
+	for rows.Next() {
+		var id, key string
+		if err := rows.Scan(&id, &key); err != nil {
+			return nil, err
+		}
+		projects[id] = append(projects[id], key)
+	}
+	return projects, rows.Err()
 }

@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { ReviewEditor, useReviewAction } from "./ReviewComment";
+import { GitLabPerson } from "./gitlab/GitLabBits";
+import type { Task, Participant } from "./data";
+import { ReviewSuggestions, type Suggestion } from "./SuggestionBlock";
 import {
   CheckCircle2,
   ChevronDown,
@@ -8,9 +11,11 @@ import {
   GitBranch,
   MessageSquare,
   Reply,
+  RotateCcw,
+  MessagesSquare,
 } from "lucide-react";
-import { api } from "../../shared/api/client";
-import { msg } from "../../shared/i18n/use-translate";
+import { msg, t } from "../../shared/i18n/use-translate";
+import { plainText } from "../../shared/lib/markdown-text";
 import { Textarea } from "../../shared/ui/input";
 import { Button } from "../../shared/ui/button";
 import { formatRelativeDate } from "./jira/helpers";
@@ -18,7 +23,7 @@ import { TaskIconButton, TaskMarkdown } from "./TaskMarkdown";
 import type { ReviewRequest } from "./ReviewInbox";
 import { formatHostedError } from "./hosted-error";
 
-type Message = { author: string; body: string; createdAt?: string };
+type Message = Participant & { author: string; body: string; createdAt?: string; suggestions?: Suggestion[] };
 export type Thread = {
   id: string;
   context: string;
@@ -26,6 +31,9 @@ export type Thread = {
   path: string;
   line?: number;
   messages?: Message[];
+  individual?: boolean;
+  resolved?: boolean;
+  commentId?: string;
 };
 
 export function threadLocation(thread: Thread) {
@@ -37,18 +45,34 @@ export function threadLocation(thread: Thread) {
   };
 }
 
-function Comment({ message, url, owner }: { message: Message; url: string; owner?: string }) {
+function Comment({ message, url, owner, item, path, apply, pending }: {
+  message: Message;
+  url: string;
+  owner?: string;
+  item?: Task;
+  path: string;
+  apply?: (id: number) => void;
+  pending?: number;
+}) {
   const { author, body, createdAt } = message;
   const initials = author.split(/[._-]/).filter(Boolean);
   return (
     <li className="review-message">
       {author && (
         <>
-          <span className="review-avatar" data-owner={author === owner} aria-hidden>
-            {initials.length > 1 ? initials[0][0] + initials[1][0] : author.slice(0, 2)}
-          </span>
+          {item ? (
+            <GitLabPerson user={author} item={item} info={message} />
+          ) : (
+            <span className="review-avatar" data-owner={author === owner} aria-hidden>
+              {initials.length > 1 ? initials[0][0] + initials[1][0] : author.slice(0, 2)}
+            </span>
+          )}
           <div className="mb-1 flex flex-wrap items-baseline gap-x-2">
-            <strong className="text-ui font-semibold">{author}</strong>
+            <strong className="text-ui font-semibold">{message.name || author}</strong>
+            {item && message.name && message.name !== author && (
+              <span className="text-xs text-muted-foreground">@{author}</span>
+            )}
+            {item && author === owner && <span className="gl-author">{msg("Author")}</span>}
             {createdAt && (
               <time className="text-2xs text-muted-foreground" dateTime={createdAt}>
                 {formatRelativeDate(createdAt)}
@@ -57,7 +81,9 @@ function Comment({ message, url, owner }: { message: Message; url: string; owner
           </div>
         </>
       )}
-      <TaskMarkdown content={body} url={url} compactLinks />
+      <ReviewSuggestions value={{ path, items: message.suggestions ?? [], apply, pending }}>
+        <TaskMarkdown content={body} url={url} compactLinks />
+      </ReviewSuggestions>
     </li>
   );
 }
@@ -68,72 +94,81 @@ export function ReviewDiscussion({
   hidden,
   request,
   url,
-  showDiff,
+  openCode,
   start,
+  item,
+  agent,
 }: {
   thread: Thread;
   owner?: string;
   hidden: boolean;
   request: ReviewRequest;
   url: string;
-  showDiff: (line?: number) => void;
+  openCode?: () => void;
   start: () => void;
+  item?: Task;
+  agent?: () => void;
 }) {
-  const client = useQueryClient();
+  const post = useReviewAction(request, thread.id);
   const [draft, setDraft] = useState("");
   const [editing, edit] = useState(false);
-  const [busy, wait] = useState(false);
-  const [error, fail] = useState("");
-  const [collapsed, collapse] = useState(false);
+  const busy = post.isPending;
+  const error = post.error && formatHostedError(request.provider, post.error);
+  const [collapsed, collapse] = useState(!!thread.resolved);
   const { line, snippet } = threadLocation(thread);
   const messages = thread.messages?.length ? thread.messages : [{ author: "", body: thread.text }];
-  async function send(action: "reply" | "resolve") {
+  const place = (
+    <>
+      <FileCode2 className="size-3.5 shrink-0" />
+      <span className="break-all font-mono">
+        {thread.path}
+        {line ? ":" + Math.abs(line) : ""}
+      </span>
+      {line && line < 0 && <span className="shrink-0 text-muted-foreground">{msg("Old version")}</span>}
+    </>
+  );
+  function send(action: "reply" | "resolve" | "reopen") {
     if (busy || (action === "reply" && !draft.trim())) return;
-    wait(true);
-    fail("");
-    try {
-      await api("hosted/inbox/thread", {
-        ...request,
-        id: thread.id,
-        action,
-        text: action === "reply" ? draft.trim() : "",
-      });
-      setDraft("");
-      edit(false);
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ["review-inbox", "detail", request] }),
-        client.invalidateQueries({ queryKey: ["review-inbox", "queue"] }),
-        client.invalidateQueries({ queryKey: ["hosted-reviews"] }),
-      ]);
-    } catch (e) {
-      fail(formatHostedError(request.provider, e));
-    } finally {
-      wait(false);
-    }
+    post.mutate(
+      { action, text: action === "reply" ? draft.trim() : "" },
+      {
+        onSuccess: () => {
+          if (action === "reply") {
+            setDraft("");
+            edit(false);
+          } else collapse(action === "resolve");
+        },
+      },
+    );
   }
   return (
-    <article className="review-thread" hidden={hidden}>
+    <article
+      className="review-thread"
+      hidden={hidden}
+      data-thread={thread.id}
+      data-individual={thread.individual || undefined}
+      data-resolved={thread.resolved || undefined}
+      data-open-thread={(!thread.individual && !thread.resolved) || undefined}
+    >
       <header className="flex items-center gap-1 border-b bg-muted/35 py-1 pr-1.5 pl-3 text-xs">
         {thread.path ? (
-          <button
-            className="flex min-w-0 items-center gap-1.5 text-left text-primary hover:underline"
-            onClick={() => showDiff(line)}
-          >
-            <FileCode2 className="size-3.5 shrink-0" />
-            <span className="break-all font-mono">
-              {thread.path}
-              {line ? ":" + Math.abs(line) : ""}
-            </span>
-            {line && line < 0 && <span className="shrink-0 text-muted-foreground">{msg("Old version")}</span>}
-          </button>
+          openCode ? (
+            <button className="flex min-w-0 items-center gap-1.5 text-left text-primary hover:underline" onClick={openCode}>
+              {place}
+            </button>
+          ) : (
+            <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground select-text">{place}</span>
+          )
         ) : (
           <span className="flex items-center gap-1.5 font-medium">
             <MessageSquare className="size-3.5 text-muted-foreground" />
-            {msg("General discussion")}
+            {thread.individual ? t("gitlab.note", "Comment") : msg("General discussion")}
           </span>
         )}
         <span className="ml-auto px-1 text-2xs tabular-nums text-muted-foreground">
-          {messages.length > 1 && msg("{{count}} messages", { count: messages.length })}
+          {thread.resolved
+            ? msg("Resolved")
+            : messages.length > 1 && msg("{{count}} messages", { count: messages.length })}
         </span>
         <TaskIconButton
           label={collapsed ? msg("Expand discussion") : msg("Collapse discussion")}
@@ -147,10 +182,8 @@ export function ReviewDiscussion({
           className="block w-full truncate px-3 py-2 text-left text-muted-foreground"
           onClick={() => collapse(false)}
         >
-          {messages[0].author && (
-            <strong className="mr-2 font-medium text-foreground">{messages[0].author}</strong>
-          )}
-          {messages[0].body}
+          {messages[0].author && <strong className="mr-2 font-medium text-foreground">{messages[0].name || messages[0].author}</strong>}
+          {plainText(messages[0].body)}
         </button>
       ) : (
         <>
@@ -162,7 +195,16 @@ export function ReviewDiscussion({
           )}
           <ol className="review-conversation">
             {messages.map((message, index) => (
-              <Comment key={index} message={message} url={url} owner={owner} />
+              <Comment
+                key={index}
+                message={message}
+                url={url}
+                owner={owner}
+                item={item}
+                path={thread.path}
+                pending={post.isPending && post.variables.action === "apply" ? Number(post.variables.id) : undefined}
+                apply={(id) => post.mutate({ action: "apply", id: String(id) })}
+              />
             ))}
           </ol>
           {error && (
@@ -171,7 +213,15 @@ export function ReviewDiscussion({
             </p>
           )}
           <div className="review-reply">
-            {editing ? (
+            {item && editing ? (
+              <ReviewEditor
+                url={url}
+                request={request}
+                id={thread.id}
+                afterPost={() => edit(false)}
+                cancel={() => edit(false)}
+              />
+            ) : editing ? (
               <>
                 <Textarea
                   autoFocus
@@ -201,18 +251,28 @@ export function ReviewDiscussion({
               </>
             ) : (
               <>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="text-primary"
-                  disabled={busy}
-                  onClick={() => edit(true)}
-                >
-                  <Reply className="size-3.5" /> {msg("Reply")}
-                </Button>
-                <Button variant="ghost-muted" size="xs" disabled={busy} onClick={() => void send("resolve")}>
-                  <CheckCircle2 className="size-3.5" /> {msg("Resolve thread")}
-                </Button>
+                {(request.provider === "GitLab" || !thread.individual) && (
+                  <Button variant="ghost" size="xs" className="text-primary" disabled={busy} onClick={() => edit(true)}>
+                    <Reply className="size-3.5" /> {msg("Reply")}
+                  </Button>
+                )}
+                {!thread.individual && (
+                  <Button
+                    variant="ghost-muted"
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => send(thread.resolved ? "reopen" : "resolve")}
+                  >
+                    {thread.resolved ? <RotateCcw /> : <CheckCircle2 />}
+                    {thread.resolved ? msg("Reopen thread") : msg("Resolve thread")}
+                  </Button>
+                )}
+                {agent && (
+                  <Button variant="ghost-muted" size="xs" onClick={agent}>
+                    <MessagesSquare />
+                    {msg("Ask agent")}
+                  </Button>
+                )}
                 <span className="ml-auto">
                   <TaskIconButton label={msg("Fix in workspace")} onClick={start}>
                     <GitBranch className="size-3.5" />

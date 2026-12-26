@@ -283,7 +283,7 @@ async function smoke() {
           const rows = [...el.querySelectorAll("[data-index]")];
           const last = rows.at(-1);
           if (!last) return;
-          const inset = parseFloat(getComputedStyle(el.firstElementChild).paddingBottom);
+          const inset = parseFloat(getComputedStyle(el.querySelector(".native-chat-transcript-inset")).paddingBottom);
           const bottom = el.getBoundingClientRect().bottom - inset;
           bottomDrift = Math.max(bottomDrift, Math.abs(bottom - last.getBoundingClientRect().bottom));
           for (let i = 1; i < rows.length; i++) {

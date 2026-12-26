@@ -178,16 +178,6 @@ describe("open sessions sidebar", () => {
     expect(keys(false)).toEqual(["c", "group:team", "a", "b"]);
   });
 
-  it("tells group rows from section headers", () => {
-    const rows = buildSidebarRows(
-      [{ ...project, spaceId: "work", projectGroupId: "team", projectGroupName: "Team" }], [], [], defaultFilters,
-      {}, undefined, undefined, { pinned: new Set(), permissions: new Map(), branches: true },
-      [{ id: "work", name: "Work", color: "green", icon: "briefcase" }],
-    );
-    expect(rows.flatMap(row => row.type === "section-header" ? [[row.name, !!row.group]] : []))
-      .toEqual([["Work", false], ["Team", true]]);
-  });
-
   it("marks only the rows inside a group", () => {
     const projects = [
       { ...project, projectGroupId: "team", projectGroupName: "Team" },
@@ -352,40 +342,5 @@ describe("found worktrees", () => {
     const kept = { ...found, foundWorktrees: [{ path: "/w/old", hidden: true }] } as Project;
     for (const list of [build(found, { query: "atlas" }), build(found, {}, { a: true }), build(kept)])
       expect(list.some((row) => row.type === "found-worktrees")).toBe(false);
-  });
-});
-
-describe("spaces", () => {
-  const spaces = ["work", "study", "home"].map((id) => ({ id, name: id, color: "blue", icon: "layers" }));
-  const item = (id: string, sortOrder: number, patch: Partial<Project> = {}) =>
-    ({ id, displayName: id, addedAt: "", sortOrder, ...patch }) as Project;
-  const list = [
-    item("loose", 0),
-    item("thesis", 1, { spaceId: "study" }),
-    item("api", 2, { spaceId: "work", projectGroupId: "g", projectGroupName: "Group" }),
-    item("orphan", 3, { spaceId: "deleted" }),
-    item("infra", 4, { spaceId: "work" }),
-    item("web", 5, { projectGroupId: "g", projectGroupName: "Group" }),
-  ];
-  const catalog = list.map(({ id }) => workspace(id + "-main", { projectId: id, isMain: true }));
-  const build = (collapse = {}, sections = spaces, pinned: string[] = []) =>
-    buildSidebarRows(list, catalog, [], defaultFilters, collapse, undefined, undefined,
-      { pinned: new Set(pinned), permissions: new Map(), branches: true }, sections).map((row) => row.key);
-
-  it("lists projects under their space and leaves the rest at the end", () => {
-    expect(build()).toEqual([
-      "space:work", "group:g@work", "api", "infra",
-      "space:study", "thesis",
-      "space:", "loose", "orphan", "group:g", "web",
-    ]);
-  });
-
-  it("collapses one space and keeps pinned projects inside theirs", () => {
-    expect(build({ "space:work": true }).slice(0, 2)).toEqual(["space:work", "space:study"]);
-    expect(build({}, spaces, ["infra"]).slice(0, 4)).toEqual(["space:work", "infra", "group:g@work", "api"]);
-  });
-
-  it("keeps the plain list without spaces", () => {
-    expect(build({}, [])).toEqual(["loose", "thesis", "group:g@work", "api", "orphan", "infra", "group:g", "web"]);
   });
 });

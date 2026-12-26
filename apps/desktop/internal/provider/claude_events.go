@@ -59,6 +59,7 @@ type claudeFrame struct {
 	IsError         bool                        `json:"is_error"`
 	Usage           *claudeUsage                `json:"usage"`
 	NumTurns        int                         `json:"num_turns"`
+	GoalNotMet      bool                        `json:"goal_not_met"`
 	Cost            *float64                    `json:"total_cost_usd"`
 	ModelUsage      map[string]claudeModelUsage `json:"modelUsage"`
 	Message         json.RawMessage             `json:"message"`
@@ -111,6 +112,7 @@ type claudeTurn struct {
 	tools     map[string]claudeToolCall
 	usage     model.Usage
 	answered  bool
+	worked    bool
 	planItem  string
 }
 
@@ -229,8 +231,13 @@ func (t *claudeTurn) message(m claudeMessage) {
 	if json.Unmarshal(m.Content, &content) != nil {
 		return
 	}
+	if m.Model == "<synthetic>" && len(content) == 1 && content[0].Type == "text" && t.s.goal.claudeReport(t.s.sink, content[0].Text) {
+		t.answered = true
+		return
+	}
 	if m.Model != "" {
 		t.model = m.Model
+		t.worked = t.worked || m.Model != "<synthetic>"
 	}
 	t.updateUsage(m.Usage, nil, nil, true)
 	for _, b := range content {
@@ -599,6 +606,12 @@ func (t *claudeTurn) handle(f claudeFrame) (bool, error) {
 		if err := json.Unmarshal(f.Message, &message); err != nil {
 			return true, fmt.Errorf("invalid Claude %s message: %w", f.Type, err)
 		}
+		if f.GoalNotMet {
+			it := t.item(model.ItemStatusNotice, model.StatusPayload{Kind: "goal", Label: "The goal is not met yet", Detail: claudeGoalReason(message)})
+			t.started(it)
+			t.completed(it, model.ItemCompleted)
+			return false, nil
+		}
 		if f.Type == "assistant" {
 			var value string
 			if len(message.Content) > 0 && message.Content[0] == '"' && json.Unmarshal(message.Content, &value) == nil {
@@ -644,6 +657,18 @@ func (t *claudeTurn) handle(f claudeFrame) (bool, error) {
 		return true, nil
 	}
 	return false, nil
+}
+
+func claudeGoalReason(m claudeMessage) string {
+	var content []claudeBlock
+	if json.Unmarshal(m.Content, &content) != nil || len(content) == 0 {
+		return ""
+	}
+	text := strings.TrimPrefix(content[0].Text, "Stop hook feedback:\n")
+	if _, reason, ok := strings.Cut(text, "]: "); ok && strings.HasPrefix(text, "[") {
+		text = reason
+	}
+	return strings.TrimSpace(text)
 }
 
 func claudeLimitNotice(f claudeFrame, m claudeMessage) bool {

@@ -20,23 +20,11 @@ func jiraClientsForSite(ctx context.Context, siteID string) ([]struct {
 	if err != nil {
 		return nil, err
 	}
-	if len(store.Sites) == 0 {
-		return nil, errors.New("Not connected to Jira")
+	account := store.Find(strings.TrimSpace(siteID))
+	if account == nil {
+		return nil, errors.New("Jira site not found")
 	}
-	var accounts []tracker.JiraAccount
-	if trimmed := strings.TrimSpace(siteID); trimmed != "" && trimmed != "all" {
-		if found := store.Find(trimmed); found != nil {
-			accounts = []tracker.JiraAccount{*found}
-		} else {
-			return nil, errors.New("Jira site not found")
-		}
-	} else if trimmed == "all" {
-		accounts = store.Sites
-	} else {
-		if active, ok := store.Active(); ok {
-			accounts = []tracker.JiraAccount{active}
-		}
-	}
+	accounts := []tracker.JiraAccount{*account}
 	out := make([]struct {
 		account tracker.JiraAccount
 		client  jira.Client
@@ -89,7 +77,6 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 		Scope                   jira.BoardScope    `json:"scope"`
 		Worklog                 jira.WorklogChange `json:"worklog"`
 		Name                    string             `json:"name"`
-		Pick                    string             `json:"pick"`
 		From                    string             `json:"from"`
 		To                      string             `json:"to"`
 		Cursors                 map[string]string  `json:"cursors"`
@@ -145,7 +132,7 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 			user, _, err := client.Myself(ctx)
 			return user, err
 		case "jira/pick":
-			return client.PickIssues(ctx, body.Query, body.Pick)
+			return client.PickIssues(ctx, body.Query)
 		case "jira/worklogs":
 			return client.Worklogs(ctx, body.From, body.To)
 		case "jira/issue-worklogs":

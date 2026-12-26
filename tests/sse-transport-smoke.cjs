@@ -103,6 +103,30 @@ const { chromium, webkit } = require(
     assert.equal((await editor.innerText()).trim(), "Run the unit tests");
     await editor.fill("");
 
+    const answer = page.getByText("Pushed live over SSE.", { exact: true });
+    const chatTab = page.locator(".workspace-tab").getByRole("tab", { name: "SSE transport smoke" });
+    for (const [name, leave] of [
+      ["the answer", () => answer.click()],
+      ["the chat tab", async () => { await chatTab.click(); await chatTab.evaluate((el) => el.focus()); }],
+      ["nothing", () => page.evaluate(() => document.activeElement.blur())],
+    ]) {
+      await suggestion.waitFor();
+      await leave();
+      await page.waitForTimeout(100);
+      assert.equal(await editor.evaluate((el) => el === document.activeElement), false, name);
+      await page.keyboard.press("Tab");
+      await suggestion.waitFor({ state: "hidden" });
+      assert.equal((await editor.innerText()).trim(), "Run the unit tests", name);
+      assert.ok(await editor.evaluate((el) => el === document.activeElement), name);
+      await editor.fill("");
+    }
+    await suggestion.waitFor();
+    await editor.press("Shift+Tab");
+    await chatTab.evaluate((el) => el.focus());
+    await page.keyboard.press("Tab");
+    assert.ok(await suggestion.isVisible(), "Tab from a control focused with the keyboard took the suggestion");
+    await editor.focus();
+
     const seqBeforeReload = await page.evaluate(() => Number(sessionStorage.getItem("hk-event-seq") || "0"));
     assert.ok(seqBeforeReload > 0, `Expected positive stored event seq, got ${seqBeforeReload}`);
 

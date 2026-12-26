@@ -31,8 +31,8 @@ func TestPipeline(t *testing.T) {
 	}
 	t.Setenv("MR_FIXTURE", f)
 	script := `#!/bin/sh
-case "$1 $2" in
- "api graphql") printf 'HTTP/1.1 200 OK\r\n\r\n';cat "$MR_FIXTURE";;
+case "$1 $2 $4" in
+ "api --hostname graphql") printf 'HTTP/1.1 200 OK\r\n\r\n';cat "$MR_FIXTURE";;
  *) exit 1;;
 esac
 `

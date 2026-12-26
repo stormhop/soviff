@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/github"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
 
@@ -35,7 +36,7 @@ func TestHostedInboxRequestErrors(t *testing.T) {
 		t.Run(tc.provider, func(t *testing.T) {
 			integrationHTTPClient = &http.Client{Transport: failedHostedTransport{tc.err}}
 			account := tracker.HostedAccount{Provider: tc.provider, ID: "test", Host: "private.example.test"}
-			accounts := hostedAccounts{Accounts: []tracker.HostedAccount{account}, Active: map[string]string{tc.provider: account.ID}}
+			accounts := hostedAccounts{Accounts: []tracker.HostedAccount{account}}
 			raw, err := json.Marshal(accounts)
 			if err != nil {
 				t.Fatal(err)
@@ -45,7 +46,8 @@ func TestHostedInboxRequestErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 			req := Request{Provider: tc.provider, Account: tracker.Account{SiteID: account.ID}, Search: "private-filter"}
-			_, err = (&API{}).hostedRoute(ctx, tc.route, req)
+			req.SpaceID = "work"
+			_, err = spaceAPI(t, map[string]string{tc.provider: account.ID}).hostedRoute(ctx, tc.route, req)
 			if errorCode(err) != tc.code || strings.Contains(err.Error(), "private") {
 				t.Fatalf("unexpected error %v (code %q)", err, errorCode(err))
 			}
@@ -107,6 +109,10 @@ func TestHostedAccountScope(t *testing.T) {
 				t.Error(body.Variables)
 			}
 			fmt.Fprint(w, `{"data":{"project":{"b0":{"nodes":[{"iid":"31","title":"Test","state":"opened"}]}}}}`)
+		case "/api/v4/projects/org/group/repo/merge_requests/31":
+			fmt.Fprintf(w, `{"iid":31,"state":"opened","sha":%q,"web_url":"https://%s/org/group/repo/-/merge_requests/31","diff_refs":{"base_sha":%q,"start_sha":%q,"head_sha":%q}}`, strings.Repeat("a", 40), r.Host, strings.Repeat("b", 40), strings.Repeat("c", 40), strings.Repeat("a", 40))
+		case "/api/v4/projects/org/group/repo/merge_requests/31/approvals":
+			fmt.Fprint(w, `{"user_can_approve":true,"user_has_approved":false,"approved_by":[]}`)
 		case "/api/v4/projects/org/group/repo/merge_requests/31/diffs":
 			fmt.Fprint(w, `[{"new_path":"index.ts","old_path":"index.ts","diff":"@@ -1 +1 @@\n-a\n+b"}]`)
 		case "/api/v4/projects/org/group/repo/merge_requests/31/discussions":
@@ -125,7 +131,7 @@ func TestHostedAccountScope(t *testing.T) {
 	defer server.Close()
 	integrationHTTPClient = server.Client()
 	ctx := context.Background()
-	a := &API{}
+	a := spaceAPI(t, nil)
 	change := func(action, id, user string) string {
 		result, err := a.hostedAccountsRoute(ctx, Request{Provider: "GitLab", Action: action, ID: id, Account: tracker.Account{Site: server.URL, Token: "secret-" + user}})
 		if err != nil {
@@ -135,22 +141,28 @@ func TestHostedAccountScope(t *testing.T) {
 		if strings.Contains(string(raw), "secret-") {
 			t.Fatal("secret in response")
 		}
-		s, err := loadHosted(ctx)
-		if err != nil {
+		var saved struct{ ID string }
+		if err := json.Unmarshal(raw, &saved); err != nil {
 			t.Fatal(err)
 		}
-		return s.Active["GitLab"]
+		return saved.ID
 	}
 	first := change("connect", "", "first")
 	second := change("connect", "", "second")
 	if first == second {
 		t.Fatal("missing second account")
 	}
-	r := Request{Provider: "GitLab", Action: "assigned", Account: tracker.Account{SiteID: first}}
-	if _, err := a.hostedRoute(ctx, "hosted/inbox", r); err == nil {
-		t.Fatal("accepted stale account")
+	if change("connect", first, "first") != first {
+		t.Fatal("a new token must keep the account")
 	}
-	change("select", first, "")
+	if _, err := a.hostedAccountsRoute(ctx, Request{Provider: "GitLab", Action: "connect", ID: first, Account: tracker.Account{Site: server.URL, Token: "secret-second"}}); err == nil {
+		t.Fatal("accepted the token of another user")
+	}
+	r := Request{Provider: "GitLab", SpaceID: "work", Action: "assigned", Account: tracker.Account{SiteID: first}}
+	if _, err := a.hostedRoute(ctx, "hosted/inbox", r); err == nil {
+		t.Fatal("accepted an account outside the space")
+	}
+	saveSpaces(t, a, model.Space{ID: "work", Name: "Work", Accounts: map[string]string{"GitLab": first}})
 	result, err := a.hostedRoute(ctx, "hosted/inbox", r)
 	if err != nil {
 		t.Fatal(err)
@@ -168,12 +180,8 @@ func TestHostedAccountScope(t *testing.T) {
 	}
 	r.Offset = 31
 	r.Name = rows[0].Repo
-	result, err = a.hostedRoute(ctx, "hosted/inbox/diff", r)
-	if err != nil || result.([]reviewFile)[0].Path != "index.ts" {
-		t.Fatal(result, err)
-	}
 	result, err = a.hostedRoute(ctx, "hosted/inbox/detail", r)
-	if err != nil || len(result.(github.Review).Comments) != 1 {
+	if err != nil || len(result.(github.Review).Comments) != 1 || !result.(github.Review).Approval.Allowed {
 		t.Fatal(result, err)
 	}
 	r.ID = "one"
@@ -182,7 +190,10 @@ func TestHostedAccountScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	change("remove", first, "")
-	change("select", second, "")
+	settings, err := a.GetSettings()
+	if err != nil || len(settings.Space("work").Accounts) != 0 {
+		t.Fatal(settings.Spaces, err)
+	}
 }
 
 func TestJiraServerAccountSelection(t *testing.T) {
@@ -205,12 +216,14 @@ func TestJiraServerAccountSelection(t *testing.T) {
 	if len(snap.Sites) != 2 {
 		t.Fatal(snap)
 	}
-	if _, err := a.integrationsRoute(ctx, "integrations/jira/select", Request{ID: snap.Sites[0].ID}); err != nil {
-		t.Fatal(err)
+	for i, id := range []string{"alice", "bob"} {
+		clients, err := jiraClientsForSite(ctx, snap.Sites[i].ID)
+		if err != nil || len(clients) != 1 || clients[0].account.AccountID != id {
+			t.Fatal(err)
+		}
 	}
-	clients, err := jiraClientsForSite(ctx, "")
-	if err != nil || clients[0].account.AccountID != "alice" {
-		t.Fatal(err)
+	if _, err := jiraClientsForSite(ctx, ""); err == nil {
+		t.Fatal("a request without a site must not use another account")
 	}
 }
 
@@ -227,9 +240,9 @@ func TestGitHubInboxIssueFilters(t *testing.T) {
 	integrationHTTPClient = server.Client()
 	defer func() { integrationHTTPClient = old }()
 	account := tracker.HostedAccount{Provider: "GitHub", ID: "one", Host: strings.TrimPrefix(server.URL, "https://"), Token: "example"}
-	s := hostedAccounts{Accounts: []tracker.HostedAccount{account}, Active: map[string]string{"GitHub": "one"}}
-	r := Request{Provider: "GitHub", Account: tracker.Account{SiteID: "one"}, Action: "all", Search: "pagination", IssueFilter: github.IssueFilter{State: "closed", Assignee: "alex", Label: "needs review"}}
-	result, err := (&API{}).inbox(context.Background(), s, "hosted/inbox/issues", r)
+	s := hostedAccounts{Accounts: []tracker.HostedAccount{account}}
+	r := Request{Provider: "GitHub", SpaceID: "work", Account: tracker.Account{SiteID: "one"}, Action: "all", Search: "pagination", IssueFilter: github.IssueFilter{State: "closed", Assignee: "alex", Label: "needs review"}}
+	result, err := spaceAPI(t, map[string]string{"GitHub": "one"}).inbox(context.Background(), s, "hosted/inbox/issues", r)
 	if err != nil || len(result.([]github.Task)) != 1 || result.([]github.Task)[0].Repo != "team/issues" {
 		t.Fatal(result, err)
 	}

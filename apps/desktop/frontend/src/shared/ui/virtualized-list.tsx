@@ -1,6 +1,9 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useVirtualizer, type Range } from "@tanstack/react-virtual";
+import { memo, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useVirtualizer, type Range, type VirtualItem } from "@tanstack/react-virtual";
 import { holdsPosition, measureVisible, withPinned } from "../lib/virtual-list";
+
+export type ListPosition = { scroll: number; sizes?: VirtualItem[] };
+export type ListHandle = { snapshot: () => ListPosition };
 
 type Render<Row> = (row: Row, index: number) => ReactNode;
 
@@ -10,8 +13,10 @@ const Cell = memo(function Cell({ row, index, render }: { row: unknown; index: n
 
 export function VirtualizedList<Row>({
   rows, getRowKey, renderRow, scrollElement, estimateRowHeightPx = 24, estimateRowHeight, overscan = 10,
-  activeRowKey, activeRowAlign = "auto", revealOnce, minimumRows = 50,
+  activeRowKey, activeRowAlign = "auto", revealOnce, minimumRows = 50, ref, initialPosition,
 }: {
+  ref?: Ref<ListHandle>;
+  initialPosition?: ListPosition;
   rows: readonly Row[];
   getRowKey: (row: Row, index: number) => string;
   renderRow: Render<Row>;
@@ -40,12 +45,16 @@ export function VirtualizedList<Row>({
     estimateSize: (i) => (rows[i] !== undefined && estimateRowHeight?.(rows[i], i)) || estimateRowHeightPx,
     measureElement: measureVisible,
     rangeExtractor: useCallback((range: Range) => withPinned(range, [active]), [active]),
-    initialOffset: () => scrollElement?.scrollTop ?? 0,
+    initialOffset: () => initialPosition?.scroll ?? scrollElement?.scrollTop ?? 0,
+    initialMeasurementsCache: initialPosition?.sizes,
     useAnimationFrameWithResizeObserver: true,
     scrollMargin: offset,
     overscan,
   });
   list.shouldAdjustScrollPositionOnItemSizeChange = holdsPosition;
+  useImperativeHandle(ref, () => ({
+    snapshot: () => ({ scroll: scrollElement?.scrollTop ?? 0, sizes: windowed ? list.takeSnapshot() : undefined }),
+  }), [list, scrollElement, windowed]);
 
   useLayoutEffect(() => {
     if (!windowed || !scrollElement) return;

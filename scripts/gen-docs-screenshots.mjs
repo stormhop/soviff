@@ -72,6 +72,7 @@ async function seed(url) {
     { tool: 'Bash', pattern: 'git push', action: 'deny', scope: 'all', source: 'user' },
     { tool: 'Write', pattern: '.env', action: 'deny', scope: 'all', source: 'user' },
   ] } } });
+  await post(url, 'settings/set', { patch: { spaces: [{ id: 'default', name: 'Work', color: 'blue', icon: 'briefcase', accounts: { Jira: 'demo', GitLab: 'work' } }] } });
   const rows = (await Promise.all(['atlas', 'beacon', 'harbor'].map(projectId => post(url, 'workspaces/list', { projectId })))).flat();
   const repo = rows.find(row => row.id === 'harbor-main').path;
   const home = dirname(repo);
@@ -134,11 +135,55 @@ const issues = [
   issue(38, 'Ignore case in queries', 'Bug', done, 'Alex', 'High'),
 ];
 async function mockJira(page) {
-  await page.route('**/api/integrations/jira/status', route => route.fulfill({ json: { connected: true, activeSiteId: 'demo', sites: [{ id: 'demo', displayName: 'Harbor Jira' }] } }));
+  const jira = { connected: true, sites: [{ id: 'demo', displayName: 'Harbor Jira · Sam Rivera', siteUrl: 'https://jira.example.test', email: '' }] };
+  await page.route('**/api/integrations/jira/status', route => route.fulfill({ json: jira }));
+  await page.route('**/api/integrations/status', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...await response.json(), jira } });
+  });
   await page.route('**/api/jira/**', route => {
     const method = route.request().url().split('/api/jira/')[1];
     return route.fulfill({ json: { projects: [project], issues, issue: issues[0], worklogs: { worklogs: [], hoursPerDay: 8 } }[method] ?? [] });
   });
+}
+
+async function mockGitLab(page) {
+  await mockJira(page);
+  const ago = minutes => new Date(Date.now() - minutes * 60_000).toISOString();
+  const sha = 'a413902ff00b423e5315e92e31504ac4f7942572';
+  const pipeline = { id: 501, status: 'failed', sha, ref: 'pagination', createdAt: ago(11), username: 'alex', canRetry: true, duration: 144 };
+  const mr = {
+    projectId: 'harbor', provider: 'GitLab', repo: 'team/harbor', id: '!42', number: 42, title: 'HAR-42 · Paginate search results',
+    url: 'https://gitlab.example.test/team/harbor/-/merge_requests/42', kind: 'MR', author: 'alex', assignees: ['alex'],
+    participants: { alex: { name: 'Alex Morgan' }, sam: { name: 'Sam Rivera' }, kim: { name: 'Kim Novak' } },
+    reviewers: ['sam', 'kim'], labels: ['search', 'performance'], labelColors: { performance: 'e27710', search: '277ad4' },
+    branch: 'pagination', targetBranch: 'main', checks: 'failed', pipelineId: pipeline.id, state: 'opened', openThreads: 1, notesCount: 3, updated: ago(7),
+    body: 'Return up to **50 results** per page. Handle empty queries and keep the result order stable across pages.',
+  };
+  const details = {
+    headRefName: 'pagination', reviewers: mr.reviewers, approvals: 1, approvedBy: ['kim'], approval: { sha, allowed: true, remaining: 1 },
+    comments: [
+      { id: 'a', path: 'src/search.ts', line: 12, context: 'Line 12', text: 'Check the page index.', messages: [
+        { author: 'sam', name: 'Sam Rivera', body: 'What happens when the page index is negative?', createdAt: ago(18) },
+        { author: 'alex', name: 'Alex Morgan', body: 'I added a guard in the latest commit. The new test covers that case.', createdAt: ago(8) },
+      ] },
+      { id: 'b', path: '', individual: true, text: 'Ready to review.', messages: [
+        { author: 'kim', name: 'Kim Novak', body: 'The result order looks good. Please check the last failing test.', createdAt: ago(2) },
+      ] },
+    ],
+  };
+  const jobs = [['build','compile','success'], ['test','lint','success'], ['test','unit','failed'], ['test','api','success'], ['deploy','preview','skipped']]
+    .map(([stage, name, status], i) => ({ stage, name, status, id: 420 + i }));
+  await page.route('**/api/integrations/accounts', route => route.fulfill({ json: {
+    accounts: [{ provider: 'GitLab', id: 'work', login: 'sam', host: 'gitlab.example.test' }],
+  } }));
+  await page.route('**/api/hosted/source', route => route.fulfill({ json: 'GitLab' }));
+  await page.route('**/api/hosted/inbox**', route => route.fulfill({ json: {
+    inbox: [mr], 'inbox/detail': details,
+    'inbox/pipelines': { pipelines: [pipeline], canRun: true, headSha: sha, sourceBranch: 'pagination' },
+    'inbox/pipeline/jobs': { jobs, pipeline },
+    'inbox/pipeline/log': { text: '$ npm test\nPASS  src/index.test.ts\nFAIL  src/search.test.ts\n\n  Expected: 50\n  Received: 20\n\n  at src/search.test.ts:5:21\nTests: 1 failed, 12 passed' },
+  }[route.request().url().split('/api/hosted/')[1]] ?? [] }));
 }
 
 const home = '/#screen=workspaces&ws=harbor-main';
@@ -187,7 +232,15 @@ const shots = {
   'command-palette': { to: chat('cyc-done'), act: press('Meta+k'), crop: cropDialog },
   'workspace-menu': { to: chat('cyc-done'), act: page => page.locator('.ws-sidebar').getByText('retry-checks', { exact: true }).click({ button: 'right' }) },
   'usage': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: /usage/i }).first().click() },
-  'jira-board': { to: '/#screen=tasks', mock: mockJira, act: seen('Cache repeated queries') },
+  'jira-board': { to: '/#screen=tasks&source=Jira', mock: mockJira, act: seen('Cache repeated queries') },
+  'gitlab-review': { to: '/#screen=tasks&source=GitLab', mock: mockGitLab, act: async page => {
+    await page.locator('.gl-table-title').first().click();
+    await page.locator('.review-thread').first().waitFor();
+  } },
+  'gitlab-pipeline': { to: '/#screen=tasks&source=GitLab', mock: mockGitLab, act: async page => {
+    await page.locator('.gl-quick-ci').first().click();
+    await page.locator('.gl-job-log pre').waitFor();
+  } },
   'stats': { to: settings('stats'), crop: cropDialog },
   'skills': { to: settings('skills'), crop: cropDialog, act: seen('review-go') },
   'home': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: 'Home', exact: true }).first().click() },
@@ -203,7 +256,10 @@ const shots = {
   'settings-appearance': { to: settings('appearance'), crop: cropDialog },
   'settings-shortcuts': { to: settings('shortcuts'), crop: cropDialog },
   'settings-workspaces': { to: settings('workspace-cleanup'), crop: cropDialog },
-  'settings-integrations': { to: settings('integrations'), crop: cropDialog },
+  'settings-integrations': { to: settings('integrations'), crop: cropDialog, mock: async page => {
+    await mockGitLab(page);
+    await page.route('**/api/integrations/project-hosts', route => route.fulfill({ json: Object.fromEntries(['atlas', 'beacon', 'harbor'].map(id => [id, 'gitlab.example.test'])) }));
+  } },
   'settings-notifications': { to: settings('notifications'), crop: cropDialog },
 };
 

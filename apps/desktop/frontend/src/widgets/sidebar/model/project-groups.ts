@@ -27,11 +27,6 @@ export async function saveGroup({ id, name }: ProjectGroup, memberIds: ReadonlyS
   for (const change of changes) await updateProject(change.id, change.patch);
 }
 
-export async function moveGroupToSpace(id: string, spaceId: string) {
-  for (const project of groupMembers(id))
-    if ((project.spaceId ?? "") !== spaceId) await updateProject(project.id, { spaceId });
-}
-
 export async function ungroupProjects(group: ProjectGroup) {
   const ids = groupMembers(group.id).map((project) => project.id);
   await saveGroup(group, new Set());

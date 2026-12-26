@@ -84,8 +84,22 @@ export interface LineEdit {
 }
 
 
+export const GoalActive = "active";
+export const GoalPaused = "paused";
+export const GoalBlocked = "blocked";
+export const GoalUsageLimited = "usageLimited";
+export const GoalBudgetLimited = "budgetLimited";
+export const GoalComplete = "complete";
+export type Goal = typeof GoalActive | typeof GoalPaused | typeof GoalBlocked | typeof GoalUsageLimited | typeof GoalBudgetLimited | typeof GoalComplete;
+export interface ThreadGoal {
+  objective: string;
+  status: string;
+  tokensUsed?: number;
+  timeUsedSeconds?: number;
+}
+
+
 export interface ReviewPreferences {
-  sources: { [key: string]: boolean};
   draft: boolean;
   open: boolean;
   template: boolean;
@@ -119,7 +133,11 @@ export interface Space {
   permissionMode?: string;
   notifications?: string;
   accounts?: { [key: string]: string};
+  pausedAccounts?: { [key: string]: string};
+  agentWrites?: { [key: string]: boolean};
+  mutedEvents?: { [key: string]: boolean};
 }
+export const DefaultSpaceID = "default";
 export interface OnboardingProgress {
   step: number;
   done: boolean;
@@ -237,14 +255,12 @@ export interface GlobalSettings {
   notificationSound: string;
   notificationVolume: number;
   spaces: Space[];
+  spacesVersion: number;
   notifyApproval: boolean;
   notifyDone: boolean;
   defaultEditor: string;
   permissions: PermissionSettings;
   mcpServers: MCPServer[];
-  agentJiraWrites: boolean;
-  agentGitHubWrites: boolean;
-  agentGitLabWrites: boolean;
 }
 export interface PermissionSettings {
   allowedTools: string[];
@@ -354,6 +370,7 @@ export interface ProviderCapabilities {
   compact: boolean;
   images: boolean;
   rollback: boolean;
+  goal: boolean;
 }
 export interface Attachment {
   kind: string;
@@ -389,6 +406,7 @@ export interface Thread {
   teamRole?: string;
   teamParentId?: string;
   issue?: LinkedIssue;
+  goal?: ThreadGoal;
   lastTurnEndedAt?: string;
   workspacePath?: string;
   workspaceId?: string;

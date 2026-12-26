@@ -10,6 +10,7 @@ import (
 func (c Client) mapIssue(raw map[string]any, siteID, siteName string) Issue {
 	key := asStr(raw["key"])
 	fields := asMap(raw["fields"])
+	attachments := mapAttachments(fields["attachment"])
 	projMap := asMap(fields["project"])
 	typeMap := asMap(fields["issuetype"])
 	subtask, _ := typeMap["subtask"].(bool)
@@ -105,6 +106,7 @@ func (c Client) mapIssue(raw map[string]any, siteID, siteName string) Issue {
 		RemainingEstimateSeconds: asIntPtr(tt["remainingEstimateSeconds"]),
 		UpdatedAt:                asStr(fields["updated"]),
 		CreatedAt:                asStr(fields["created"]),
+		Attachments:              attachments,
 	}
 }
 
@@ -179,6 +181,9 @@ func mapUser(raw any) *User {
 	}
 	if avatar == "" {
 		avatar = asStr(avatars["24x24"])
+	}
+	if avatar == "" {
+		avatar = asStr(avatars["16x16"])
 	}
 	return &User{
 		AccountID:   id,
@@ -307,9 +312,18 @@ func (c Client) UpdateIssue(ctx context.Context, key string, updates IssueUpdate
 	if updates.Labels != nil && updates.LabelOperations != nil {
 		return errors.New("Pass labels or labelOperations, not both")
 	}
+	for name := range updates.FieldOperations {
+		if _, ok := updates.Fields[name]; ok {
+			return errors.New("Pass field replacement or fieldOperations for " + name)
+		}
+		if name == "labels" && (updates.Labels != nil || updates.LabelOperations != nil) {
+			return errors.New("Pass only one labels update operation")
+		}
+	}
 	issueBase := c.apiPrefix() + "/issue/" + url.PathEscape(key)
 	fields := map[string]any{}
-	if len(updates.Fields) > 0 {
+	fieldUpdates := map[string]any{}
+	if len(updates.Fields) > 0 || len(updates.FieldOperations) > 0 {
 		editable, err := c.EditFields(ctx, key)
 		if err != nil {
 			return err
@@ -319,6 +333,13 @@ func (c Client) UpdateIssue(ctx context.Context, key string, updates IssueUpdate
 			if !ok {
 				return errors.New("Field is no longer editable: " + name)
 			}
+			if allowed, _ := meta["editable"].(bool); !allowed {
+				return errors.New("Field is no longer editable: " + name)
+			}
+			operations, _ := meta["operations"].([]string)
+			if !containsOperation(operations, "set") {
+				return errors.New("Field does not support replacing its value: " + name)
+			}
 			if text, ok := v.(string); ok && meta["multiline"] == true {
 				v = c.toBodyValue(text)
 			}
@@ -326,6 +347,38 @@ func (c Client) UpdateIssue(ctx context.Context, key string, updates IssueUpdate
 				v = serverFieldValue(v)
 			}
 			fields[name] = v
+		}
+		for name, operation := range updates.FieldOperations {
+			meta, ok := editable[name].(map[string]any)
+			if !ok {
+				return errors.New("Field is no longer editable: " + name)
+			}
+			if allowed, _ := meta["editable"].(bool); !allowed {
+				return errors.New("Field is no longer editable: " + name)
+			}
+			allowed, _ := meta["operations"].([]string)
+			items := make([]map[string]any, 0, len(operation.Add)+len(operation.Remove))
+			if len(operation.Add) > 0 && !containsOperation(allowed, "add") {
+				return errors.New("Field does not support adding values: " + name)
+			}
+			if len(operation.Remove) > 0 && !containsOperation(allowed, "remove") {
+				return errors.New("Field does not support removing values: " + name)
+			}
+			for _, value := range operation.Add {
+				if c.AuthType == "server" {
+					value = serverFieldValue(value)
+				}
+				items = append(items, map[string]any{"add": value})
+			}
+			for _, value := range operation.Remove {
+				if c.AuthType == "server" {
+					value = serverFieldValue(value)
+				}
+				items = append(items, map[string]any{"remove": value})
+			}
+			if len(items) > 0 {
+				fieldUpdates[name] = items
+			}
 		}
 	}
 	if updates.Title != nil {
@@ -363,13 +416,16 @@ func (c Client) UpdateIssue(ctx context.Context, key string, updates IssueUpdate
 			}
 		}
 	}
-	if len(fields) > 0 || len(labelOps) > 0 {
+	if len(labelOps) > 0 {
+		fieldUpdates["labels"] = labelOps
+	}
+	if len(fields) > 0 || len(fieldUpdates) > 0 {
 		payload := map[string]any{}
 		if len(fields) > 0 {
 			payload["fields"] = fields
 		}
-		if len(labelOps) > 0 {
-			payload["update"] = map[string]any{"labels": labelOps}
+		if len(fieldUpdates) > 0 {
+			payload["update"] = fieldUpdates
 		}
 		if err := c.Request(ctx, "PUT", issueBase, payload, nil); err != nil {
 			return err

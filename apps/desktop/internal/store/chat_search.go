@@ -2,12 +2,37 @@ package store
 
 import (
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"modernc.org/sqlite"
 )
+
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("chat_evidence", 2, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		text, _ := args[0].(string)
+		word, _ := args[1].(string)
+		return chatEvidence(text, word), nil
+	})
+}
+
+func chatEvidence(text, word string) string {
+	runes := []rune(text)
+	folded := make([]rune, len(runes))
+	for i, r := range runes {
+		folded[i] = unicode.ToLower(r)
+	}
+	start := 0
+	if before, _, found := strings.Cut(string(folded), word); found {
+		start = max(0, utf8.RuneCountInString(before)-50)
+	}
+	return string(runes[start:min(len(runes), start+240)])
+}
 
 const chatMessages = "kind IN ('user_message','assistant_message')"
 
@@ -132,7 +157,7 @@ func (s *Store) SearchChatsInScope(workspace, scope, query string) ([]ChatHit, e
 			terms[i] = `"` + strings.ReplaceAll(word, `"`, `""`) + `"*`
 		}
 		stmt = `WITH matches AS (SELECT items.thread_id, MIN(chat_fts.rank) AS rating,
- substr(json_extract(items.payload_json,'$.text'),max(1,instr(lower(json_extract(items.payload_json,'$.text')),?)-50),240) AS evidence
+ chat_evidence(json_extract(items.payload_json,'$.text'),?) AS evidence
  FROM chat_fts JOIN items ON items.rowid=chat_fts.rowid WHERE chat_fts MATCH ? GROUP BY items.thread_id) ` +
 			columns + ",matches.rating,COALESCE(matches.evidence,'') FROM threads t LEFT JOIN matches ON matches.thread_id=t.id"
 		args = append([]any{words[0], strings.Join(terms, " AND ")}, args...)

@@ -255,6 +255,16 @@ async function smoke() {
     await check(list, viewport);
     assert.ok(Math.abs((await list.boundingBox()).width - scopeWidth) <= 1);
     await snapshot("04-settings");
+    const settled = await viewport.evaluate((element) => {
+      element.scrollTop = 0;
+      return { bar: getComputedStyle(element, "::-webkit-scrollbar").display, spare: element.scrollHeight - element.clientHeight };
+    });
+    assert.ok(settled.spare > 0 && settled.bar === "block", "a long list has a scrollbar: " + JSON.stringify(settled));
+    const edge = await list.boundingBox();
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height - 10);
+    await page.mouse.move(edge.x + edge.width / 2 + 3, edge.y + edge.height - 8, { steps: 3 });
+    await page.waitForTimeout(400);
+    assert.equal(await viewport.evaluate((element) => element.scrollTop), 0, "the list must not scroll by itself");
     await page.keyboard.press("End");
     await page.waitForFunction(
       () =>
@@ -291,16 +301,11 @@ async function smoke() {
     );
     const filter = page.locator(".ws-filter");
     const filters = page.locator(".ws-filter-menu");
-    const collapseAll = filters.getByRole("menuitem", { name: "Свернуть всё" });
     const checkFilters = async () => {
       await filter.click();
       const { stats, detail } = await checkBounds(filters);
       assert.equal(stats.scroll, stats.height, detail);
-      assert.equal(
-        (await collapseAll.boundingBox()).height,
-        (await filters.getByRole("menuitem", { name: "Развернуть всё" }).boundingBox()).height,
-        detail,
-      );
+      assert.equal(await filters.getByRole("menuitem", { name: "Свернуть всё" }).count(), 0, detail);
     };
     await checkFilters();
     await snapshot("06-sidebar-filters");

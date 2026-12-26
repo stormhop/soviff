@@ -1,6 +1,7 @@
 import { Bookmark, Bug, Check, ChevronsUp, CircleHelp, GitFork, Zap } from "lucide-react";
-import { useState } from "react";
+import { AvatarImage } from "../TaskImage";
 import { cn } from "@/lib/utils";
+import { msg } from "../../../shared/i18n/use-translate";
 import { jiraIssueKind, jiraPriorityTone } from "./helpers";
 import type { JiraIssue, JiraStatus, JiraUser } from "./types";
 import "./jira.css";
@@ -29,11 +30,11 @@ export function initials(name = "") {
 
 export function Person({ user, siteId = "", compact }: { user: Pick<JiraUser, "displayName" | "avatarUrl">; siteId?: string; compact?: boolean }) {
   const name = user.displayName;
+  const accessibleName = name || msg("Unknown");
   const source = user.avatarUrl && "/api/jira/avatar?" + new URLSearchParams({ site: siteId, url: user.avatarUrl });
-  const [failed, setFailed] = useState("");
   const avatar = (
-    <span className="jira-avatar" role={compact ? "img" : undefined} aria-label={compact ? name : undefined} aria-hidden={compact ? undefined : true}>
-      {source && source !== failed ? <img src={source} alt="" loading="lazy" draggable={false} onError={() => setFailed(source)} /> : initials(name)}
+    <span className="jira-avatar" role={compact ? "img" : undefined} aria-label={compact ? accessibleName : undefined} aria-hidden={compact ? undefined : true}>
+      <AvatarImage src={source} initials={initials(accessibleName)} />
     </span>
   );
   if (compact) return avatar;

@@ -1,3 +1,6 @@
+import type { Space } from "../../../entities/session/model/generated";
+import { projectSpaceId, spaceName, useSpaces } from "../../../entities/space/model/spaces";
+import { SpaceIcon } from "../../../entities/space/ui/SpaceIcon";
 import { SkeletonRows } from "../../../shared/ui/skeleton";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -37,17 +40,22 @@ import {
 } from "../../../shared/ui/dropdown-menu";
 import { VirtualizedList } from "../../../shared/ui/virtualized-list";
 import { Hint } from "../../../shared/ui/Hint";
-import { activityContext, activityCopy, activityStatuses, category } from "../../../pages/activity/events";
+import { serviceIcons, services } from "../../../features/spaces/connections";
+import { openServiceEvent } from "../../../pages/activity/open-service-event";
+import { activityContext, activityCopy, activityStatuses, category, serviceAction } from "../../../pages/activity/events";
 import { relativeTime } from "../../../shared/lib/relative-time";
 import { ApprovalButtons } from "./ApprovalButtons";
 
 type StatusFilter = (typeof activityStatuses)[number];
+const activitySources = ["All", "Agents", ...services] as const;
+type SourceFilter = (typeof activitySources)[number];
 
 const rowKey = (a: Activity) => a.id;
 
 const SidebarActivityRow = memo(function SidebarActivityRow({
   item,
   context,
+  space,
   now,
   selected,
   picked,
@@ -59,6 +67,7 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
 }: {
   item: Activity;
   context: string;
+  space?: Space;
   now: number;
   selected: boolean;
   picked: boolean;
@@ -78,6 +87,7 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
       : lane === "Failed"
         ? msg("Failed")
         : "";
+  const ServiceIcon = item.service && serviceIcons[item.service];
   const Glyph =
     lane === "Needs you"
       ? CircleHelp
@@ -134,7 +144,9 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
               (picking || picked ? "invisible" : "group-has-[[data-inbox-pick]:hover]/inbox-row:invisible group-has-[[data-slot=checkbox]:focus-visible]/inbox-row:invisible")
             }
           >
-            {item.threadId ? (
+            {ServiceIcon ? (
+              <ServiceIcon className="size-3.5 text-muted-foreground" />
+            ) : item.threadId ? (
               <AgentIcon agent={item.provider || "Agent"} />
             ) : (
               <Glyph className="size-3.5 text-muted-foreground" />
@@ -167,7 +179,8 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
                 {relativeTime(item.createdAt, now)}
               </time>
             </div>
-            {badge && (
+            {item.service && <span className="truncate text-xs leading-4 text-muted-foreground">{serviceAction(item)}</span>}
+            {badge && !item.service && (
               <span className="self-start rounded-sm border border-border px-1 text-3xs font-medium leading-4 text-muted-foreground">
                 {badge}
               </span>
@@ -183,8 +196,8 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
               </p>
             )}
             <div className="flex min-w-0 items-center gap-1 pt-0.5 text-2xs text-muted-foreground">
-              <FolderGit2 className="size-3 shrink-0" />
-              <span className="truncate">{context || msg("Workspace")}</span>
+              {space ? <SpaceIcon space={space} className="size-3" /> : <FolderGit2 className="size-3 shrink-0" />}
+              <span className="truncate">{[space && spaceName(space), context || (!item.service && msg("Workspace"))].filter(Boolean).join(" · ")}</span>
             </div>
             {isTodo && (
               <div className="pt-1">
@@ -252,12 +265,14 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
   );
 });
 
-export function SidebarActivityInbox({ projects, scoped }: { projects: Record<string, Project>; scoped: boolean }) {
+export function SidebarActivityInbox({ projects }: { projects: Record<string, Project> }) {
   const language = useLanguage();
+  const spaces = useSpaces();
   const query = useActivity();
   const workspaces = useWorkspacesStore((s) => s.byId);
   const [unreadsOnly, setUnreadsOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("All");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [pickedIds, setPickedIds] = useState<string[]>([]);
@@ -273,10 +288,8 @@ export function SidebarActivityInbox({ projects, scoped }: { projects: Record<st
   }, []);
 
   const allEntries = useMemo(
-    () => (query.data ?? [])
-      .filter((item) => !scoped || projects[workspaces[item.workspaceId]?.projectId])
-      .map(activityCopy),
-    [query.data, language, scoped, projects, workspaces],
+    () => (query.data ?? []).map(activityCopy),
+    [query.data, language],
   );
 
   const contextByWorkspace = useMemo(() => {
@@ -288,17 +301,20 @@ export function SidebarActivityInbox({ projects, scoped }: { projects: Record<st
     return map;
   }, [workspaces, projects]);
 
+  const contextOf = (a: Activity) => (a.service ? [a.service !== "Jira" && a.context, a.item].filter(Boolean).join(" ") : (contextByWorkspace.get(a.workspaceId) ?? ""));
+  const spaceOf = (a: Activity) => spaces.find((space) => space.id === (a.service ? a.spaceId : projectSpaceId(projects[workspaces[a.workspaceId]?.projectId], spaces)));
+
   const shownEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allEntries.filter((a) => {
       const lane = category(a);
       if (unreadsOnly && a.readAt && lane !== "Needs you") return false;
       if (statusFilter !== "All" && lane !== statusFilter) return false;
+      if (sourceFilter !== "All" && (a.service ?? "Agents") !== sourceFilter) return false;
       if (!q) return true;
-      const ctx = contextByWorkspace.get(a.workspaceId) ?? "";
-      return [a.title, a.body, ctx].join(" ").toLowerCase().includes(q);
+      return [a.title, a.body, a.actor, contextOf(a)].join(" ").toLowerCase().includes(q);
     });
-  }, [allEntries, unreadsOnly, statusFilter, searchQuery, contextByWorkspace]);
+  }, [allEntries, unreadsOnly, statusFilter, sourceFilter, searchQuery, contextByWorkspace]);
 
   const shownIdSet = useMemo(
     () => new Set(shownEntries.map((entry) => entry.id)),
@@ -379,7 +395,8 @@ export function SidebarActivityInbox({ projects, scoped }: { projects: Record<st
     if (!item.readAt && category(item) !== "Needs you") {
       void changeActivity("read", [item.id]);
     }
-    openTarget(item.workspaceId, item.tabId);
+    if (item.service) openServiceEvent(item);
+    else openTarget(item.workspaceId, item.tabId);
   }, []);
 
   const handleToggleRead = useCallback((item: Activity) => {
@@ -402,7 +419,7 @@ export function SidebarActivityInbox({ projects, scoped }: { projects: Record<st
   );
 
   const isSearchVisible = searchOpen || searchQuery.length > 0;
-  const hasFilters = statusFilter !== "All" || searchQuery.trim().length > 0;
+  const hasFilters = statusFilter !== "All" || sourceFilter !== "All" || searchQuery.trim().length > 0;
 
   return (
     <div
@@ -521,10 +538,10 @@ export function SidebarActivityInbox({ projects, scoped }: { projects: Record<st
                   <DropdownMenuTrigger asChild>
                     <Button
                       type="button"
-                      variant={statusFilter === "All" ? "outline" : "secondary"}
+                      variant={statusFilter === "All" && sourceFilter === "All" ? "outline" : "secondary"}
                       size="xs"
                       className="h-6 gap-0.5 px-1.5 text-2xs"
-                      aria-label={msg("Filter by status")}
+                      aria-label={msg("Filter activity")}
                     >
                       <ListFilter className="size-3" />
                       <ChevronDown className="size-3" />
@@ -538,6 +555,13 @@ export function SidebarActivityInbox({ projects, scoped }: { projects: Record<st
                       >
                         <span className="flex-1">{msg(status === "All" ? "All statuses" : status)}</span>
                         {statusFilter === status && <Check className="size-3.5" />}
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuSeparator />
+                    {activitySources.map((source) => (
+                      <DropdownMenuItem key={source} onSelect={() => setSourceFilter(source)}>
+                        <span className="flex-1">{source === "All" ? msg("All sources") : source === "Agents" ? msg("Agents") : source}</span>
+                        {sourceFilter === source && <Check className="size-3.5" />}
                       </DropdownMenuItem>
                     ))}
                   </DropdownMenuContent>
@@ -626,7 +650,8 @@ export function SidebarActivityInbox({ projects, scoped }: { projects: Record<st
                 <SidebarActivityRow
                   key={entry.id}
                   item={entry}
-                  context={contextByWorkspace.get(entry.workspaceId) ?? ""}
+                  context={contextOf(entry)}
+                  space={spaceOf(entry)}
                   now={now}
                   selected={entry.id === selectedId}
                   picked={pickedSet.has(entry.id)}
@@ -658,6 +683,7 @@ export function SidebarActivityInbox({ projects, scoped }: { projects: Record<st
                 size="xs"
                 onClick={() => {
                   setStatusFilter("All");
+                  setSourceFilter("All");
                   setSearchQuery("");
                   setSearchOpen(false);
                 }}

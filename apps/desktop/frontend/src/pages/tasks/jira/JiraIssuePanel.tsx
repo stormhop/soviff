@@ -1,7 +1,7 @@
 import { SkeletonRows, SkeletonText } from "../../../shared/ui/skeleton";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Clock, Copy, ExternalLink, MessageSquare, X } from "lucide-react";
+import { ChevronDown, Clock, Copy, ExternalLink, MessageSquare, Pencil, X } from "lucide-react";
 import type { Thread } from "../../../entities/session/model/types";
 import { msg } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
@@ -9,14 +9,16 @@ import { RefreshButton } from "../../../shared/ui/refresh-icon";
 import { Hint } from "../../../shared/ui/Hint";
 import { ToggleGroup, ToggleGroupItem } from "../../../shared/ui/toggle-group";
 import { browse } from "../data";
+import { FindMergeRequests } from "../gitlab/FindMergeRequests";
 import { LinkedReview } from "../LinkedReview";
 import { jiraApi } from "./api";
 import { errorText, useJiraIssue, type JiraIssueTarget } from "./issue-data";
 import { EpicChip, IssueTypeIcon, Person, PriorityIcon } from "./JiraBits";
 import type { JiraIssueActions } from "./JiraBoard";
-import { AssigneePicker, CommentForm, copyWithToast, IssueChats, IssueComments, IssueDescription, IssueLoadError, NotSet, PriorityPicker } from "./JiraIssueParts";
+import { AssigneePicker, CommentForm, copyWithToast, IssueAttachments, IssueChats, IssueComments, IssueDescription, IssueLoadError, NotSet, PriorityPicker } from "./JiraIssueParts";
 import type { JiraMove } from "./JiraMove";
 import { JiraStatusMenu } from "./JiraStatusMenu";
+import { JiraFields } from "./JiraFields";
 import type { JiraLinkedWorkspace } from "./JiraWorkspaceLinks";
 import { formatDay, formatDuration, formatWeekday } from "./time";
 import type { WorkEntry } from "./JiraWorkDialog";
@@ -35,6 +37,7 @@ export function JiraIssuePanel({ target, initial, chats, reviews, move, actions,
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("issue");
+  const [editing, setEditing] = useState(false);
   const { issue, detail, comments, pendingField, mutate } = useJiraIssue(target, initial);
   const worklogs = useQuery({
     queryKey: ["jira-issue-worklogs", target.siteId ?? "", target.key],
@@ -64,8 +67,12 @@ export function JiraIssuePanel({ target, initial, chats, reviews, move, actions,
           <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Copy key")} onClick={() => void copyWithToast(issue.key, msg("Key copied"))}><Copy /></Button>
         </Hint>
         <span className="flex-1" />
+        <FindMergeRequests issue={issue} />
         <Hint label={msg("Open in Jira")}>
           <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Open in Jira")} onClick={() => void browse(issue.url)}><ExternalLink /></Button>
+        </Hint>
+        <Hint label={msg("Edit Jira fields")}>
+          <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Edit Jira fields")} disabled={!detail.data || !!pendingField} onClick={() => setEditing(true)}><Pencil /></Button>
         </Hint>
         <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Close Jira issue preview")} onClick={onClose}><X /></Button>
       </header>
@@ -86,6 +93,8 @@ export function JiraIssuePanel({ target, initial, chats, reviews, move, actions,
         {tab === "issue" && (
           <>
             <IssueLoadError error={detail.error} onRetry={() => detail.refetch()} />
+            <section className="jira-section"><h3>{msg("Description")}</h3><IssueDescription issue={issue} loading={detail.isPending} /></section>
+            <IssueAttachments issue={issue} />
             {chats.length > 0 && <section className="jira-section"><h3>{msg("Chats")}</h3><IssueChats chats={chats} /></section>}
             <section className="jira-section">
               <h3>{msg("Details")}</h3>
@@ -117,10 +126,9 @@ export function JiraIssuePanel({ target, initial, chats, reviews, move, actions,
                 {reviews.length > 0 && <><dt>{msg("Linked reviews")}</dt><dd className="flex flex-wrap gap-1">{reviews.map((workspace) => <LinkedReview key={workspace.id} workspace={workspace} />)}</dd></>}
               </dl>
             </section>
-            <section className="jira-section"><h3>{msg("Description")}</h3><IssueDescription issue={issue} loading={detail.isPending} /></section>
           </>
         )}
-        {tab === "comments" && <IssueComments comments={comments.data ?? []} siteId={issue.siteId} error={comments.error} loading={comments.isFetching} onRetry={() => comments.refetch()} />}
+        {tab === "comments" && <IssueComments comments={comments.data ?? []} issueKey={issue.key} attachments={issue.attachments ?? []} siteId={issue.siteId} error={comments.error} loading={comments.isFetching} onRetry={() => comments.refetch()} />}
         {tab === "time" && (
           <>
             {worklogs.error ? <IssueLoadError error={worklogs.error} onRetry={() => worklogs.refetch()} />
@@ -139,6 +147,7 @@ export function JiraIssuePanel({ target, initial, chats, reviews, move, actions,
         )}
       </div>
       {tab === "comments" && <footer className="border-t border-border px-4 py-2.5"><CommentForm key={issue.key} issue={issue} /></footer>}
+      {editing && detail.data && <JiraFields issue={detail.data} mutate={mutate} close={() => setEditing(false)} busy={!!pendingField} />}
     </aside>
   );
 }

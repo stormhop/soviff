@@ -230,7 +230,7 @@ func TestGitLabProjectIconRefresh(t *testing.T) {
 	t.Cleanup(func() { tracker.DefaultSecretStore = oldStore; integrationHTTPClient = oldClient })
 	ctx := t.Context()
 	account := tracker.HostedAccount{Provider: "GitLab", ID: "test", Host: "code.example.test", Token: "test-token"}
-	raw, err := json.Marshal(hostedAccounts{Accounts: []tracker.HostedAccount{account}, Active: map[string]string{"GitLab": account.ID}})
+	raw, err := json.Marshal(hostedAccounts{Accounts: []tracker.HostedAccount{account}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,6 +266,8 @@ func TestGitLabProjectIconRefresh(t *testing.T) {
 	write(t, dir, "favicon.png", string(tinyPNGBytes))
 	var add Request
 	add.Path = dir
+	saveSpaces(t, a, model.Space{ID: "work", Name: "Work", Accounts: map[string]string{"GitLab": account.ID}})
+	add.SpaceID = "work"
 	added, err := a.workspaceRoute("project/add", add)
 	if err != nil {
 		t.Fatal(err)

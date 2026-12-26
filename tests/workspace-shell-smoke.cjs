@@ -4,6 +4,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
+const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 const longPatch = [
   "-export const pageSize = 20;",
@@ -135,6 +136,7 @@ async function checkPrompt(page, prompt) {
 
 async function smoke(engine) {
   const preview = await startTempPreview("soviff-workspace-shell-", process.env, { fixture: "demo" });
+  await connectSpaces(preview.url, { Jira: "site", GitHub: "cli" });
   let browser;
   try {
     const dir = (await fs.readdir(preview.state)).find((p) => p.startsWith("demo-"));
@@ -396,6 +398,7 @@ async function smoke(engine) {
       await waitFrame();
     };
     const dragProject = async (from, to) => {
+      await project(from).scrollIntoViewIfNeeded();
       const a = await project(from).boundingBox();
       const b = await project(to).boundingBox();
       await page.mouse.move(a.x + 39, a.y + 12);
@@ -476,7 +479,7 @@ async function smoke(engine) {
     await page.waitForURL(active);
     await checkExpanded();
     assert.deepEqual(await page.locator('.workspace-tab-bar [role="tab"]').allTextContents(), beforeClose);
-    await btn(nav, "Tasks").click();
+    await nav.locator('[data-task-source="jira"]').click();
     await page.locator(".tasks-page").waitFor();
     await page.setViewportSize({ width: 1360, height: 610 });
     await waitFrame();
@@ -741,7 +744,13 @@ async function smoke(engine) {
     await waitFrame();
     await page.locator('[data-row="harbor"][data-sticky-section]').waitFor();
     await project("harbor").click();
-    await page.waitForFunction(() => document.querySelector(".ws-scroll").scrollTop < 40);
+    await page.waitForFunction(() => {
+      const list = document.querySelector(".ws-scroll");
+      const project = list.querySelector('[data-row="harbor"] .ws-project-title');
+      return project?.getAttribute("aria-expanded") === "false" &&
+        Math.abs(list.scrollTop - (list.scrollHeight - list.clientHeight)) <= 1 &&
+        project.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 1;
+    });
     assert.equal(await project("harbor").getAttribute("aria-expanded"), "false");
     await project("harbor").click();
     await chat("session-001").waitFor();

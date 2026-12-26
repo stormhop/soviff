@@ -1,4 +1,6 @@
 import { msg } from "../../../shared/i18n/use-translate";
+import { projectSpaceId, useActiveSpace, useSpaces } from "../../../entities/space/model/spaces";
+import { EmptySpace } from "./EmptySpace";
 import { FolderPlus, Star } from "lucide-react";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
@@ -10,6 +12,10 @@ export function WelcomeHome() {
   const hasProjects = useProjectsStore((s) => s.ids.length > 0);
   const sidebarOpen = useWorkspaceStore((s) => s.sidebarOpen);
   const welcomeError = useWorkspaceStore((s) => s.welcomeError);
+  const space = useActiveSpace();
+  const spaces = useSpaces();
+  const filled = useProjectsStore((s) => s.ids.some((id) => s.byId[id] && !s.byId[id].hiddenAt && projectSpaceId(s.byId[id], spaces) === space?.id));
+  if (space && hasProjects && !filled) return <EmptySpace space={space} />;
   return (
     <section className="flex h-full min-h-0 w-full flex-col overflow-y-auto px-5 py-5">
       <div className="my-auto flex shrink-0 flex-col items-center py-6 text-center">

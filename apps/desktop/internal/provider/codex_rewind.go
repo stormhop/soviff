@@ -6,6 +6,22 @@ import (
 	"errors"
 )
 
+func (s *codexAppSession) lastChatTurnID(local, thread string) (string, error) {
+	if s.cfg.Turns != nil {
+		if id, err := s.cfg.Turns.ProviderTurn(local, thread+codexLastTurnSuffix); err == nil && id != "" {
+			return id, nil
+		}
+		return s.cfg.Turns.ProviderTurn(local, thread)
+	}
+	s.mu.Lock()
+	id := s.turns[local+codexLastTurnSuffix]
+	s.mu.Unlock()
+	if id != "" {
+		return id, nil
+	}
+	return s.chatTurnID(local, thread)
+}
+
 func (s *codexAppSession) chatTurnID(local, thread string) (string, error) {
 	if s.cfg.Turns != nil {
 		return s.cfg.Turns.ProviderTurn(local, thread)

@@ -15,7 +15,7 @@ async function run() {
     page.on("pageerror", (error) => errors.push(error.message));
     const shot = (name) => shots && page.screenshot({ path: shots + "/" + name + ".png" });
     const call = async (route, data = {}) => (await page.request.post(preview.url + "/api/" + route, { data })).json();
-    const issue = (key) => call("jira/issue", { jira: { key } });
+    const issue = (key) => call("jira/issue", { jira: { key, siteId: "server:demo" } });
     const until = async (check, label) => {
       for (let i = 0; i < 60; i++) {
         if (await check()) return;
@@ -25,7 +25,8 @@ async function run() {
     };
     const jira = (await call("integrations/jira/status")).sites[0].siteUrl;
     await call("settings/set", { patch: { uiLanguage: "en" } });
-    const undo = page.locator('[data-sonner-toast][data-front="true"]').getByRole("button", { name: "Undo", exact: true });
+    const undo = (message) => page.locator('[data-sonner-toast][data-front="true"]')
+      .filter({ hasText: message }).getByRole("button", { name: "Undo", exact: true }).click();
     await page.goto(preview.url + "/#screen=tasks");
 
     await page.getByRole("button", { name: "Atlas Kanban", exact: true }).click();
@@ -59,7 +60,7 @@ async function run() {
     await drag("APP-5448", "In development");
     await page.getByText("APP-5448 moved to In development").waitFor();
     assert.equal((await issue("APP-5448")).status.name, "In development");
-    await undo.click();
+    await undo("APP-5448 moved to In development");
     await page.getByText("Jira does not allow moving this issue back.").waitFor();
     assert.equal((await issue("APP-5448")).status.name, "In development");
     await drag("APP-9325", "In development");
@@ -71,7 +72,7 @@ async function run() {
     await until(async () => face.evaluate((image) => image.complete && image.naturalWidth > 0), "Jira avatar");
     await drag("APP-5448", "To do");
     await until(async () => (await issue("APP-5448")).status.name === "To do", "moved to To do");
-    await undo.click();
+    await undo("APP-5448 moved to To do");
     await until(async () => (await issue("APP-5448")).status.name === "In development", "undo");
 
     const order = () => page.locator('.jira-cell[aria-label="Atlas App · To do"] .jira-card').evaluateAll((cards) => cards.map((item) => item.dataset.issue));
@@ -229,6 +230,8 @@ async function run() {
     await picker.fill("3424");
     await work.getByRole("option", { name: /APP-3424/ }).waitFor();
     await until(async () => (await work.getByRole("option").count()) === 1, "search narrowed");
+    await work.getByRole("option").locator(".jira-kind").waitFor();
+    await shot("work-search");
     await page.keyboard.press("Enter");
     assert.match(await picker.inputValue(), /^APP-3424 · /);
     await work.getByLabel("Description").fill("Modelling");
@@ -249,12 +252,13 @@ async function run() {
     await day(2).getByRole("button", { name: /Modelling/ }).click();
     await work.getByRole("button", { name: "Delete", exact: true }).click();
     await until(async () => (await day(2).getByRole("button", { name: /Modelling/ }).count()) === 0, "entry deleted");
-    await undo.click();
+    await undo("Work entry deleted");
     await day(2).getByRole("button", { name: /Modelling.*3h/ }).waitFor();
 
-    await page.getByRole("radio", { name: "Mine", exact: true }).click();
-    const source = page.locator(".jira-work-issue", { hasText: "OPS-139" });
-    await source.dragTo(day(4), { targetPosition: { x: 40, y: 400 } });
+    await day(4).hover();
+    await day(4).locator(".jira-day-add").click();
+    await picker.fill("OPS-139");
+    await work.getByRole("option", { name: /OPS-139/ }).click();
     assert.match(await picker.inputValue(), /^OPS-139/);
     assert.equal(await work.getByLabel("Date", { exact: true }).inputValue(), iso(4));
     await fetch(jira + "/fail?next=1");
@@ -263,11 +267,20 @@ async function run() {
     await work.getByText("Jira is unavailable").waitFor();
     await work.getByRole("button", { name: "Log time", exact: true }).click();
     await day(4).getByRole("button", { name: /Onboarding plan.*1h/ }).waitFor();
-    await source.hover();
-    await source.getByRole("button", { name: "Add OPS-139 to favourites" }).click();
-    await page.getByRole("radio", { name: "Favourites" }).click();
-    await source.waitFor();
-
+    for (const [width, language] of [[1440, "en"], [1440, "ru"], [1200, "ru"]]) {
+      await page.setViewportSize({ width, height: 900 });
+      await call("settings/set", { patch: { uiLanguage: language } });
+      await page.reload();
+      await day(6).hover();
+      const layout = await page.locator(".jira-week").evaluate((week) => ({
+        overflow: week.scrollWidth - week.clientWidth,
+        spill: Math.max(...[...week.querySelectorAll(".jira-day-add")].map((button) => button.getBoundingClientRect().right - button.closest(".jira-day").getBoundingClientRect().right)),
+      }));
+      assert.ok(layout.overflow <= 0 && layout.spill <= 0, width + " " + language + ": " + JSON.stringify(layout));
+      await shot("my-work-" + width + "-" + language);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await call("settings/set", { patch: { uiLanguage: "en" } });
     await page.reload();
     await day(1).getByRole("button", { name: /Services fail/ }).waitFor();
     await page.getByRole("radio", { name: "Board" }).click();

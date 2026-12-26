@@ -14,6 +14,7 @@ const (
 	SlashSend    SlashAction = "send"
 	SlashCompact SlashAction = "compact"
 	SlashHandoff SlashAction = "handoff"
+	SlashGoal    SlashAction = "goal"
 )
 
 type SlashResult struct {
@@ -22,6 +23,30 @@ type SlashResult struct {
 	Prompt         string
 	ModeOverride   string
 	TargetProvider string
+	GoalAction     string
+}
+
+const (
+	GoalSet    = "set"
+	GoalResume = "resume"
+	GoalPause  = "pause"
+	GoalClear  = "clear"
+)
+
+func ParseGoal(raw string) (action, objective string, ok bool) {
+	trimmed := strings.TrimSpace(raw)
+	cmd, rest := trimmed, ""
+	if idx := strings.IndexAny(trimmed, " \t\n"); idx >= 0 {
+		cmd, rest = trimmed[:idx], strings.TrimSpace(trimmed[idx+1:])
+	}
+	if !strings.EqualFold(cmd, "/goal") {
+		return "", "", false
+	}
+	switch lower := strings.ToLower(rest); lower {
+	case GoalResume, GoalPause, GoalClear:
+		return lower, "", true
+	}
+	return GoalSet, rest, true
 }
 
 func ParseSlashCommand(raw string, caps model.ProviderCapabilities) (SlashResult, error) {
@@ -54,6 +79,16 @@ func ParseSlashCommand(raw string, caps model.ProviderCapabilities) (SlashResult
 			Prompt:       rest,
 			ModeOverride: "plan",
 		}, nil
+
+	case "/goal":
+		if !caps.Goal {
+			return SlashResult{}, errors.New("This provider does not support /goal")
+		}
+		action, objective, _ := ParseGoal(trimmed)
+		if action == GoalSet && objective == "" {
+			return SlashResult{}, errors.New("Describe the goal after /goal")
+		}
+		return SlashResult{Action: SlashGoal, Command: "/goal", Prompt: trimmed, GoalAction: action}, nil
 
 	case "/compact":
 		if !caps.Compact {

@@ -104,7 +104,8 @@ Shortcuts are shown for macOS. On Windows, use Ctrl instead of ⌘.
 
 - New worktree (⇧⌘N) in Auto, Branch or Name mode, with a base branch, parent, agent and first message.
 - Setup and archive scripts from `soviff.yaml`, `.worktreeinclude` and shared directories.
-- Spaces that split projects into areas such as work and study, each with its own agent, permissions and accounts.
+- Spaces for work, clients or personal projects, each with its own projects, Jira, GitLab and GitHub accounts, agent and
+  permissions.
 - Worktrees created outside Soviff can be shown and opened. Any worktree can be hidden without deleting its folder.
 - Merge and finish: merge a worktree branch, then archive or delete the workspace.
 - Sleep, archive, restore and delete with a check for local changes, plus daily automatic cleanup.
@@ -118,8 +119,10 @@ Shortcuts are shown for macOS. On Windows, use Ctrl instead of ⌘.
   with conflict recovery. Discarded changes can be undone.
 - Diffs in Monaco with in-place editing and line notes, a list or tree of changes and a "View all" diff of a group.
 - Git Graph with filters, hash search and commit actions: diff, branch, checkout, cherry-pick and revert.
-- Pull requests and merge requests from GitHub and GitLab with discussions, checks and per-file diffs, and Jira boards
-  linked to workspaces. Agents can read them with
+- Jira boards, GitLab merge requests and GitHub pull requests open from the sidebar. Work in a chat beside the issue or
+  review, reply in threads, approve a revision, read failed job logs and retry them. New comments, mentions and review
+  requests arrive in Activity inbox.
+  Agents can read issues and reviews with
   `soviff github`, `soviff gitlab` and `soviff jira` without seeing your tokens.
 
 </details>

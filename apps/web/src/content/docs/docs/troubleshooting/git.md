@@ -23,6 +23,6 @@ Read the hook output in the message. If Git does not know who you are, fill in t
 
 Click **Compare to** in the Git panel and pick another branch. Soviff remembers it.
 
-## Tasks does not load
+## A review or board does not load
 
-The message tells a timeout from missing access. For access problems, check the scopes of your token in **Settings → Integrations** and that the right account is active. If a [space](/docs/guides/workspaces/organize/#spaces) is selected, it may use another account.
+The message tells a timeout from missing access. For access problems, check the scopes of your token on the page of the space in **Settings → Spaces** and that the right account is active. If a [space](/docs/guides/workspaces/organize/#spaces) is selected, it may use another account.

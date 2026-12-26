@@ -1,0 +1,167 @@
+.gl-pipelines {
+  margin-inline: auto;
+  max-width: 1200px;
+}
+:is(.gl-pipeline-bar, .gl-pipeline-meta, .gl-job-heading, .gl-job, .gl-pipeline-failure) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: var(--text-ui);
+}
+.gl-pipeline-bar { margin-bottom: 10px; min-height: 28px; }
+.gl-pipeline-bar .gl-option-status { display: none; }
+.gl-pipeline-link:hover .gl-state { text-decoration: underline; text-underline-offset: 3px; }
+.gl-pipeline-actions { display: flex; margin-left: auto; gap: 7px; flex-wrap: wrap; }
+.gl-old-job { color: var(--workspace-hint); font-size: var(--text-2xs); }
+.gl-stages[data-layout=list] .gl-job:has(.gl-old-job) { color: var(--workspace-sub); }
+.gl-log-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 11px;
+  border-bottom: 1px solid var(--workspace-line);
+  color: var(--workspace-hint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.gl-log-tools input { color: var(--workspace-ink); }
+.gl-log-tools button[aria-pressed=true] { background: var(--workspace-active); }
+.gl-job-log pre[data-wrap=false] { white-space: pre; }
+.gl-job-log pre mark { color: var(--primary-foreground); background: var(--primary); }
+.gl-log-line[data-n]::before {
+  content: attr(data-n);
+  color: var(--workspace-hint);
+  text-align: right;
+  font-weight: normal;
+  display: inline-block;
+  width: 3.5ch;
+  margin-right: 1.8ch;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gl-log-line[data-level=failed] { color: var(--destructive); font-weight: 600; }
+.gl-log-line[data-level=passed] { color: var(--status-success-text); }
+.gl-log-line[data-level=command] { color: var(--workspace-accent); font-weight: 600; }
+.gl-log-line[data-level=warning] { color: var(--status-warning-foreground); }
+.gl-pipeline-bar > [role=combobox] { max-width: 100%; }
+.gl-pipelines svg { width: 15px; height: 15px; flex: none; }
+.gl-pipeline-meta {
+  color: var(--workspace-sub);
+  margin: 0 0 12px;
+  gap: 6px 12px;
+}
+.gl-pipeline-meta b { font-weight: 500; }
+.gl-pipeline-meta > span { display: inline-flex; gap: 6px; align-items: center; min-width: 0; }
+.gl-pipeline-meta time { font-size: var(--text-xs); }
+.gl-pipeline-meta [data-slot="toggle-group"] { margin-left: auto; }
+.gl-pipeline-meta code { overflow-wrap: anywhere; }
+.gl-job-heading > b { max-width: 100%; font-weight: 500; overflow-wrap: anywhere; }
+.gl-pipelines .gl-page-note { margin: 5px 0 12px; }
+.gl-stages {
+  display: flex;
+  align-items: flex-start;
+  gap: 26px;
+  overflow-x: auto;
+  overscroll-behavior: none;
+  isolation: isolate;
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--radius-panel);
+  background: var(--workspace-side);
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.gl-stages > section {
+  position: relative;
+  min-width: 158px;
+  flex: 1 0 158px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding: 9px;
+  background: var(--workspace-body);
+  border: 1px solid var(--workspace-outline);
+  border-radius: var(--radius-panel);
+}
+.gl-stages[data-layout=stages] > section + section::before {
+  content: "";
+  position: absolute;
+  top: 21px;
+  left: -27px;
+  width: 26px;
+  height: 1px;
+  background: var(--workspace-outline);
+}
+.gl-stages h4 {
+  font-size: var(--text-ui);
+  font-weight: 600;
+  padding: 1px 6px 5px;
+  overflow-wrap: anywhere;
+}
+.gl-job {
+  flex-wrap: nowrap;
+  width: 100%;
+  min-height: 31px;
+  font-size: var(--text-ui);
+  padding: 6px 7px;
+  text-align: left;
+  border-radius: var(--radius-md);
+  line-height: 1.4;
+}
+.gl-job-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gl-job:hover { background: var(--workspace-hover); }
+.gl-job[aria-pressed=true] { background: var(--workspace-active); }
+.gl-stages[data-layout=list] { flex-direction: column; padding: 0; gap: 0; }
+.gl-stages[data-layout=list] > section {
+  width: 100%;
+  min-width: 0;
+  border-radius: 0;
+  border: none;
+  padding: 6px;
+  flex-basis: auto;
+}
+.gl-stages[data-layout=list] > section + section { border-top: 1px solid var(--workspace-line); }
+.gl-stages[data-layout=list] .gl-job > :last-child { color: var(--workspace-sub); width: 65px; text-align: right; }
+.gl-job-id { color: var(--workspace-hint); }
+.gl-job-log {
+  overflow: hidden;
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--radius-panel);
+  margin-top: 13px;
+}
+.gl-job-heading { min-height: 41px; padding: 6px 11px; background: var(--workspace-card); border-bottom: 1px solid var(--workspace-line); }
+.gl-job-heading > span { color: var(--workspace-hint); font-size: var(--text-xs); }
+.gl-job-log pre {
+  padding: 12px 14px;
+  max-height: 45vh;
+  overflow: auto;
+  font: var(--text-ui)/1.68 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  tab-size: 4;
+  overscroll-behavior: none;
+  scrollbar-gutter: stable;
+  isolation: isolate;
+}
+.gl-job-log .gl-page-note { padding: 3px 14px; margin: 0; background: var(--workspace-card); }
+.gl-pipeline-failure { color: var(--destructive); margin: 9px 0; padding: 8px 10px; }
+.gl-pipeline-failure > span { flex: 1; }
+@container review (width < 590px) {
+  .gl-pipeline-bar { gap: 6px; }
+  .gl-pipeline-actions { gap: 5px; }
+  .gl-log-tools { gap: 1px; padding-inline: 7px; }
+  .gl-stages { padding: 10px; gap: 14px; }
+  .gl-stages > section { flex-basis: 124px; min-width: 124px; padding: 6px; }
+  .gl-stages[data-layout=stages] > section + section::before { left: -15px; width: 14px; }
+  .gl-stages[data-layout=stages] .gl-job { padding-inline: 5px; gap: 5px; }
+  .gl-pipeline-meta { gap: 5px; }
+  .gl-job-heading { padding: 6px 7px; gap: 4px; }
+  .gl-job-log pre { padding: 9px; font-size: var(--text-xs); }
+  .gl-job-id { display: none; }
+}
+.gl-other-checks { display: grid; justify-items: start; gap: 2px; margin-top: 12px; }
+.gl-other-checks h4 { font-size: var(--text-xs); font-weight: 600; color: var(--muted-foreground); }

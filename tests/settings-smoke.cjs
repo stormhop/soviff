@@ -120,7 +120,7 @@ async function waitForServer(url, timeoutMs = 15000) {
       if (request.url().endsWith("/api/settings/cli")) cliRequests++;
     });
     await page.goto(url + "/#screen=workspaces");
-    const settingsButton = page.locator(".ws-footer .ws-nav-row").first();
+    const settingsButton = page.locator(".ws-footer .ws-nav-row").last();
     await settingsButton.waitFor();
     assert.equal(settingsLoads, 0);
     const [prepared] = await Promise.all([
@@ -151,7 +151,7 @@ async function waitForServer(url, timeoutMs = 15000) {
       .getByRole("switch", { name: "Soviff CLI", exact: true })
       .waitFor();
     const groups = await nav.locator("nav[aria-label=Settings] p").allTextContents();
-    assert.deepEqual(groups, ["Application", "Agents", "Workspace preferences", "System settings"]);
+    assert.deepEqual(groups, ["Spaces", "Application", "Agents", "Workspace preferences", "System settings"]);
     await scope.click();
     await page.getByRole("option", {name: project.displayName}).click();
     await page.getByLabel("Display name", {exact:true}).waitFor();
@@ -536,11 +536,6 @@ async function waitForServer(url, timeoutMs = 15000) {
           .locator(".set-inner")
           .getByRole("heading", { name: section, level: 1, exact: true })
           .waitFor();
-        if (id === "integrations")
-          await page
-            .getByText("Checking authentication…")
-            .first()
-            .waitFor({ state: "hidden" });
         if (id === "terminal") {
           await page.getByRole("radio",{name:"Appearance",exact:true}).click();
           await page

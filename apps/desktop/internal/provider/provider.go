@@ -24,6 +24,7 @@ type TurnInput struct {
 	Attachments []Attachment
 	Settings    model.TurnSettings
 	Model       string
+	Goal        *GoalStart
 }
 
 type Decision struct {
@@ -47,6 +48,7 @@ type SessionConfig struct {
 	Args               []string
 	Turns              ProviderTurns
 	ThreadID           string
+	Goal               *model.ThreadGoal
 	Workspace          string
 	ScratchDir         string
 	RemoteID           string

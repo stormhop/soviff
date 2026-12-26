@@ -12,6 +12,7 @@ import type {
   JiraComment,
   JiraCommentResult,
   JiraConnectionStatus,
+  JiraAttachment,
   JiraCreateField,
   JiraCreateIssueArgs,
   JiraCreateIssueResult,
@@ -30,6 +31,27 @@ import type {
 
 function jiraCall<T>(route: string, payload: Record<string, unknown>, signal?: AbortSignal) {
   return api<T>(route, { jira: payload }, signal);
+}
+
+export function jiraAttachmentURL(siteId: string | undefined, key: string, id: string) {
+  return "/api/jira/attachment?" + new URLSearchParams({ siteId: siteId ?? "", key, id }).toString();
+}
+
+export function jiraAttachmentSource(name: string, siteId: string | undefined, key: string, attachments: readonly JiraAttachment[]) {
+  if (!siteId) return undefined;
+  const [id, rawName] = name.includes("/") ? name.split("/", 2) : ["", name];
+  let filename: string;
+  let attachmentId: string;
+  try {
+    filename = decodeURIComponent(rawName);
+    attachmentId = id ? decodeURIComponent(id) : "";
+  } catch {
+    return undefined;
+  }
+  const attachment = id
+    ? attachments.find((item) => item.id === attachmentId && item.filename === filename)
+    : attachments.find((item) => item.filename === filename);
+  return attachment ? jiraAttachmentURL(siteId, key, attachment.id) : undefined;
 }
 
 type Option = { id: number; name: string; type?: string; state?: string };
@@ -52,8 +74,8 @@ export const jiraApi = {
     jiraCall<Record<string, string>>("jira/board/times", { siteId, boardId }, signal),
   myself: (siteId?: string, signal?: AbortSignal) =>
     jiraCall<JiraUser>("jira/myself", { siteId: siteId ?? "" }, signal),
-  pick: (siteId: string, query: string, pick: string, signal?: AbortSignal) =>
-    jiraCall<JiraIssueRef[]>("jira/pick", { siteId, query, pick }, signal),
+  pick: (siteId: string, query: string, signal?: AbortSignal) =>
+    jiraCall<JiraIssueRef[]>("jira/pick", { siteId, query }, signal),
   worklogs: (siteId: string, from: string, to: string, signal?: AbortSignal) =>
     jiraCall<JiraWorklogPeriod>("jira/worklogs", { siteId, from, to }, signal),
   issueWorklogs: (siteId: string, key: string, signal?: AbortSignal) =>

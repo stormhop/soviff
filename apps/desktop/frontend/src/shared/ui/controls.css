@@ -264,3 +264,12 @@
   background: var(--workspace-body);
   border-radius: 50%;
 }
+.space-tile { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border: 1px solid var(--workspace-outline); border-radius: var(--radius-md); background: var(--workspace-card); }
+.space-choice { display: flex; align-items: center; gap: 8px; padding-right: 8px; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.space-choice:hover { background: var(--accent); }
+.space-choice[data-checked="true"] { border-color: var(--workspace-accent); }
+.space-choice > button[role="radio"] { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px; border-radius: inherit; text-align: left; outline: none; }
+.space-choice > button[role="radio"]:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+.space-choice > button[role="radio"]:disabled { opacity: 0.7; }
+.space-choice-dot { flex: none; width: 14px; height: 14px; border: 1px solid var(--workspace-hint); border-radius: 50%; }
+.space-choice[data-checked="true"] .space-choice-dot { border: 4px solid var(--workspace-accent); }

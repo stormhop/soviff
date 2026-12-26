@@ -5,7 +5,7 @@ import { useProjectsStore } from "../../project/model/projects-store";
 import { useWorkspacesStore } from "../../workspace/model/workspaces-store";
 import type { Project, Workspace } from "../../workspace/model/generated-workspace";
 import { useRouterStore } from "../../../shared/router/hash-router";
-import { activeSpaceId, nextSpace, projectSettings, selectSpace, spaceAccount, useSpaceState, visitWorkspace } from "./spaces";
+import { activeSpaceId, nextSpace, outsideActiveSpace, projectSettings, projectSpaceId, selectSpace, spaceAccount, spaceConnected, spaceName, useSpaceState, visitWorkspace } from "./spaces";
 
 const space = (id: string) => ({ id, name: id, color: "blue", icon: "briefcase" });
 const project = (id: string, spaceId?: string) => ({ id, spaceId, displayName: id }) as Project;
@@ -44,11 +44,11 @@ describe("spaces", () => {
     expect(useRouterStore.getState().route).toEqual({ screen: "welcome", homeWorkspaceId: "thesis-main" });
   });
 
-  it("keeps the open workspace when the space is empty", () => {
+  it("shows the home of an empty space instead of a project from another one", () => {
     useProjectsStore.setState({ byId: { api: project("api", "work") } });
     open("api-main");
     selectSpace("study");
-    expect(opened()).toBe("api-main");
+    expect(useRouterStore.getState().route).toEqual({ screen: "welcome" });
   });
 
   it("does not leave another page when the space changes", () => {
@@ -63,23 +63,36 @@ describe("spaces", () => {
     visitWorkspace("thesis-main", true);
     expect(activeSpaceId()).toBe("study");
     visitWorkspace("loose-main", true);
-    expect(activeSpaceId()).toBe("");
-    visitWorkspace("api-main", true);
-    expect(activeSpaceId()).toBe("");
+    expect(activeSpaceId()).toBe("work");
   });
 
-  it("cycles through all projects and every space", () => {
+  it("cycles through every space", () => {
     const seen = [1, 2, 3].map(() => {
       nextSpace();
       return activeSpaceId();
     });
-    expect(seen).toEqual(["work", "study", ""]);
+    expect(seen).toEqual(["study", "work", "study"]);
   });
 
-  it("shows all projects after the selected space is deleted", () => {
+  it("always has an active space", () => {
+    expect(activeSpaceId()).toBe("work");
+    selectSpace("study");
+    useSettingsStore.setState({ settings: { ...DEFAULT_APP_SETTINGS, spaces: [space("work")] } });
+    expect(activeSpaceId()).toBe("work");
+  });
+
+  it("puts projects of a deleted space into the first one", () => {
+    const { spaces } = useSettingsStore.getState().settings;
+    expect(projectSpaceId(project("loose", "deleted"), spaces)).toBe("work");
+    selectSpace("study");
+    expect(outsideActiveSpace()("loose")).toBe(true);
     selectSpace("work");
-    useSettingsStore.setState({ settings: { ...DEFAULT_APP_SETTINGS, spaces: [space("study")] } });
-    expect(activeSpaceId()).toBe("");
+    expect(outsideActiveSpace()("loose")).toBe(false);
+  });
+
+  it("names the default space", () => {
+    expect(spaceName({ name: "" })).toBe("My space");
+    expect(spaceName({ name: "Work" })).toBe("Work");
   });
 
   it("uses the agent, permissions and account chosen for a space", () => {
@@ -93,13 +106,10 @@ describe("spaces", () => {
     useSettingsStore.setState({ settings: { ...settings, disabledAgents: ["claude"] } });
     expect(projectSettings("api").provider).toBe("codex");
 
-    const hosted = {
-      accounts: [{ id: "company", provider: "GitHub" }, { id: "lab", provider: "GitLab" }],
-      active: { GitHub: "personal", GitLab: "lab" },
-    };
-    expect(spaceAccount(hosted, work, "GitHub")).toBe("company");
-    expect(spaceAccount(hosted, work, "GitLab")).toBe("");
-    expect(spaceAccount({ ...hosted, accounts: [] }, work, "GitHub")).toBe("personal");
-    expect(spaceAccount(hosted, undefined, "GitLab")).toBe("lab");
+    expect(spaceAccount(work, "GitHub")).toBe("company");
+    expect(spaceAccount(work, "GitLab")).toBe("");
+    expect(spaceConnected(work, "GitLab")).toBe(true);
+    expect(spaceConnected(work, "Jira")).toBe(false);
+    expect(spaceAccount(undefined, "GitLab")).toBe("");
   });
 });

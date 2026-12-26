@@ -26,13 +26,8 @@ export type JiraSiteSummary = {
 
 export type JiraConnectionStatus = {
   connected: boolean;
-  viewer: {
-    accountId: string;
-    displayName: string;
-    email: string;
-  } | null;
   sites: JiraSiteSummary[];
-  activeSiteId?: string;
+  id?: string;
   supportsScopedTokens: boolean;
 };
 

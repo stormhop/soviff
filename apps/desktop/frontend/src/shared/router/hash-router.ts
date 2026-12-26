@@ -1,8 +1,14 @@
 import { create } from "zustand";
 import { sections,type SettingsTab } from "../../pages/settings/ui/settings-navigation";
 
+export const taskSources = ["Jira", "GitLab", "GitHub"] as const;
+export type TaskSource = typeof taskSources[number];
+export function isTaskSource(value: unknown): value is TaskSource {
+  return taskSources.some((source) => source === value);
+}
+
 export type Route =
-  | { screen: "tasks" }
+  | { screen: "tasks"; source?: TaskSource; issues?: boolean }
   | { screen: "welcome"; homeWorkspaceId?: string }
   | { screen: "workspaces"; threadId?: string; workspaceId?: string; tabId?: string }
   | { screen: "review"; mode?: string; repo?: string; base?: string; head?: string; path?: string; sourceRepo?: string }
@@ -27,7 +33,7 @@ const SETTINGS_TABS = new Set<SettingsTab>([
 ]);
 
 function normalizeSettingsTab(raw: string | undefined): SettingsTab {
-  if (raw && (raw.startsWith("repo-") || SETTINGS_TABS.has(raw as SettingsTab))) {
+  if (raw && (raw.startsWith("repo-") || raw.startsWith("space-") || SETTINGS_TABS.has(raw as SettingsTab))) {
     return raw as SettingsTab;
   }
   return "general";
@@ -44,7 +50,13 @@ export function parseHash(hash: string): Route {
       const target = params.get("target");
       return { screen, ...(target && {target}), settingsSection: normalizeSettingsTab(params.get("sec") ?? undefined), ...(providerId && { providerId }) };
     }
-    if (screen === "tasks") return { screen };
+    if (screen === "tasks") {
+      const source = params.get("source");
+      if (!isTaskSource(source)) return { screen };
+      return source !== "Jira" && params.get("view") === "issues"
+        ? { screen, source, issues: true }
+        : { screen, source };
+    }
     if (screen === "skills") return { screen: "settings", settingsSection: "skills" };
     const workspaceId = params.get("ws");
     const tabId = params.get("tab");
@@ -95,6 +107,10 @@ export function formatHash(route: Route): string {
     return "#" + params;
   }
   const params = new URLSearchParams({ screen: route.screen });
+  if (route.screen === "tasks" && route.source) {
+    params.set("source", route.source);
+    if (route.source !== "Jira" && route.issues) params.set("view", "issues");
+  }
   if ("workspaceId" in route && route.workspaceId) params.set("ws", route.workspaceId);
   if (route.screen === "workspaces") {
     if (route.tabId) params.set("tab", route.tabId);

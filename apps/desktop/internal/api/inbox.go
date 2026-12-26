@@ -22,6 +22,9 @@ func hostedTaskError(err error) error {
 	if err == nil || errors.Is(err, context.Canceled) {
 		return err
 	}
+	if tracker.Unauthorized(err) {
+		return withErrorCode("unauthorized", err)
+	}
 	var syntax *json.SyntaxError
 	if errors.As(err, &syntax) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return withErrorCode("hosted_invalid_response", errors.New("The service returned an invalid response."))
@@ -53,24 +56,53 @@ func (a *API) hostedProjectRepository(s hostedAccounts, provider, id string) (st
 	return path, nil
 }
 
+const inboxPage = 30
+
 func gitlabInbox(ctx context.Context, repos []string, r Request, page int, issues bool, filter github.IssueFilter) ([]github.Task, error) {
-	if len(repos) == 0 {
-		return gitlab.Inbox(ctx, "", r.Action, r.Search, page, issues, filter)
+	if !issues && r.Action == "review" && len(repos) > 1 {
+		if err := r.MergeRequestFilter.ResolveReviewer(ctx); err != nil {
+			return nil, err
+		}
 	}
+	load := func(ctx context.Context, repo string, page, size int) ([]github.Task, error) {
+		if !issues {
+			search := r.MergeRequestFilter
+			search.PerPage = size
+			return gitlab.MergeRequests(ctx, repo, r.Action, r.Search, page, search)
+		}
+		search := filter
+		search.PerPage = size
+		return gitlab.Inbox(ctx, repo, r.Action, r.Search, page, true, search)
+	}
+	if len(repos) < 2 {
+		return load(ctx, strings.Join(repos, ""), page, inboxPage)
+	}
+	needed := page * inboxPage
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	pages := make([][]github.Task, len(repos))
-	slots := make(chan struct{}, 6)
+	slots := make(chan struct{}, 8)
 	var wait sync.WaitGroup
 	for i, repo := range repos {
 		wait.Go(func() {
-			slots <- struct{}{}
-			defer func() { <-slots }()
-			rows, err := gitlab.Inbox(ctx, repo, r.Action, r.Search, page, issues, filter)
-			if err != nil {
-				cancel(err)
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			case <-ctx.Done():
+				return
 			}
-			pages[i] = rows
+			size := min(needed, 100)
+			for part := 1; len(pages[i]) < needed; part++ {
+				rows, err := load(ctx, repo, part, size)
+				if err != nil {
+					cancel(err)
+					return
+				}
+				pages[i] = append(pages[i], rows...)
+				if len(rows) < size {
+					return
+				}
+			}
 		})
 	}
 	wait.Wait()
@@ -78,15 +110,40 @@ func gitlabInbox(ctx context.Context, repos []string, r Request, page int, issue
 		return nil, err
 	}
 	rows := slices.Concat(pages...)
-	slices.SortStableFunc(rows, func(a, b github.Task) int { return strings.Compare(b.Updated, a.Updated) })
-	return rows, nil
+	slices.SortStableFunc(rows, func(a, b github.Task) int {
+		if issues {
+			return strings.Compare(b.Updated, a.Updated)
+		}
+		left, right := a.Updated, b.Updated
+		switch r.MergeRequestFilter.OrderBy {
+		case "created_at":
+			left, right = a.Created, b.Created
+		case "title":
+			left, right = strings.ToLower(a.Title), strings.ToLower(b.Title)
+		}
+		if r.MergeRequestFilter.Sort == "asc" {
+			return strings.Compare(left, right)
+		}
+		return strings.Compare(right, left)
+	})
+	return rows[min(needed-inboxPage, len(rows)):min(needed, len(rows))], nil
+}
+
+func validateReviewScope(r Request, repo string) error {
+	if r.Offset < 1 || repo == "" {
+		return withErrorCode("invalid_argument", errors.New("Select a review"))
+	}
+	if r.Name != "" && r.Name != repo {
+		return errors.New("Review repository does not match the selected project")
+	}
+	return nil
 }
 
 func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Request) (any, error) {
 	if r.Provider != "GitHub" && r.Provider != "GitLab" {
 		return nil, errors.New("Unknown provider")
 	}
-	s, err := a.accountsForRequest(s, r.Provider, r.Account.SiteID)
+	s, err := a.accountsForRequest(s, r.Provider, r)
 	if err != nil {
 		return nil, err
 	}
@@ -103,6 +160,79 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 	if repo != "" && (!hostedPath.MatchString(repo) || strings.Contains(repo, "..") || strings.Contains("/"+repo+"/", "/./")) {
 		return nil, errors.New("Invalid repository")
 	}
+	if route == "hosted/inbox/users" {
+		if r.Name != "" || len(r.ProjectIDs) > 0 {
+			return nil, withErrorCode("invalid_argument", errors.New("Select an account or project"))
+		}
+		if !lab {
+			return searchGitHubUsers(ctx, repo, r.Search)
+		}
+		return gitlab.SearchUsers(ctx, repo, r.Search)
+	}
+	if route == "hosted/inbox/options" {
+		repos := []string{repo}
+		if repo == "" {
+			var err error
+			if repos, _, err = a.inboxRepositories(s, r); err != nil {
+				return nil, err
+			}
+		}
+		return filterOptions(ctx, repos, lab, r.ID, strings.TrimSpace(r.Search))
+	}
+	pipeline := strings.HasPrefix(route, "hosted/inbox/pipeline")
+	approval := route == "hosted/inbox/approval"
+	labels := route == "hosted/inbox/labels"
+	labelsUpdate := route == "hosted/inbox/labels/update"
+	if pipeline || approval || labels || labelsUpdate || route == "hosted/inbox/thread" || route == "hosted/inbox/detail" {
+		if err := validateReviewScope(r, repo); err != nil {
+			return nil, err
+		}
+		if labels {
+			page := r.LabelPage
+			if page < 1 {
+				page = 1
+			}
+			if !lab {
+				return githubLabels(ctx, repo, page, r.Search)
+			}
+			return gitlab.MergeRequestLabels(ctx, repo, r.Offset, page, r.Search, gitlab.Host(ctx))
+		}
+		if labelsUpdate && !lab {
+			labels, err := updateGitHubLabels(ctx, repo, r.Offset, r.LabelChanges)
+			return map[string][]string{"labels": labels}, err
+		}
+		if labelsUpdate {
+			labels, err := gitlab.UpdateMergeRequestLabels(ctx, repo, r.Offset, r.LabelChanges, gitlab.Host(ctx))
+			return map[string][]string{"labels": labels}, err
+		}
+		if approval && !lab {
+			return true, changeGitHubApproval(ctx, repo, r.Offset, r.Action, r.ExpectedSHA)
+		}
+		if approval {
+			return true, gitlab.ChangeApproval(ctx, repo, r.Offset, r.Action, r.ExpectedSHA)
+		}
+		if pipeline && !lab {
+			return githubPipelineOperation(ctx, route, r, repo)
+		}
+		if pipeline {
+			return gitlabPipelineOperation(ctx, route, r, repo, gitlab.Host(ctx))
+		}
+	}
+	if route == "hosted/inbox/card" || route == "hosted/inbox/reaction" || route == "hosted/inbox/people" {
+		if err := validateReviewScope(r, repo); err != nil {
+			return nil, err
+		}
+		if !lab {
+			return nil, errors.New("This is available for GitLab merge requests only")
+		}
+		switch route {
+		case "hosted/inbox/reaction":
+			return gitlab.ChangeReaction(ctx, repo, r.Offset, r.Action, r.ID)
+		case "hosted/inbox/people":
+			return gitlab.ChangePeople(ctx, repo, r.Offset, r.Action, r.IDs)
+		}
+		return gitlab.ReadMergeCard(ctx, repo, r.Offset)
+	}
 	issues := route == "hosted/inbox/issues"
 	if route == "hosted/inbox" || issues {
 		page := max(1, r.Offset)
@@ -111,18 +241,9 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 		if repo != "" {
 			repos = append(repos, repo)
 		} else {
-			for _, id := range r.ProjectIDs {
-				path, err := a.hostedProjectRepository(s, r.Provider, id)
-				if errors.Is(err, errHostedHost) {
-					continue
-				}
-				if err != nil {
-					return nil, err
-				}
-				if byRepo[path] == "" {
-					byRepo[path] = id
-					repos = append(repos, path)
-				}
+			var err error
+			if repos, byRepo, err = a.inboxRepositories(s, r); err != nil {
+				return nil, err
 			}
 		}
 		if len(r.ProjectIDs) > 0 && len(repos) == 0 {
@@ -143,11 +264,10 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 		}
 		if lab {
 			rows, err = gitlabInbox(ctx, repos, r, page, issues, filter)
+		} else if !issues {
+			rows, err = githubPullRequests(ctx, repos, r, page)
 		} else {
-			query := "is:pr"
-			if issues {
-				query = "is:issue"
-			}
+			query := "is:issue"
 			if filter.State != "all" {
 				query += " is:" + filter.State
 			}
@@ -177,22 +297,39 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 		if err != nil {
 			return nil, err
 		}
-		for start := 0; !issues && start < len(rows); start += 10 {
-			inboxSummaries(ctx, lab, rows[start:min(start+10, len(rows))])
+		if !issues && len(rows) > 0 {
+			var summaries sync.WaitGroup
+			slots := make(chan struct{}, 3)
+			for start := 0; start < len(rows) && ctx.Err() == nil; start += 10 {
+				slots <- struct{}{}
+				summaries.Go(func() {
+					defer func() { <-slots }()
+					inboxSummaries(ctx, lab, rows[start:min(start+10, len(rows))])
+				})
+			}
+			summaries.Wait()
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 		}
 		if r.ProjectID != "" {
 			for i := range rows {
 				rows[i].ProjectID = r.ProjectID
 			}
-		} else if a.Harness != nil {
-			projects, err := a.Harness.DB().Projects()
-			if err != nil {
-				return nil, err
-			}
-			for _, p := range projects {
-				host, path := remoteRepository(p.Path)
-				if s.remote(host) == r.Provider && byRepo[path] == "" {
-					byRepo[path] = p.ID
+		} else if a.Harness != nil && len(rows) > 0 {
+			if len(r.ProjectIDs) == 0 {
+				projects, err := a.Harness.DB().Projects()
+				if err != nil {
+					return nil, err
+				}
+				for _, p := range projects {
+					if p.SpaceID != r.SpaceID {
+						continue
+					}
+					host, path := remoteRepository(p.Path)
+					if s.remote(host) == r.Provider && byRepo[path] == "" {
+						byRepo[path] = p.ID
+					}
 				}
 			}
 			for i := range rows {
@@ -215,36 +352,16 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 		if lab {
 			return true, gitlab.Thread(ctx, "", repo, r.Offset, r.ID, r.Action, r.Text)
 		}
-		return true, github.Thread(ctx, "", r.Action, r.ID, r.Text)
+		return true, githubThread(ctx, repo, r)
 	}
-	if route == "hosted/inbox/diff" {
-		return reviewDiff(ctx, repo, r.Offset, lab)
-	}
-	key := ":" + strconv.Itoa(r.Offset)
-	var reviews map[string]github.Review
 	if lab {
-		reviews, err = a.gitlabClient.Reviews(ctx, "", repo, []string{key})
-	} else {
-		owner, name, _ := strings.Cut(repo, "/")
-		reviews, err = a.githubClient.Reviews(ctx, "", owner, name, []string{key})
+		return gitlab.InboxReview(ctx, repo, r.Offset)
 	}
+	pull, err := loadPull(ctx, repo, r.Offset)
 	if err != nil {
 		return nil, err
 	}
-	review := reviews[key]
-	if review.Number != r.Offset {
-		return nil, errors.New("Review unavailable")
-	}
-	if lab {
-		pipeline := ""
-		if len(review.Checks) > 0 {
-			pipeline = review.Checks[0].ID
-		}
-		if err = gitlab.Details(ctx, "", repo, &review, pipeline); err != nil {
-			return nil, err
-		}
-	}
-	return review, nil
+	return pull.review(repo), nil
 }
 
 type reviewFile struct {
@@ -286,9 +403,9 @@ func reviewDiff(ctx context.Context, repo string, number int, lab bool) ([]revie
 			return nil, err
 		}
 		for _, f := range items {
-			row := reviewFile{f.Filename, f.Previous, f.Patch, f.Status}
+			row := reviewFile{Path: f.Filename, Old: f.Previous, Patch: f.Patch, Status: f.Status}
 			if lab {
-				row = reviewFile{f.New, f.Old, f.Diff, "modified"}
+				row = reviewFile{Path: f.New, Old: f.Old, Patch: f.Diff, Status: "modified"}
 				switch {
 				case f.Added:
 					row.Status = "added"

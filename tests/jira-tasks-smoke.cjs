@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
+const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function run() {
   const preview = await startTempPreview("soviff-jira-", process.env, { fixture: "demo" });
@@ -18,8 +19,9 @@ async function run() {
       createdAt: "2026-12-01", updatedAt: "2026-12-01",
     };
     const comments = [];
+    await connectSpaces(preview.url, { Jira: "test" });
     await page.route("**/api/integrations/jira/status", (route) => route.fulfill({
-      json: { connected: true, activeSiteId: "test", sites: [{ id: "test", displayName: "Jira" }] },
+      json: { connected: true, sites: [{ id: "test", displayName: "Jira", siteUrl: "https://jira.example.test" }] },
     }));
     await page.route("**/api/workspaces/list", async (route) => {
       const response = await route.fetch();

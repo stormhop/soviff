@@ -89,7 +89,7 @@ async function smoke() {
     await input.filter({ hasText: "project structure" }).waitFor();
     await home.locator(".recent-chats-filter").getByRole("button", { name: "Notes" }).click();
     assert.equal(await home.locator(".recent-chat-row").count(), 0);
-    await button("All projects").click();
+    await button("My space").click();
     await home.locator(".recent-chat-row").first().click();
     await page.locator('[data-chat-thread="' + thread.id + '"]').getByText("Home test reply").waitFor();
     const start = async (project) => {

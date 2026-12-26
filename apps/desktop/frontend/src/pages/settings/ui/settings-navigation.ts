@@ -49,7 +49,7 @@ const allSections = [
     "Agents",
     "mcp-servers",
     "MCP servers",
-    "MCP configuration|Server name|Server command|Server arguments|Server environment",
+    "MCP configuration|Found in other agents|Server name|Server connection|Server address|Server command|Server arguments|Server environment|Server headers",
   ],
   [
     "Workspace preferences",
@@ -74,12 +74,6 @@ const allSections = [
     "workspace-cleanup",
     "Workspaces",
     "Default new-worktree name|Workspace directory|Automatically delete merged workspaces|Inactive for days|Delete chats with deleted workspaces|Always force delete|Preview cleanup|Clean up workspaces",
-  ],
-  [
-    "System settings",
-    "integrations",
-    "Integrations",
-    "GitHub|GitLab|Jira|Task sources",
   ],
   [
     "System settings",
@@ -124,7 +118,6 @@ export const sectionDescriptions: Record<string, string> = {
   "workspace-cleanup": "Locations and cleanup rules for worktrees.",
   onboarding: "Finish the onboarding checklist for core Soviff workflows.",
   general: "Language, tabs, and app setup.",
-  integrations: "Connect GitHub, GitLab, Jira, and source-hosting services.",
   git: "Branch naming, base refs, and commit behavior.",
   terminal: "Shells, renderer, sessions, and terminal behavior.",
   "quick-commands": "Saved terminal commands, scoped globally or per project.",
@@ -142,6 +135,8 @@ export type SettingsTab =
   | (typeof allSections)[number][1]
   | "teams"
   | `repo-${string}`
+  | `space-${string}`
+  | "integrations"
   | "providers"
   | "harness"
   | "permissions"
@@ -152,6 +147,7 @@ export const rowId = (name: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+export const spaceRows = "Connections|Jira|GitLab|GitHub|Projects|Agent|Agent permissions|Notifications|Delete space";
 export const projectRows =
   "Display name|Project icon|Icon image|Badge color|Agent Folder Trust|Default worktree base|Project branch prefix|Refresh local base|Worktree location|Worktree shared paths|Setup script|Archive script|When to run setup|Command source|Agent startup|Shared setup trust|soviff.yaml|Sparse checkout presets|MCP configs|Instruction files|Remove project";
 
@@ -166,8 +162,7 @@ const sectionKeywords: Record<string, string> = {
   maintenance: "diagnostics support export session search index onboarding",
   git: "git push commit branch",
   skills: "skill SKILL.md plugin slash command навык навыки плагин",
-  "mcp-servers": "model context protocol command arguments environment stdio",
-  integrations: "gh glab authentication status github gitlab jira tasks",
+  "mcp-servers": "model context protocol command arguments environment stdio http import codex claude cursor",
   "developer-permissions":
     "macos privacy microphone camera accessibility disk access screen recording local network automation usb bluetooth",
   "workspace-cleanup": "idle merged archive inactive unchanged retention",
@@ -181,7 +176,7 @@ export function searchSettings(
 ) {
   const term = query.trim().toLowerCase();
   return items.flatMap(([group, id, sourceTitle, keywords]) => {
-    const title = id.startsWith("repo-") ? sourceTitle : msg(sourceTitle);
+    const title = id.startsWith("repo-") || id.startsWith("space-") ? sourceTitle : msg(sourceTitle);
     const context = [title, sourceTitle, sectionKeywords[id]].join(" ");
     const matches = term
       ? keywords

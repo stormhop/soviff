@@ -17,7 +17,7 @@ func TestKeychainHexOutputRestoresJiraStore(t *testing.T) {
 		AccountID:   "ivan",
 		AuthType:    "server",
 	}
-	data, err := json.Marshal(JiraStore{Sites: []JiraAccount{want}, ActiveSiteID: want.ID})
+	data, err := json.Marshal(JiraStore{Sites: []JiraAccount{want}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestKeychainHexOutputRestoresJiraStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := store.Active(); !ok || got != want {
+	if got := store.Find(want.ID); got == nil || *got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

@@ -170,3 +170,71 @@
   max-width: calc(var(--chat-content-max-width) + 2rem);
   padding-inline: 1rem;
 }
+.goal-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-block: 6px;
+  padding: 4px 6px 4px 10px;
+  min-height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-chat-code);
+}
+.goal-strip-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.goal-strip[data-goal="working"] .goal-strip-icon {
+  color: var(--agent-working-text);
+}
+.goal-strip[data-goal="complete"] .goal-strip-icon {
+  color: var(--status-success-text);
+}
+.goal-strip-label {
+  flex: none;
+  color: var(--foreground);
+}
+.goal-strip-objective {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.goal-strip-usage {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.goal-strip-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.goal-strip-actions button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-md);
+}
+.goal-strip-actions button:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.goal-strip-actions button:disabled {
+  opacity: 0.4;
+}
+.goal-strip-actions svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.7;
+}
+[data-native-chat-root]:has([data-native-chat-scroll][data-narrow~="380"]) :is(.goal-strip-label, .goal-strip-usage) {
+  display: none;
+}

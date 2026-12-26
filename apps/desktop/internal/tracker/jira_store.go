@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -32,8 +33,7 @@ type JiraSiteSummary struct {
 }
 
 type JiraStore struct {
-	Sites        []JiraAccount `json:"sites"`
-	ActiveSiteID string        `json:"activeSiteId,omitempty"`
+	Sites []JiraAccount `json:"sites"`
 }
 
 func (a JiraAccount) Summary() JiraSiteSummary {
@@ -70,6 +70,22 @@ func LoadJiraStore(ctx context.Context) (JiraStore, error) {
 	return parseJiraStore(raw)
 }
 
+func LegacyActiveJira(ctx context.Context) (string, error) {
+	raw, err := DefaultSecretStore.Load(ctx, jiraKeychainService, jiraKeychainAccount)
+	if err != nil {
+		return "", err
+	}
+	store, err := parseJiraStore(raw)
+	if err != nil || len(store.Sites) == 0 {
+		return "", err
+	}
+	var saved struct{ ActiveSiteID string }
+	if json.Unmarshal([]byte(raw), &saved) == nil && store.Find(saved.ActiveSiteID) != nil {
+		return saved.ActiveSiteID, nil
+	}
+	return store.Sites[0].ID, nil
+}
+
 func HasJiraStore(ctx context.Context) bool {
 	return DefaultSecretStore.Has(ctx, jiraKeychainService, jiraKeychainAccount)
 }
@@ -81,9 +97,6 @@ func SaveJiraStore(ctx context.Context, store JiraStore) error {
 			return nil
 		}
 		return err
-	}
-	if store.ActiveSiteID == "" || store.Find(store.ActiveSiteID) == nil {
-		store.ActiveSiteID = store.Sites[0].ID
 	}
 	data, err := json.Marshal(store)
 	if err != nil {
@@ -101,18 +114,6 @@ func (s JiraStore) Find(id string) *JiraAccount {
 	return nil
 }
 
-func (s JiraStore) Active() (JiraAccount, bool) {
-	if len(s.Sites) == 0 {
-		return JiraAccount{}, false
-	}
-	if s.ActiveSiteID != "" {
-		if found := s.Find(s.ActiveSiteID); found != nil {
-			return *found, true
-		}
-	}
-	return s.Sites[0], true
-}
-
 func (s *JiraStore) Upsert(account JiraAccount) {
 	if account.AuthType == "" {
 		account.AuthType = "cloud"
@@ -123,33 +124,14 @@ func (s *JiraStore) Upsert(account JiraAccount) {
 	for i := range s.Sites {
 		if s.Sites[i].ID == account.ID {
 			s.Sites[i] = account
-			s.ActiveSiteID = account.ID
 			return
 		}
 	}
 	s.Sites = append(s.Sites, account)
-	s.ActiveSiteID = account.ID
 }
 
 func (s *JiraStore) Remove(siteID string) {
-	if siteID == "" {
-		s.Sites = nil
-		s.ActiveSiteID = ""
-		return
-	}
-	filtered := make([]JiraAccount, 0, len(s.Sites))
-	for _, site := range s.Sites {
-		if site.ID != siteID {
-			filtered = append(filtered, site)
-		}
-	}
-	s.Sites = filtered
-	if s.ActiveSiteID == siteID {
-		s.ActiveSiteID = ""
-		if len(s.Sites) > 0 {
-			s.ActiveSiteID = s.Sites[0].ID
-		}
-	}
+	s.Sites = slices.DeleteFunc(s.Sites, func(site JiraAccount) bool { return site.ID == siteID })
 }
 
 func parseJiraStore(raw string) (JiraStore, error) {
@@ -158,11 +140,10 @@ func parseJiraStore(raw string) (JiraStore, error) {
 		return JiraStore{Sites: []JiraAccount{}}, errors.New("Account is unavailable in Keychain")
 	}
 	var multi struct {
-		Sites        *[]JiraAccount `json:"sites"`
-		ActiveSiteID string         `json:"activeSiteId"`
+		Sites *[]JiraAccount `json:"sites"`
 	}
 	if err := json.Unmarshal([]byte(trimmed), &multi); err == nil && multi.Sites != nil {
-		store := JiraStore{Sites: *multi.Sites, ActiveSiteID: multi.ActiveSiteID}
+		store := JiraStore{Sites: *multi.Sites}
 		if store.Sites == nil {
 			store.Sites = []JiraAccount{}
 		}
@@ -191,5 +172,5 @@ func parseJiraStore(raw string) (JiraStore, error) {
 		DisplayName: strings.TrimPrefix(strings.TrimPrefix(strings.TrimRight(legacy.Site, "/"), "https://"), "http://"),
 		AuthType:    authType,
 	}
-	return JiraStore{Sites: []JiraAccount{site}, ActiveSiteID: site.ID}, nil
+	return JiraStore{Sites: []JiraAccount{site}}, nil
 }

@@ -15,7 +15,7 @@ description: "Words these docs and the app use, in one place."
 | **Provider** | The service behind an agent, with its accounts, models and limits |
 | **Run** | One piece of work done by a team, from your message to the summary |
 | **Skill** | Instructions in `SKILL.md` that an agent loads when it needs them |
-| **Space** | A group of projects, such as work or study |
+| **Space** | A place for work, a client or personal projects, with its own projects and Jira, GitLab and GitHub accounts |
 | **Steer** | Send a message into a turn that is still running |
 | **Subagent** | A helper that an agent starts inside its own chat |
 | **Team** | A saved coordinator, worker and optional reviewer |

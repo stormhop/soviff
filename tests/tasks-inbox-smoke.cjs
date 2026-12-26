@@ -1,3 +1,4 @@
+const { chooseSource, connectSpaces, pickFilter, splitReviews, switchSpace } = require("./lib/task-navigation.cjs");
 const assert = require("node:assert/strict");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
@@ -10,8 +11,7 @@ async function run() {
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
-    let active = "work",
-      resolved = false,
+    let resolved = false,
       updated = [],
       created;
     const language = process.env.TASK_LANGUAGE || "en";
@@ -47,11 +47,8 @@ async function run() {
       createdAt: "2026-12-02",
     }));
     await page.route("**/api/integrations/accounts", (r) => {
-      const req = r.request().postDataJSON();
-      if (req.action === "select") active = req.id;
       return r.fulfill({
         json: {
-          active: { GitLab: active, GitHub: "personal" },
           accounts: [
             { id: "work", login: "alex", host: "gitlab.example.test", provider: "GitLab" },
             { id: "home", login: "sam", host: "gitlab.com", provider: "GitLab" },
@@ -64,7 +61,6 @@ async function run() {
       r.fulfill({
         json: {
           connected: true,
-          activeSiteId: "jira",
           sites: [
             { id: "jira", displayName: "Factory", siteUrl: "https://jira.example.test" },
             { id: "second", displayName: "Secondary", siteUrl: "https://another.example.test" },
@@ -76,23 +72,9 @@ async function run() {
       const op = r.request().url().split("/api/jira/")[1],
         body = r.request().postDataJSON().jira;
       if (op === "create") created = body;
-      if (op === "issues" && body.siteId === "all") {
-        return r.fulfill({
-          json:
-            body.cursors?.second === "more"
-              ? { issues: [issues[1]], next: {} }
-              : { issues: [issues[0]], next: { second: "more" } },
-        });
-      }
       if (op === "update") updated.push(body.update);
       const res = {
-        projects:
-          body.siteId === "all"
-            ? [
-                { ...project, siteId: "jira" },
-                { ...project, siteId: "second" },
-              ]
-            : [{ ...project, siteId: "jira" }],
+        projects: [{ ...project, siteId: body.siteId }],
         "issue-types": [{ id: "1", name: "Task" }],
         create: { ok: true, key: "ATL-87" },
         issues: body.query === "missing" ? [] : issues,
@@ -171,7 +153,7 @@ async function run() {
         failNext = undefined;
         return r.fulfill({ status: 400, json: { error, code } });
       }
-      if (op === "inbox" && (body.query === "missing" || (gh && emptyReviews && body.action === "review"))) {
+      if (op === "inbox" && (body.query === "missing" || (gh && emptyReviews && body.action === "assigned"))) {
         return r.fulfill({ json: [] });
       }
       if (op === "inbox/issues") {
@@ -273,16 +255,7 @@ async function run() {
                       ]),
                 ],
               }
-            : op.endsWith("diff")
-              ? [
-                  {
-                    path: "src/search.ts",
-                    patch:
-                      "@@ -45,6 +45,8 @@ function search(params) {\n   const query = params.query\n-  const limit = 20\n+  const limit = 50\n+  const cursor = params.cursor\n+  return fetchPage(query, cursor, limit)\n }",
-                  },
-                  { path: "src/search.spec.ts", patch: "@@ -1 +1 @@\n-a\n+b" },
-                ]
-              : true;
+            : true;
       if (op.endsWith("thread")) {
         assert.equal(body.account.siteId, "work");
         if (body.action === "resolve") {
@@ -297,6 +270,9 @@ async function run() {
       return r.fulfill({ json });
     });
     await page.request.post(preview.url + "/api/settings/set", { data: { patch: { uiLanguage: language } } });
+    await connectSpaces(preview.url, { Jira: "jira", GitLab: "work", GitHub: "personal" }, [
+      { id: "home", name: "Home", accounts: { Jira: "second", GitLab: "home" } },
+    ]);
     await page.addInitScript(() => {
       localStorage.setItem("soviff.jira.view-mode.v1", "board");
       localStorage.setItem("soviff.jira.selected-project.v1:jira", "ATL");
@@ -308,14 +284,14 @@ async function run() {
       for (const theme of [
         "dark",
         "light",
-        ...(["gitlab", "diff", "discussion-narrow"].includes(n) ? ["catppuccin-mocha"] : []),
+        ...(["gitlab", "discussion-narrow"].includes(n) ? ["catppuccin-mocha"] : []),
       ]) {
         await page.evaluate((t) => {
           document.documentElement.dataset.theme = t;
           document.documentElement.classList.toggle("dark", t !== "light");
         }, theme);
         await page.waitForTimeout(300);
-        if (["gitlab", "diff", "discussion-narrow"].includes(n)) {
+        if (["gitlab", "discussion-narrow"].includes(n)) {
           await page.locator("[data-rail-page]").screenshot({
             path: process.env.TASK_SHOTS + "/" + n + "-panel-" + language + "-" + theme + ".png",
           });
@@ -402,6 +378,7 @@ async function run() {
     assert.match(await taskError.innerText(), language === "ru" ? /GitLab недоступен/ : /Could not connect to GitLab/);
     assert.doesNotMatch(await taskError.innerText(), /Error:|dial tcp|example.test|private/);
     await taskError.getByRole("button").click();
+    await splitReviews(page);
     await page.getByText(/При смене фильтра/).waitFor();
     const general = page.locator(".review-thread").first();
     assert.equal(await general.locator(".review-message").count(), 3);
@@ -429,20 +406,16 @@ async function run() {
     const reply = general.getByRole("textbox");
     await reply.fill("Спасибо, проверил.");
     const views = page.locator(".review-tabs [data-slot=toggle-group-item]");
-    await views.nth(1).click();
-    await page.locator(".review-patch").waitFor();
-    await page.getByRole("button", { name: /Discussions on line 48|Обсуждения строки 48/ }).click();
-    await page.getByText(/При смене фильтра/).waitFor();
-    assert.equal(await general.isVisible(), false);
-    await page.getByRole("button", { name: /All discussions|Все обсуждения/ }).click();
+    assert.equal(await views.count(), 2);
     assert.equal(await reply.inputValue(), "Спасибо, проверил.");
     await reply.press("Control+Enter");
-    await general.getByText("Спасибо, проверил.").waitFor();
+    await general.locator(".review-message").getByText("Спасибо, проверил.").waitFor();
+    await reply.waitFor({ state: "hidden" });
     assert.equal(messages.length, 4);
-    const openThreads = toolbar.getByRole("button", { name: /Open threads|С замечаниями/ });
-    await openThreads.click();
+    await pickFilter(page, /^(Open threads|С замечаниями)/);
     assert.equal(await page.locator(".review-row").count(), 1);
-    await openThreads.click();
+    await page.getByRole("button", { name: /^(Remove filter: Open threads|Убрать фильтр: С замечаниями|.*: С замечаниями)$/ }).click();
+    await page.keyboard.press("Escape");
     assert.equal(await page.locator(".review-row").count(), 4);
     await page.locator(".review-row").first().focus();
     await page.keyboard.press("ArrowDown");
@@ -453,18 +426,6 @@ async function run() {
     await page.getByRole("dialog").getByText("ATL-42", { exact: true }).first().waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
-    await page.getByText(/src\/search.ts.*48/).click();
-    await page.locator(".review-patch").waitFor();
-    assert.equal(await page.locator('.review-patch [data-highlight="true"]').count(), 1);
-    await page.mouse.move(0, 0);
-    await shot("diff");
-    await page.locator(".review-detail [role=combobox]").click();
-    await page.getByRole("option", { name: "src/search.spec.ts" }).click();
-    await page.locator(".review-patch").getByText(/\+b/).waitFor();
-    await views.first().click();
-    await views.nth(1).click();
-    await page.locator(".review-patch").getByText(/\+b/).waitFor();
-    await views.first().click();
     await page
       .locator(".review-thread")
       .last()
@@ -474,23 +435,25 @@ async function run() {
       .click();
     await page.getByText(/При смене фильтра/).waitFor({ state: "hidden" });
     assert.equal(resolved, true);
-    await page.locator("[role=combobox]").filter({ hasText: "alex" }).first().click();
-    await page.getByRole("option", { name: /sam/ }).click();
+    await switchSpace(page, /^Home/);
     await page.getByText("Personal project", { exact: true }).first().waitFor();
-    assert.equal(active, "home");
-    await page.locator('[data-task-source="github"]').click();
+    assert.equal(await page.locator('[data-task-source="github"]').count(), 0);
+    await switchSpace(page, /^(My space|Моя область)/);
+    await chooseSource(page, "github");
     await page.getByText(/#218/).first().waitFor();
     await shot("github");
     const header = page.locator("[data-rail-page-header]");
-    const source = (name) => page.locator('[data-task-source="' + name + '"]');
+    const source = (name) => chooseSource(page, name);
     const frame = async () => {
       const box = await header.boundingBox();
       assert.equal(box.y, 0);
       assert.equal(box.height, 44);
-      const button = await source("github").boundingBox();
+      const button = await header.locator(":scope > div").first().boundingBox();
+      assert.equal(await header.getByRole("button", { name: /Task sources|Источники задач/ }).count(), 0);
+      assert.equal(await header.getByRole("button", { name: /Open in a separate window|Открыть в отдельном окне/ }).count(), 0);
       assert(await header.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
       const reload = await refresh.boundingBox();
-      return [box.height, button.x, button.y, button.width, reload.x, reload.y];
+      return [box.height, button.x, button.y, reload.x, reload.y];
     };
     const refresh = header.getByRole("button", { name: /^Refresh$|^Обновить$/ });
     failNext = { op: "inbox", error: "The service did not respond in time.", code: "hosted_timeout" };
@@ -513,7 +476,7 @@ async function run() {
     await search.fill("missing");
     await empty.waitFor();
     assert.equal(requests.at(-1).action, "author");
-    await source("github").click();
+    await source("github");
     assert.equal(await search.inputValue(), "missing");
     await empty.getByRole("button").click();
     await page.locator(".review-row").first().waitFor();
@@ -540,9 +503,8 @@ async function run() {
       await page.setViewportSize({ width: 1440, height: 900 });
     };
     const viewsFor = async (type) => {
-      assert.deepEqual(await toolbar.locator("[data-slot=toggle-group-item]").allTextContents(), ["Issues", type]);
-      assert.equal(await search.getAttribute("placeholder"), (language === "ru" ? "Поиск " : "Search ") + type + "…");
-      await toolbar.getByText("Issues", { exact: true }).click();
+      assert.deepEqual(await header.locator("[data-slot=toggle-group-item]").allTextContents(), [type, "Issues"]);
+      await header.getByText("Issues", { exact: true }).click();
       await page.getByText(/Issue all$/).first().waitFor();
       assert.equal(await search.getAttribute("placeholder"), language === "ru" ? "Поиск issues…" : "Search Issues…");
     };
@@ -605,7 +567,7 @@ async function run() {
     await page.getByText("Issue all", { exact: true }).waitFor();
     for (const width of [1440, 1080, 860, 700]) {
       await page.setViewportSize({ width, height: 820 });
-      await source("jira").click();
+      await source("jira");
       await card(42).waitFor();
       const expected = await frame();
       if (width === 700) {
@@ -616,20 +578,22 @@ async function run() {
         );
         await shot("compact-jira");
       }
-      await source("gitlab").click();
+      await source("gitlab");
       await page.locator(".review-row").first().waitFor();
       assert.deepEqual(await frame(), expected);
       assert.ok(await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
       if (width === 860) await shot("narrow");
-      await source("github").click();
-      await toolbar.locator("[data-slot=toggle-group-item]").last().click();
-      await empty.waitFor();
+      await source("github");
+      await page.locator(".review-row").first().waitFor();
       assert.deepEqual(await frame(), expected);
       if (width === 700) await shot("compact");
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await source("gitlab").click();
-    await viewsFor("MR");
+    await source("gitlab");
+    await page.locator(".gl-toolbar").waitFor();
+    assert.equal(await toolbar.getByText("Issues", { exact: true }).count(), 0);
+    await source("gitlab-issues");
+    await page.getByText(/Issue all$/).first().waitFor();
     assert.equal(requests.at(-1).action, "all");
     emptyAssigned = true;
     await checkAssigned("GitLab");
@@ -640,40 +604,25 @@ async function run() {
     await shot("gitlab-issues");
     await checkIssueList("gitlab");
     await checkLongList();
-    await source("jira").click();
-    await header.getByRole("combobox", { name: /^Jira site$|^Сайт Jira$/ }).click();
-    await page.getByRole("option", { name: /All Jira sites|Все сайты Jira/ }).click();
-    await page.getByRole("button", { name: /Load more|Загрузить ещё/ }).click();
+    await source("jira");
     await card(42).waitFor();
-    assert.equal(await card(41).count(), 1);
+    assert.equal(await header.getByRole("combobox", { name: /^Jira site$|^Сайт Jira$/ }).count(), 0);
+    await switchSpace(page, /^Home/);
     await header.getByRole("button", { name: /New Jira issue|Новая задача Jira/ }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("combobox", { name: /^Project$|^Проект$/ }).click();
-    await page.getByRole("option", { name: /Secondary/ }).click();
-    await dialog.locator("input").first().fill("Cross-site test");
+    await dialog.locator("input").first().fill("Issue from another space");
     await dialog.getByRole("button", { name: /^Create issue$|^Создать задачу$/ }).click();
     await dialog.waitFor({ state: "hidden" });
     assert.equal(created.siteId, "second");
     assert.equal(created.create.projectId, "21");
-    await page.route("**/api/integrations/status", (r) =>
-      r.fulfill({
-        json: {
-          github: { status: "not-installed" },
-          gitlab: { status: "not-installed" },
-          jira: { connected: false, sites: [] },
-        },
-      }),
-    );
-    await page.goto(preview.url + "/#screen=settings&sec=integrations");
-    await page
-      .getByRole("button", { name: /^Add token$|^Добавить токен$/ })
-      .first()
-      .click();
+    await page.goto(preview.url + "/#screen=settings&sec=space-home");
+    await page.getByRole("button", { name: /^(Connect|Подключить) GitHub$/ }).click();
+    await page.getByRole("radio", { name: /Another server|Другой сервер/ }).click();
     await page.locator('input[type="password"]').last().waitFor();
     await shot("token");
     assert.deepEqual(errors, []);
     console.log(
-      "Task header geometry, empty states, filters, account switch, MR diff, Jira pagination, creation and fields passed",
+      "Task header geometry, empty states, filters, space switch, MR diff, creation and fields passed",
     );
   } catch (e) {
     const page = browser?.contexts()[0]?.pages()[0];

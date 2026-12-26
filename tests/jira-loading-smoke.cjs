@@ -49,10 +49,39 @@ async function run() {
     await page.getByRole("button", { name: "Atlas Kanban", exact: true }).click();
     await skeleton.getByText("Grooming / Support").waitFor();
     await shot("loading-board");
+    await page.evaluate(() => {
+      const firstPaint = new MutationObserver(() => {
+        const card = document.querySelector('.jira-card[data-issue="APP-9003"]');
+        if (!card) return;
+        firstPaint.disconnect();
+        const measure = () => [card.clientHeight, card.querySelector(".jira-avatar").innerText];
+        const initial = measure();
+        requestAnimationFrame(() => requestAnimationFrame(() => { window.cardPaint = [initial, measure()]; }));
+      });
+      firstPaint.observe(document.body, { childList: true, subtree: true });
+    });
     release();
     const card = (key) => page.locator(`.jira-card[data-issue="${key}"]`);
     await card("APP-9001").waitFor();
     await skeleton.waitFor({ state: "detached" });
+    await page.waitForFunction(() => window.cardPaint);
+    const [initialPaint, settledPaint] = await page.evaluate(() => window.cardPaint);
+    assert.deepEqual(initialPaint, settledPaint, "first Jira card layout");
+    assert.equal(initialPaint[1], "KN");
+    await card("APP-9001").focus();
+    await card("APP-9001").getByRole("button", { name: "Start chat" }).waitFor();
+    await card("APP-9001").getByRole("button", { name: "Log time" }).waitFor();
+    const nextControl = process.env.WEBKIT && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+    await page.keyboard.press(nextControl);
+    await page.keyboard.press(nextControl);
+    assert.ok(await card("APP-9001").getByRole("button", { name: "Start chat" })
+      .evaluate((node) => document.activeElement === node));
+    await page.keyboard.press(nextControl);
+    assert.ok(await card("APP-9001").getByRole("button", { name: "Log time" })
+      .evaluate((node) => document.activeElement === node));
+    await card("APP-9003").hover();
+    await card("APP-9003").getByRole("button", { name: "Log time" }).waitFor();
+    await card("APP-9003").getByRole("button", { name: "Start chat" }).waitFor();
 
     const scrollbar = (selector) => page.locator(selector).evaluate((element) => {
       const last = [...element.querySelectorAll(".jira-column-head, .jira-day")].at(-1);
@@ -102,6 +131,7 @@ async function run() {
     await progress.waitFor();
     await card("APP-9001").waitFor();
     assert.equal(await card("APP-9001").getAttribute("draggable"), "false");
+    assert.ok(await card("APP-9001").evaluate(n => n.closest("[inert]") !== null));
     await page.waitForFunction(() => Number(getComputedStyle(document.querySelector("[data-stale] .jira-board").parentElement).opacity) < 0.7);
     await shot("loading-filter");
     release();
@@ -179,12 +209,6 @@ async function run() {
     assert.match(await picker.inputValue(), /^OPS-139 · /);
     await page.keyboard.press("Escape");
     await work.waitFor({ state: "detached" });
-
-    release = hold("pick");
-    await page.getByRole("radio", { name: "Mine", exact: true }).click();
-    await page.locator(".jira-work-issue .animate-pulse").first().waitFor();
-    release();
-    await page.locator(".jira-work-issue", { hasText: "OPS-139" }).waitFor();
 
     await page.getByRole("radio", { name: "List" }).click();
     await page.getByRole("heading", { name: "Onboarding plan" }).waitFor();

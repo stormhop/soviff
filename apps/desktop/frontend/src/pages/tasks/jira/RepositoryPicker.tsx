@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactElement, useId, useState } from "react";
 import { Check, ChevronsUpDown, GitBranch, Search } from "lucide-react";
 import { msg } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
@@ -16,7 +16,13 @@ function Name({ item }: { item: RepositoryChoice }) {
   );
 }
 
-export function RepositoryPicker({ items, value, onChange }: { items: readonly RepositoryChoice[]; value: string; onChange: (id: string) => void }) {
+export function RepositoryPicker({ items, value, onChange, trigger }: {
+  items: readonly RepositoryChoice[];
+  value: string;
+  onChange: (id: string) => void;
+  trigger?: ReactElement;
+}) {
+  const id = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -37,13 +43,13 @@ export function RepositoryPicker({ items, value, onChange }: { items: readonly R
       }}
     >
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" className="w-full min-w-0 justify-start gap-2 font-normal" disabled={!items.length} aria-label={msg("Repository") + (selected ? ": " + selected.name : "")}>
+        {trigger ?? <Button type="button" variant="outline" className="w-full min-w-0 justify-start gap-2 font-normal" disabled={!items.length} aria-label={msg("Repository") + (selected ? ": " + selected.name : "")}>
           {selected ? <Name item={selected} /> : <span className="text-muted-foreground">{msg("No repositories found")}</span>}
           <span className="flex-1" />
           <ChevronsUpDown className="size-3 shrink-0 opacity-50" />
-        </Button>
+        </Button>}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
+      <PopoverContent align={trigger ? "end" : "start"} className={trigger ? "w-[380px] max-w-[94vw] p-0" : "w-(--radix-popover-trigger-width) p-0"}>
         <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-2">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <Input
@@ -52,8 +58,8 @@ export function RepositoryPicker({ items, value, onChange }: { items: readonly R
             autoFocus
             role="combobox"
             aria-expanded
-            aria-controls="jira-repositories"
-            aria-activedescendant={rows[active] ? "jira-repository-" + rows[active].id : undefined}
+            aria-controls={id}
+            aria-activedescendant={rows[active] ? id + rows[active].id : undefined}
             value={query}
             placeholder={msg("Search repositories")}
             aria-label={msg("Search repositories")}
@@ -69,11 +75,11 @@ export function RepositoryPicker({ items, value, onChange }: { items: readonly R
             }}
           />
         </div>
-        <div id="jira-repositories" role="listbox" aria-label={msg("Repository")} className="scrollbar-sleek max-h-64 overflow-y-auto p-1 pr-4">
+        <div id={id} role="listbox" aria-label={msg("Repository")} className="scrollbar-sleek max-h-64 overflow-y-auto p-1 pr-4">
           {rows.map((item, index) => (
             <button
               key={item.id}
-              id={"jira-repository-" + item.id}
+              id={id + item.id}
               ref={index === active ? (element) => element?.scrollIntoView({ block: "nearest" }) : undefined}
               type="button"
               role="option"

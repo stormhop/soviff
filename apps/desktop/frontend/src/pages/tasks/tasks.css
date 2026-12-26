@@ -1,3 +1,21 @@
+.tasks-page :is(.scrollbar-sleek, .overflow-auto, .overflow-y-auto),
+.jira-picker {
+  scrollbar-gutter: stable;
+  overscroll-behavior: none;
+  isolation: isolate;
+}
+.tasks-page :is(.scrollbar-sleek, .overflow-auto, .overflow-y-auto):not(:hover)::-webkit-scrollbar-thumb:horizontal,
+.review-detail .scrollbar-sleek:not(:hover)::-webkit-scrollbar-thumb:horizontal {
+  background: var(--thumb) padding-box;
+}
+@supports (font: -apple-system-body) {
+  .tasks-page :is(.gl-scroll, .jira-board:not(.jira-board-skeleton), .jira-week, .jira-full, .jira-repositories, .overflow-auto, .overflow-y-auto),
+  .review-detail :is(.review-scroll, .review-heading, .gl-job-log pre),
+  .review-split .review-queue, .jira-field-list.scrollbar-sleek, .jira-picker.scrollbar-sleek,
+  .gl-filter-options.scrollbar-sleek {
+    overflow-y: scroll;
+  }
+}
 .tasks-page button:disabled {
   opacity: 0.5;
 }
@@ -19,9 +37,6 @@
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.tasks-page [data-rail-page-header] [data-task-source] {
-  flex: none;
 }
 [data-task-list-scroll] {
   --rail-page-row-end: 20px;
@@ -50,6 +65,7 @@
   .github-issue-grid > .issue-updated {
     display: none;
   }
+  .gitlab-issue-grid > :nth-child(3) { display: none; }
   .gitlab-issue-grid {
     grid-template-columns: 56px minmax(0, 1fr) 56px 76px 56px;
     column-gap: 6px;
@@ -75,6 +91,7 @@
   text-overflow: ellipsis;
 }
 .jira-field-list {
+  isolation: isolate;
   margin: -4px -16px -4px -4px;
   padding: 4px 20px 4px 4px;
   scrollbar-gutter: stable;
@@ -155,7 +172,7 @@
   background: var(--accent);
 }
 @container rail-page (width < 870px) {
-  .tasks-page [data-rail-page-header] > :last-child [data-slot="toggle-group-item"] {
+  .tasks-page [data-rail-page-header] > :last-child [data-slot="toggle-group-item"]:has(svg) {
     font-size: 0;
     gap: 0;
     padding-inline: 8px;

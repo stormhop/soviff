@@ -66,6 +66,13 @@ export type JiraUser = {
   avatarUrl?: string;
 };
 
+export type JiraAttachment = {
+  id: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+};
+
 export type JiraPriority = {
   id: string;
   name: string;
@@ -135,6 +142,7 @@ export type JiraIssue = {
   remainingEstimateSeconds?: number;
   updatedAt: string;
   createdAt: string;
+  attachments?: JiraAttachment[];
 };
 
 export type JiraComment = {
@@ -220,7 +228,8 @@ export type JiraSortColumn =
 export type JiraSortDirection = "asc" | "desc";
 
 export type JiraIssueUpdate = {
- fields?: Record<string,unknown>;
+  fields?: Record<string, unknown>;
+  fieldOperations?: Record<string, { add?: unknown[]; remove?: unknown[] }>;
   labelOperations?: { add?: string[]; remove?: string[] };
   title?: string;
   description?: string;

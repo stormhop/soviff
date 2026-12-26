@@ -1,3 +1,4 @@
+const { chooseSource, connectSpaces } = require("./lib/task-navigation.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises"),
   os = require("node:os"),
@@ -65,6 +66,7 @@ async function run() {
       },
     });
     await post("settings/set", { patch: { provider: "fake" } });
+    await connectSpaces(preview.url, { GitHub: "cli" });
     const p = await post("project/add", { path: repo }),
       [w] = await post("workspaces/list", { projectId: p.id });
     await page.route("**/api/hosted/source", async (r) =>
@@ -137,17 +139,17 @@ async function run() {
       git("rev-parse", "HEAD").toString(),
     );
     await page.getByRole("dialog").waitFor({ state: "hidden" });
-    await btn("Tasks").click();
+    await page.keyboard.press("ControlOrMeta+Shift+j");
     await page.getByText("Issues", { exact: true }).first().click();
     await page
       .getByText("Search across task sources", { exact: true })
       .waitFor();
-    const sources = page.getByLabel("Task sources");
-    const githubSource = sources.getByRole("button", { name: "GitHub" });
-    await sources.getByRole("button", { name: "Jira" }).click();
+    assert.equal(await page.locator('[data-task-source="jira"]').count(), 0);
+    await page.evaluate(() => { location.hash = "#screen=tasks&source=Jira"; });
     await page.getByRole("button", { name: "Connect Jira" }).waitFor();
-    await githubSource.click();
-    assert.equal(await githubSource.getAttribute("aria-pressed"), "true");
+    await chooseSource(page, "github");
+    await page.getByRole("heading", {name: "GitHub", exact: true}).first().waitFor();
+    await page.getByText("Issues", { exact: true }).first().click();
     const repository = page.getByRole("combobox", { name: "Repository", exact: true });
     await repository.click();
     await page.getByRole("option", { name: p.displayName, exact: true }).click();

@@ -118,14 +118,23 @@ func (c Client) EditFields(ctx context.Context, key string) (map[string]any, err
 	out := map[string]any{}
 	for k, meta := range res.Editmeta.Fields {
 		ops, _ := meta["operations"].([]any)
-		ok := ops == nil
+		operations := make([]string, 0, len(ops))
 		for _, op := range ops {
-			if op == "set" {
-				ok = true
+			if name, ok := op.(string); ok && (name == "set" || name == "add" || name == "remove") {
+				operations = append(operations, name)
 			}
 		}
-		if !ok {
-			continue
+		if ops == nil {
+			operations = []string{"set"}
+		}
+		editable := containsOperation(operations, "set") || supportsCollectionOperations(meta, operations)
+		meta["operations"] = operations
+		meta["editable"] = editable
+		if !editable {
+			meta["readOnlyReason"] = "unsupported"
+			if len(ops) == 0 {
+				meta["readOnlyReason"] = "unavailable"
+			}
 		}
 		value := res.Fields[k]
 		if k == "description" || k == "environment" || strings.HasSuffix(asStr(asMap(meta["schema"])["custom"]), ":textarea") {
@@ -136,4 +145,26 @@ func (c Client) EditFields(ctx context.Context, key string) (map[string]any, err
 		out[k] = meta
 	}
 	return out, nil
+}
+
+func containsOperation(operations []string, selected string) bool {
+	for _, operation := range operations {
+		if operation == selected {
+			return true
+		}
+	}
+	return false
+}
+
+func supportsCollectionOperations(meta map[string]any, operations []string) bool {
+	schema := asMap(meta["schema"])
+	if asStr(schema["type"]) != "array" || !containsOperation(operations, "add") && !containsOperation(operations, "remove") {
+		return false
+	}
+	switch asStr(schema["items"]) {
+	case "string", "user", "option", "component", "version":
+		return true
+	default:
+		return false
+	}
 }

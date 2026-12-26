@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -197,12 +198,9 @@ func (c Client) issueRefs(ctx context.Context, jql string, limit int) ([]IssueRe
 	}
 }
 
-func (c Client) PickIssues(ctx context.Context, query, scope string) ([]IssueRef, error) {
+func (c Client) PickIssues(ctx context.Context, query string) ([]IssueRef, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
-		if scope == "assigned" {
-			return c.issueRefs(ctx, "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC", 50)
-		}
 		return c.issueRefs(ctx, "issuekey in issueHistory() ORDER BY lastViewed DESC", 20)
 	}
 	var res struct {
@@ -224,7 +222,31 @@ func (c Client) PickIssues(ctx context.Context, query, scope string) ([]IssueRef
 			}
 		}
 	}
+	c.fillIssueTypes(ctx, out)
 	return out, nil
+}
+
+func (c Client) fillIssueTypes(ctx context.Context, issues []IssueRef) {
+	keys := []string{}
+	for _, issue := range issues {
+		if validID.MatchString(issue.Key) {
+			keys = append(keys, strconv.Quote(issue.Key))
+		}
+	}
+	if len(keys) == 0 {
+		return
+	}
+	found, err := c.issueRefs(ctx, "issuekey in ("+strings.Join(keys, ", ")+")", len(keys))
+	if err != nil {
+		return
+	}
+	types := map[string]string{}
+	for _, issue := range found {
+		types[issue.Key] = issue.Type
+	}
+	for i := range issues {
+		issues[i].Type = types[issues[i].Key]
+	}
 }
 
 func worklogStart(date string, now time.Time) (string, error) {

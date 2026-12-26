@@ -40,7 +40,7 @@ function AppRoot() {
   useActivityNavigation();
   useAppUpdateInit();
   const emptyCatalog=useProjectsStore(s=>s.loaded && s.ids.length===0);
-  const { columns: agentColumns, workspace } = useWorkspaceColumns();
+  const { columns: agentColumns, workspace, taskChat } = useWorkspaceColumns();
   const welcomeColumns = useWelcomeColumns(agentColumns[0]);
 
   const page = screen === "tasks" ? <Tasks /> : null;
@@ -48,8 +48,9 @@ function AppRoot() {
     ? [...agentColumns, {
         id: screen,
         kind: "main" as const,
+        minWidth: 480,
         body: <Suspense fallback={<SkeletonPage />}>{page}</Suspense>,
-      }]
+      }, ...(taskChat ? [taskChat] : [])]
     : (screen === "welcome" && !workspace) || (screen === "workspaces" && emptyCatalog) ? welcomeColumns
     : agentColumns;
 

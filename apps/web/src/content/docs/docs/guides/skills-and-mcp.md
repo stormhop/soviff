@@ -23,8 +23,13 @@ To use a skill, describe a task it fits or pick it from the `/` menu in a chat. 
 
 [MCP](https://modelcontextprotocol.io/) servers give agents extra tools, such as a database or a browser.
 
-1. Open **Settings → MCP servers** and add a server.
-2. Enter its name and command.
-3. Enter arguments one per line, and environment variables as `KEY=value`, one per line.
+**Settings → MCP servers** lists the servers it finds in Codex, Claude Code, Antigravity, Gemini CLI, Cursor, Windsurf, Claude Desktop, VS Code and your projects. Click **Add** and the server works in every agent in Soviff. Its environment variables and headers are copied with it, and the original configuration does not change.
+
+To add a server by hand:
+
+1. Click **Add server** and enter a name.
+2. For a local server, enter its command, arguments one per line, and environment variables as `KEY=value`. For a remote one, choose **HTTP** or **SSE** and enter its address and headers.
+
+**Check connection** starts the server and shows its tools. Use `${NAME}` in a value to read it from your environment instead of saving it. If a remote server asks for sign-in, add an authorization header.
 
 Changes apply to new sessions. Type `/mcp` in a chat to see its servers. Servers from a project's own configuration files are listed in the [project settings](/docs/reference/settings/project/).

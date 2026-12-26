@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent, type R
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { clampSplitRatio, type TabGroupLayoutNode } from "../../entities/workspace-layout/model/layout";
 import type { TabDropTarget } from "./tab-drop-target";
-import { beginTerminalResizeHold, endTerminalResizeHold } from "../terminal-pane/resize";
+import { beginResizeHold, endResizeHold } from "../../shared/lib/resize-hold";
 const dropLabels = { left: "Split left", right: "Split right", up: "Split up", down: "Split down", center: "Move here" };
 
 export function PaneDropOverlay({ group }: { group: string }) {
@@ -73,13 +73,13 @@ export function SplitTree({ node, path = "", render, resize, top = true, topLeft
       if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
       draft = next;
       draw();
-      endTerminalResizeHold();
+      endResizeHold();
       if (next !== ratio) resize(path, next);
     };
     const cancel = () => finish(ratio);
     handle.setPointerCapture(pointerId);
     handle.dataset.resizing = "";
-    beginTerminalResizeHold();
+    beginResizeHold();
     cancelDrag.current = cancel;
     handle.addEventListener("pointermove", e => {
       if (e.pointerId !== pointerId) return;

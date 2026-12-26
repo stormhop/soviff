@@ -97,6 +97,7 @@ export const createWorkspace = (body: {
   projectId: string;
   name: string;
   source: { kind: string; value: string };
+  expectedSha?: string;
   baseRef: string;
   branchName: string;
   parentId: string;

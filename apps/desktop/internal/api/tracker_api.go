@@ -16,19 +16,13 @@ func trackerRoute(ctx context.Context, route string, r Request) (any, error) {
 	if provider != "Jira" {
 		return nil, errors.New("Unknown task source")
 	}
-	if route == "hosted/source" {
-		if !tracker.HasJiraStore(ctx) {
-			return "", nil
-		}
-		return provider, nil
-	}
 	store, err := tracker.LoadJiraStore(ctx)
 	if err != nil {
 		return nil, err
 	}
-	account, ok := store.Active()
-	if !ok {
-		return nil, errors.New("Account is unavailable in Keychain")
+	account := store.Find(r.Account.SiteID)
+	if account == nil {
+		return nil, notConnected("Jira")
 	}
 	apiURL := account.SiteURL
 	if account.AuthType != "server" && account.APIBaseURL != "" {

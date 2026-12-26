@@ -14,7 +14,6 @@ import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { OnboardingChecklist } from "../../onboarding/Onboarding";
 import { openCleanup } from "../../../features/workspace-cleanup/cleanup";
 import { ReviewSettings } from "../../tasks/TrackerSettings";
-import { IntegrationsPane } from "./integrations/IntegrationsPane";
 import { validateTerminalColors } from "../../../widgets/terminal-pane/appearance";
 import { SessionSettings } from "../../../widgets/terminal-pane/SessionSettings";
 import { QuickCommandSettings } from "../../../widgets/terminal-pane/QuickCommands";
@@ -759,8 +758,6 @@ export function GlobalSections({
       return <DeveloperPermissionsPane />;
     case "shortcuts":
       return <Shortcuts />;
-    case "integrations":
-      return <IntegrationsPane />;
     default:
       return null;
   }

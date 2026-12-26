@@ -6,6 +6,7 @@ const { chromium, webkit } = require(
   process.env.PLAYWRIGHT_MODULE || "playwright",
 );
 const { startTempPreview } = require("./lib/temp-preview.cjs");
+const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke(engine) {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-library-home-"));
@@ -87,6 +88,7 @@ async function smoke(engine) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.setDefaultTimeout(9000);
+    await connectSpaces(preview.url, { Jira: "missing" });
     await page.goto(preview.url + "/#screen=workspaces&ws=" + ws.id);
     await page.locator('[data-workspace-layout="' + ws.id + '"]').waitFor();
     await page.keyboard.press("ControlOrMeta+Shift+h");
@@ -111,7 +113,7 @@ async function smoke(engine) {
         .locator(".ws-sidebar")
         .getByRole("button", { name, exact: true })
         .click();
-    await navigate("Tasks");
+    await navigate("Jira");
     await history.waitFor({ state: "detached" });
     await navigate("Go back");
     await button("Session 359").waitFor();

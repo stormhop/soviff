@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
+const { connectSpaces } = require("./lib/task-navigation.cjs");
 const { post } = require("./lib/workspace-smoke.cjs");
 
 async function smoke() {
@@ -73,8 +74,9 @@ async function smoke() {
     await page.route("**/assets/Tasks-*.js", (route) => route.fulfill({
       contentType: "text/javascript", headers: { "Cache-Control": "no-store" }, body: "throw new Error('Broken tasks view')",
     }));
+    await connectSpaces(preview.url, { Jira: "missing" });
     await page.reload();
-    await button("Tasks").first().click();
+    await button("Jira").first().click();
     const failedPane = page.getByRole("alert").filter({ hasText: "This part of the window failed" });
     await failedPane.getByText("Broken tasks view").waitFor();
     await shot("pane-error", ["light"]);

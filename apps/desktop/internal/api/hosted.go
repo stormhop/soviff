@@ -48,7 +48,7 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 	hostedMu.RLock()
 	accounts, loadErr := loadHosted(ctx)
 	switch route {
-	case "hosted/base", "hosted/inbox/detail", "hosted/reviews", "hosted/thread", "hosted/inbox/thread", "hosted/create-pr", "hosted/create-issue":
+	case "hosted/base", "hosted/inbox/detail", "hosted/reviews", "hosted/thread", "hosted/inbox/thread", "hosted/create-pr", "hosted/create-issue", "hosted/inbox/approval", "hosted/inbox/card", "hosted/inbox/reaction", "hosted/inbox/people", "hosted/inbox/labels/update", "hosted/inbox/pipeline/create", "hosted/inbox/pipeline/retry":
 		defer hostedMu.RUnlock()
 	default:
 		hostedMu.RUnlock()
@@ -283,6 +283,9 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 		r.Prompt = "Return only a JSON object with title and body for the pull request. Do not edit files.\nTemplate:\n" + template + "\nCommits:\n" + commits + "\nDiff:\n" + changes[:min(len(changes), 48000)]
 		return a.gitAgentAction(ctx, w.Path, r)
 	case "hosted/create-pr":
+		if r.Provider != "" && (provider != r.Provider || r.Account.SiteID != account.ID) {
+			return nil, errors.New("Active account has changed")
+		}
 		if w.ID == "" || strings.TrimSpace(r.Title) == "" || r.BaseRef == "" {
 			return nil, errors.New("Choose a branch and enter a title")
 		}

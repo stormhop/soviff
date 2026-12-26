@@ -1,7 +1,7 @@
 import { Layers, Plus } from "lucide-react";
-import { useSpaces } from "../../../entities/space/model/spaces";
+import { spaceName, useSpaces } from "../../../entities/space/model/spaces";
 import { SpaceIcon } from "../../../entities/space/ui/SpaceIcon";
-import { openSpacesDialog } from "../../../features/spaces/spaces-dialog";
+import { openSpaceDialog } from "../../../features/spaces/space-dialogs";
 import { msg } from "../../../shared/i18n/use-translate";
 import {
   DropdownMenuItem,
@@ -11,12 +11,9 @@ import {
   DropdownMenuSubTrigger,
 } from "../../../shared/ui/dropdown-menu";
 
-export function SpaceSubmenu({ current, move, projectIds }: {
-  current?: string;
-  move: (spaceId: string) => void;
-  projectIds: string[];
-}) {
+export function SpaceSubmenu({ current, projectIds }: { current?: string; projectIds: string[] }) {
   const spaces = useSpaces();
+  const others = spaces.filter((space) => space.id !== current);
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
@@ -24,15 +21,14 @@ export function SpaceSubmenu({ current, move, projectIds }: {
         {msg("Move to space")}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="max-w-72">
-        {spaces.map((space) => (
-          <DropdownMenuItem key={space.id} disabled={current === space.id} onSelect={() => move(space.id)}>
+        {others.map((space) => (
+          <DropdownMenuItem key={space.id} onSelect={() => openSpaceDialog({ kind: "move", projectIds, spaceId: space.id })}>
             <SpaceIcon space={space} />
-            <span className="truncate">{space.name}</span>
+            <span className="truncate">{spaceName(space)}</span>
           </DropdownMenuItem>
         ))}
-        {current !== "" && <DropdownMenuItem onSelect={() => move("")}>{msg("Remove from space")}</DropdownMenuItem>}
-        {spaces.length > 0 && <DropdownMenuSeparator />}
-        <DropdownMenuItem onSelect={() => openSpacesDialog({ create: true, projectIds })}>
+        {others.length > 0 && <DropdownMenuSeparator />}
+        <DropdownMenuItem onSelect={() => openSpaceDialog({ kind: "create", projectIds })}>
           <Plus />
           {msg("New space…")}
         </DropdownMenuItem>

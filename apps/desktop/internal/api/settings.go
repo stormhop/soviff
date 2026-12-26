@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -46,6 +47,18 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 		}
 	}
 	s.HeaderProviders = headerProviders
+	if len(s.Spaces) == 0 {
+		s.Spaces = []model.Space{{ID: model.DefaultSpaceID, Color: "neutral", Icon: "layers"}}
+	}
+	for i, space := range s.Spaces {
+		if slices.ContainsFunc(spaceServices, func(service string) bool {
+			return space.Accounts[service] != "" && space.PausedAccounts[service] != ""
+		}) {
+			paused := maps.Clone(space.PausedAccounts)
+			maps.DeleteFunc(paused, func(service, _ string) bool { return space.Accounts[service] != "" })
+			s.Spaces[i].PausedAccounts = paused
+		}
+	}
 	if s.Teams == nil {
 		s.Teams = def.Teams
 	}
@@ -154,6 +167,8 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	return s
 }
 
+var spaceServices = []string{"Jira", "GitLab", "GitHub"}
+
 var permissionModes = []string{"ask", "accept-edits", "auto", "full-access"}
 
 func validateSpaces(spaces []model.Space) error {
@@ -166,7 +181,7 @@ func validateSpaces(spaces []model.Space) error {
 		if space.ID == "" || ids[space.ID] {
 			return errors.New("Each space needs a unique ID")
 		}
-		if name == "" || utf8.RuneCountInString(space.Name) > 60 {
+		if name == "" && space.ID != model.DefaultSpaceID || utf8.RuneCountInString(space.Name) > 60 {
 			return errors.New("Space names must be 1 to 60 characters")
 		}
 		if names[name] {
@@ -178,9 +193,18 @@ func validateSpaces(spaces []model.Space) error {
 		if !slices.Contains([]string{"", "attention", "off"}, space.Notifications) {
 			return errors.New("Unknown notification option")
 		}
-		for provider, account := range space.Accounts {
-			if provider != "GitHub" && provider != "GitLab" || account == "" {
-				return errors.New("Invalid space account")
+		for _, accounts := range []map[string]string{space.Accounts, space.PausedAccounts} {
+			for provider, account := range accounts {
+				if !slices.Contains(spaceServices, provider) || account == "" || provider == "Jira" && account == cliAccount {
+					return errors.New("Invalid space account")
+				}
+			}
+		}
+		for _, flags := range []map[string]bool{space.AgentWrites, space.MutedEvents} {
+			for provider := range flags {
+				if !slices.Contains(spaceServices, provider) {
+					return errors.New("Invalid space account")
+				}
 			}
 		}
 		ids[space.ID], names[name] = true, true
@@ -291,11 +315,16 @@ func (a *API) GetSettings() (AppSettings, error) {
 func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 	a.settingsMu.Lock()
 	defer a.settingsMu.Unlock()
+	if a.Harness != nil {
+		a.Harness.settingsMu.Lock()
+		defer a.Harness.settingsMu.Unlock()
+	}
 	current, err := a.GetSettings()
 	if err != nil {
 		return current, err
 	}
 	previousCLIUpdates := current.CheckAgentCliUpdates
+	previousSpaces := slices.Clone(current.Spaces)
 	if len(patch) > 0 {
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal(patch, &fields); err != nil {
@@ -309,6 +338,13 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		}
 		if fields["spaces"] != nil {
 			current.Spaces = nil
+		}
+		if fields["mcpServers"] != nil {
+			current.MCPServers = nil
+		}
+		previousRules := current.Permissions.Rules
+		if fields["permissions"] != nil {
+			current.Permissions.Rules = nil
 		}
 		if fields["agentPermissionOverrides"] != nil {
 			current.AgentPermissionOverrides = map[string]string{}
@@ -327,6 +363,9 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		}
 		if err := json.Unmarshal(patch, &current); err != nil {
 			return current, err
+		}
+		if current.Permissions.Rules == nil {
+			current.Permissions.Rules = previousRules
 		}
 		if fields["workspaceDirectory"] != nil {
 			current.WorkspaceDirectory, err = worktreeDirectory(current.WorkspaceDirectory)
@@ -357,6 +396,9 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 	}
 	if a.Harness != nil && a.Harness.DB() != nil {
 		if err := a.Harness.DB().SetAppSettings(appSettingsKey, string(raw)); err != nil {
+			return current, err
+		}
+		if err := a.applySpaces(previousSpaces, current.Spaces); err != nil {
 			return current, err
 		}
 		a.Harness.mu.Lock()

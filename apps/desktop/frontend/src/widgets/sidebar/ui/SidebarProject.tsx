@@ -89,7 +89,6 @@ export function SidebarProject({
   const [groupForm, setGroupForm] = useState(false);
   const spaces = useSpaces();
   const spaceId = projectSpaceId(project, spaces);
-  const moveToSpace = (id: string) => void updateProject(project.id, { spaceId: id }).catch(reportError);
   const groups = menu ? projectGroups(projects) : new Map<string, string>();
   const workspaces = menu ? projectWorkspaces(project.id) : [];
   const hiddenWorktrees = project.foundWorktrees?.filter((entry) => entry.hidden).length ?? 0;
@@ -200,7 +199,7 @@ export function SidebarProject({
               {msg("Hidden worktrees ({{count}})", { count: hiddenWorktrees })}
             </DropdownMenuItem>
           )}
-          <SpaceSubmenu current={spaceId} move={moveToSpace} projectIds={[project.id]} />
+          <SpaceSubmenu current={spaceId} projectIds={[project.id]} />
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <Folders />

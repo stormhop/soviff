@@ -17,6 +17,8 @@ Right-click a workspace for everything you can do with it.
 
 ## Spaces
 
-Spaces split projects into areas, such as work and study. The switcher above the sidebar filters projects, activity and GitHub and GitLab tasks. Recent chats and project pickers follow it too. `⇧⌘S` goes to the next space, and a dot shows that another space needs you.
+A space is a separate place for work, a client or personal projects. It has its own projects and its own Jira, GitLab and GitHub accounts, so two spaces can use two different GitLab servers. The switcher at the top of the sidebar changes all of them at once. `⇧⌘S` goes to the next space, and a dot shows that another space needs you. Search and **Activity inbox** cover every space.
 
-A space can have its own default agent, permissions, notifications and GitHub and GitLab accounts. Create one from the switcher, then add projects from their menu or by dragging. Deleting a space keeps its projects.
+Create a space from the switcher. Its page in **Settings → Spaces** has the connections, projects, default agent, permissions and notifications. One account can be used in several spaces. Use the switch beside a service to turn it off in a space that does not need it. The service leaves the sidebar, and its account is kept.
+
+A project belongs to one space. To move it, choose **Move to space** in its menu, or drag it onto a space in the list that appears at the top of the sidebar. Soviff shows which accounts change and warns you if the new space is not connected to the server of the repository. Files, branches and chats stay in place. A space can be deleted once its projects are moved.

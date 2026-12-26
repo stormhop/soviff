@@ -119,7 +119,7 @@ type Host struct {
 	Release     func(string) error
 	Approve     func(string, string, string) error
 	Worktree    func(context.Context, string, string, Flags) (any, error)
-	Jira        func(context.Context, string, Flags) (any, error)
+	Jira        func(ctx context.Context, caller, command string, f Flags) (any, error)
 	Hosted      func(ctx context.Context, caller, provider, command string, change bool, f Flags) (any, error)
 	Changed     func()
 }
@@ -272,7 +272,7 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 		if team != nil && (team.ReadOnly || teamRole == "research") && slices.Contains([]string{"comment", "move", "create"}, command) {
 			return nil, "", Fail("read_only", "Read-only research cannot change Jira issues")
 		}
-		r, e := s.host.Jira(ctx, command, f)
+		r, e := s.host.Jira(ctx, caller, command, f)
 		return r, "", e
 	}
 	if service, command, _ := strings.Cut(method, "."); service == "github" || service == "gitlab" {

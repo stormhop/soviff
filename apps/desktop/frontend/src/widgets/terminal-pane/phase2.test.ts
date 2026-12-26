@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Terminal } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
+import { beginResizeHold, endResizeHold, isResizeHeld, onResizeHoldEnd } from "../../shared/lib/resize-hold";
 import { WebGLPool, type WebGLAddonLike } from "./webgl-pool";
 import {
-  beginTerminalResizeHold,
   captureScrollAnchor,
-  endTerminalResizeHold,
-  isTerminalResizeHeld,
-  onTerminalResizeHoldEnd,
   restoreScrollAnchor,
   safeFit,
 } from "./resize";
@@ -150,15 +147,15 @@ describe("terminal resize guard, hold, and scroll anchor", () => {
 
   it("notifies listeners only when nested resize holds fully release", () => {
     const flushed = vi.fn();
-    const stop = onTerminalResizeHoldEnd(flushed);
-    beginTerminalResizeHold();
-    beginTerminalResizeHold();
-    expect(isTerminalResizeHeld()).toBe(true);
-    endTerminalResizeHold();
-    expect(isTerminalResizeHeld()).toBe(true);
+    const stop = onResizeHoldEnd(flushed);
+    beginResizeHold();
+    beginResizeHold();
+    expect(isResizeHeld()).toBe(true);
+    endResizeHold();
+    expect(isResizeHeld()).toBe(true);
     expect(flushed).not.toHaveBeenCalled();
-    endTerminalResizeHold();
-    expect(isTerminalResizeHeld()).toBe(false);
+    endResizeHold();
+    expect(isResizeHeld()).toBe(false);
     expect(flushed).toHaveBeenCalledTimes(1);
     stop();
   });

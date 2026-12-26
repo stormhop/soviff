@@ -3,9 +3,11 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
+const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
   const preview = await startTempPreview("soviff-startup-", process.env, { fixture: "demo" });
+  await connectSpaces(preview.url, { Jira: "site" });
   const engine = process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium;
   const launch = () => engine.launchPersistentContext(path.join(preview.dir, "browser"), { reducedMotion: "reduce", locale: "en-US" });
   let context;
@@ -37,25 +39,31 @@ async function smoke() {
     const tabName = await selectedTab().innerText();
     const nav = () => page.locator(".ws-sidebar");
     const heading = name => page.getByRole("heading", { name, exact: true });
-    await nav().getByRole("button", { name: "Tasks", exact: true }).click();
-    await heading("Tasks").waitFor();
+    await nav().locator('[data-task-source="jira"]').click();
+    await heading("Jira").waitFor();
     await page.getByRole("button", { name: "Go back" }).click();
     await page.waitForURL(workspaceURL);
     await page.getByRole("button", { name: "Go forward" }).click();
-    await heading("Tasks").waitFor();
+    await heading("Jira").waitFor();
 
     await context.close();
     context = await launch();
     page = await open();
-    await page.waitForURL(/#screen=tasks$/);
-    await heading("Tasks").waitFor();
+    await page.waitForURL(/#screen=tasks&source=Jira$/);
+    await heading("Jira").waitFor();
 
-    const popout = await open("/?popout=tasks#screen=tasks");
+    assert.equal(await page.getByRole("button", { name: "Open in a separate window" }).count(), 0);
+    assert.equal(await page.locator("[data-task-source=github]").count(), 0);
+    const popout = await open("/?popout=tasks#screen=tasks&source=Jira");
+    await popout.waitForURL(/\?popout=tasks#screen=tasks&source=Jira$/);
+    await popout.getByRole("heading", { name: "Jira", exact: true }).waitFor();
     await popout.close();
+    const legacy = await open("/?popout=tasks#screen=tasks");
+    await legacy.close();
     await page.close();
     page = await open();
-    await page.waitForURL(/#screen=tasks$/);
-    await heading("Tasks").waitFor();
+    await page.waitForURL(/#screen=tasks&source=Jira$/);
+    await heading("Jira").waitFor();
     await screenshot(page, "tasks-reopened");
 
     await page.close();

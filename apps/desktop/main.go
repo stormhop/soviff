@@ -77,6 +77,9 @@ func main() {
 	srv := &api.API{Store: store, Harness: harness, SignIn: openCLILogin, NativeEvents: runtime.GOOS == "windows"}
 	srv.StartSystemDictation = startSystemDictation
 	defer srv.Close()
+	if err := srv.MigrateSpaces(context.Background()); err != nil {
+		log.Printf("move accounts to spaces: %v", err)
+	}
 	notificationService := notifications.New()
 	srv.NotifyAuthorization = notificationService.RequestNotificationAuthorization
 	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
@@ -173,6 +176,7 @@ func main() {
 	activityCtx, stopActivity := context.WithCancel(context.Background())
 	defer stopActivity()
 	srv.WatchActivity(activityCtx, window.IsFocused)
+	srv.WatchServices(activityCtx)
 	srv.WarmSessions(activityCtx)
 	harness.WatchUsage()
 	app.Event.OnApplicationEvent(events.Common.SystemDidWake, func(*application.ApplicationEvent) {

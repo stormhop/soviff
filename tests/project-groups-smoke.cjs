@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
+const { switchSpace } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
   const preview = await startTempPreview("soviff-project-groups-", process.env, { fixture: "demo" });
@@ -34,7 +35,7 @@ async function smoke() {
     };
     await post("settings/set", { patch: {
       onboarding: { done: true }, uiLanguage: "en", themeMode: "dark",
-      spaces: [{ id: "work", name: "Work", color: "green", icon: "briefcase" }],
+      spaces: [{ id: "home", name: "Home", color: "blue", icon: "home" }, { id: "work", name: "Work", color: "green", icon: "briefcase" }],
     } });
     await page.goto(preview.url);
     const side = page.locator(".ws-sidebar");
@@ -109,6 +110,17 @@ async function smoke() {
       await menu.waitFor({ state: "detached" });
       assert.deepEqual(await look(), before, "closing the menu must not change the row");
     }
+    await page.setViewportSize({ width: 1100, height: 330 });
+    const pinned = side.locator("[data-grouped][data-sticky-section]");
+    for (let i = 0; i < 40 && !(await pinned.count()); i++) {
+      await side.locator(".ws-scroll").evaluate((element) => { element.scrollTop += 6; });
+      await page.waitForTimeout(30);
+    }
+    await shot("pinned");
+    assert.doesNotMatch(await pinned.evaluate((element) => getComputedStyle(element).backgroundColor), /^(transparent|rgba\(.*, 0\))$/, "rows must not show through the pinned project");
+    await page.setViewportSize({ width: 1100, height: 760 });
+    await side.locator(".ws-scroll").evaluate((element) => { element.scrollTop = 0; });
+
     await group("Backend").click({ button: "right" });
     await shot("menu");
     await option("Name and projects…").click();
@@ -122,14 +134,36 @@ async function smoke() {
     await until("beacon", "Services");
     await until("harbor", "");
 
-    await group("Services").hover();
-    await group("Services").getByRole("button", { name: "Actions for Services" }).click();
-    await option("Move to space").click();
-    await option("Work").click();
-    await side.getByRole("button", { name: "Work · 2", exact: true }).waitFor();
+    const grab = async (row, target, at) => {
+      const from = await row.boundingBox();
+      await page.mouse.move(from.x + 60, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 60, from.y + from.height / 2 + 9, { steps: 3 });
+      const to = await target().boundingBox();
+      await page.mouse.move(from.x + 60, to.y + to.height * at, { steps: 12 });
+      await page.waitForTimeout(100);
+    };
+    await grab(group("Services"), () => project("Harbor"), 0.9);
+    await shot("group-drag");
+    await page.mouse.up();
+    await page.waitForFunction(() => {
+      const names = [...document.querySelectorAll(".ws-sidebar :is(.ws-group-title, .ws-project-name) .truncate")].map((node) => node.textContent);
+      return names.indexOf("Harbor") < names.indexOf("Services");
+    });
+    assert.equal(await groupOf("atlas"), "Services");
+
+    await grab(group("Services"), () => side.locator(".ws-space-target").filter({ hasText: "Work" }), 0.5);
+    await side.locator(".ws-space-target[data-over]").waitFor();
+    await shot("space-drag");
+    await page.mouse.up();
+    await dialog.getByRole("button", { name: "Move", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    await until("atlas", "Services");
     const list = await post("projects/list", {});
     assert.deepEqual(list.filter((item) => item.spaceId === "work").map((item) => item.id).sort(), ["atlas", "beacon"]);
 
+    await switchSpace(page, "Work");
+    await project("Harbor").waitFor({ state: "detached" });
     await group("Services").click({ button: "right" });
     await option("Ungroup").click();
     await group("Services").waitFor({ state: "detached" });
@@ -137,9 +171,6 @@ async function smoke() {
     await side.getByRole("button", { name: "Services · 2", exact: true }).waitFor();
     assert.equal(await groupOf("harbor"), "");
 
-    await side.getByRole("button", { name: "Work · 2", exact: true }).click({ button: "right" });
-    await option("Show only this space").click();
-    await project("Harbor").waitFor({ state: "detached" });
     const native = await side.locator(".ws-scroll").evaluate((el) =>
       el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
     assert.equal(native, false, "the browser menu must not open in the sidebar");

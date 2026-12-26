@@ -36,13 +36,6 @@ type hostedCommand struct {
 
 func (h *Harness) cliHosted(ctx context.Context, caller, provider, command string, change bool, f orchestration.Flags) (any, error) {
 	settings := h.currentAppSettings()
-	allowed := settings.AgentGitHubWrites
-	if provider == "GitLab" {
-		allowed = settings.AgentGitLabWrites
-	}
-	if change && !allowed {
-		return nil, orchestration.Fail("disabled", "Agents cannot change "+provider+". The user can allow it in Settings → Integrations")
-	}
 	snap, err := h.GetThread(caller)
 	if err != nil {
 		return nil, err
@@ -57,13 +50,19 @@ func (h *Harness) cliHosted(ctx context.Context, caller, provider, command strin
 	if c.project, err = h.db.Project(c.workspace.ProjectID); err != nil {
 		return nil, err
 	}
+	space, err := agentSpace(settings, c.project, provider, change)
+	if err != nil {
+		return nil, err
+	}
 	hostedMu.RLock()
 	accounts, err := loadHosted(ctx)
 	hostedMu.RUnlock()
 	if err != nil {
 		return nil, err
 	}
-	accounts = accounts.forSpace(settings.Space(c.project.SpaceID))
+	if accounts = accounts.forSpace(space); !accounts.connected(provider) {
+		return nil, agentNotConnected(provider)
+	}
 	account := accounts.current(provider)
 	c.cli = account.ID == ""
 	if host, path := remoteRepository(c.project.Path); path != "" && accounts.remote(host) == provider {

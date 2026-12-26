@@ -272,7 +272,15 @@ async function main() {
           data.unstaged?.length ??
           data.length;
         output("api", { key, ms: round(performance.now() - t), count });
-        if (key === "status") assert.equal(count, 10010);
+        if (key === "status") {
+          assert.equal(count, 5010);
+          assert.equal(data.files.filter((file) => file.path.startsWith("src/")).length, 10);
+        }
+        if (key === "git/state") {
+          assert.equal(count, 5010);
+          assert.equal(data.hiddenFiles, 5000);
+          assert.equal(count + data.hiddenFiles, 10010);
+        }
         if (key === "fs/list") assert.equal(count, 10000);
         if (key === "diff")
           assert.ok(

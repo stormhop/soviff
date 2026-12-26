@@ -1,11 +1,13 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -23,41 +25,85 @@ type Check struct {
 	Run    string `json:"run"`
 }
 type Comment struct {
-	ID        string           `json:"id"`
-	CommentID string           `json:"commentId"`
-	Path      string           `json:"path"`
-	Context   string           `json:"context"`
-	Text      string           `json:"text"`
-	Reactions []string         `json:"reactions"`
-	Messages  []CommentMessage `json:"messages,omitempty"`
-	Line      int              `json:"line,omitempty"`
+	Individual bool             `json:"individual,omitempty"`
+	Resolved   bool             `json:"resolved,omitempty"`
+	ID         string           `json:"id"`
+	CommentID  string           `json:"commentId"`
+	Path       string           `json:"path"`
+	Context    string           `json:"context"`
+	Text       string           `json:"text"`
+	Reactions  []string         `json:"reactions"`
+	Messages   []CommentMessage `json:"messages,omitempty"`
+	Line       int              `json:"line,omitempty"`
 }
 type CommentMessage struct {
+	Name      string `json:"name,omitempty"`
+	AvatarURL string `json:"avatarUrl,omitempty"`
 	Author    string `json:"author"`
 	Body      string `json:"body"`
 	CreatedAt string `json:"createdAt,omitempty"`
+
+	Suggestions []Suggestion `json:"suggestions,omitempty"`
 }
+type Suggestion struct {
+	ID       int    `json:"id"`
+	Line     int    `json:"line"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Applied  bool   `json:"applied"`
+	CanApply bool   `json:"canApply"`
+}
+type ReviewApproval struct {
+	SHA            string `json:"sha"`
+	Allowed        bool   `json:"allowed"`
+	Approved       bool   `json:"approved"`
+	Reauthenticate bool   `json:"reauthenticate"`
+	Remaining      *int   `json:"remaining,omitempty"`
+}
+
 type Review struct {
-	Number    int       `json:"number"`
-	State     string    `json:"state"`
-	IsDraft   bool      `json:"isDraft"`
-	Title     string    `json:"title"`
-	URL       string    `json:"url"`
-	Branch    string    `json:"headRefName"`
-	Reviewers []string  `json:"reviewers"`
-	Approvals int       `json:"approvals"`
-	Checks    []Check   `json:"checks"`
-	Comments  []Comment `json:"comments"`
+	Item       *Task           `json:"item,omitempty"`
+	Approval   *ReviewApproval `json:"approval,omitempty"`
+	ApprovedBy []string        `json:"approvedBy,omitempty"`
+	Number     int             `json:"number"`
+	State      string          `json:"state"`
+	IsDraft    bool            `json:"isDraft"`
+	Title      string          `json:"title"`
+	URL        string          `json:"url"`
+	Branch     string          `json:"headRefName"`
+	Reviewers  []string        `json:"reviewers"`
+	Approvals  int             `json:"approvals"`
+	Checks     []Check         `json:"checks"`
+	Comments   []Comment       `json:"comments"`
 }
 
 func Run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	if account := tracker.Hosted(ctx); account.ID != "" {
 		return account.API(ctx, args...)
 	}
+	return runCLI(ctx, dir, nil, args...)
+}
+
+func Send(ctx context.Context, method, path string, body map[string]any) ([]byte, error) {
+	if account := tracker.Hosted(ctx); account.ID != "" {
+		return account.Request(ctx, method, path, body, "", false)
+	}
+	if body == nil {
+		return runCLI(ctx, "", nil, "api", "-X", method, path)
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	return runCLI(ctx, "", bytes.NewReader(raw), "api", "-X", method, path, "--input", "-")
+}
+
+func runCLI(ctx context.Context, dir string, input io.Reader, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "gh", args...)
 	cmd.Dir = dir
+	cmd.Stdin = input
 	cmd.Env = append(os.Environ(), "GH_PROMPT_DISABLED=1")
 	data, err := cmd.Output()
 	if err != nil {
@@ -289,6 +335,8 @@ func Thread(ctx context.Context, dir, action, id, text string) error {
 		args = append(args, "-f", "text="+text)
 	case "resolve":
 		query = `mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}`
+	case "reopen":
+		query = `mutation($id:ID!){unresolveReviewThread(input:{threadId:$id}){thread{id}}}`
 	case "react":
 		if text == "👍" {
 			text = "THUMBS_UP"

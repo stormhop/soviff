@@ -5,6 +5,7 @@ packages:
     include_files:
       - "git.go"
       - "thread.go"
+      - "goal.go"
       - "settings.go"
     type_mappings:
       time.Time: "string"

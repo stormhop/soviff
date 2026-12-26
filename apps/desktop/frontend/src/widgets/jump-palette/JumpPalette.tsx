@@ -244,6 +244,7 @@ export function JumpPalette({ close }: { close: () => void }) {
                     ? "layers"
                     : command?.icon || "keyboard",
         hint: [
+          t.space,
           age !== null && t.kind
             ? msg("Last active {{age}}", {
                 age:

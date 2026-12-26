@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
+const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
   const preview = await startTempPreview("soviff-agent-rules-", process.env, { fixture: "demo" });
@@ -35,12 +36,15 @@ async function smoke() {
     await rules.getByText("Правил пока нет.").waitFor();
     assert.deepEqual((await settings()).permissions.rules, []);
 
+    await connectSpaces(preview.url, { GitLab: "cli" });
     await page.goto(preview.url + "/#screen=tasks");
+    await page.locator(".tasks-page").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Открыть в отдельном окне" }).count(), 0);
     const [tasks] = await Promise.all([
-      context.waitForEvent("page"),
-      page.getByRole("button", { name: "Открыть в отдельном окне" }).click(),
+      page.waitForEvent("popup"),
+      page.evaluate(() => { window.open("/?popout=tasks#screen=tasks&source=GitLab", "soviff-tasks"); }),
     ]);
-    await tasks.getByRole("heading", { name: "Задачи" }).waitFor();
+    await tasks.getByRole("heading", { name: /^(GitHub|GitLab)$/ }).first().waitFor();
     assert.equal(await tasks.locator(".ws-sidebar").count(), 0);
     assert.equal(await tasks.getByRole("button", { name: "Открыть в отдельном окне" }).count(), 0);
     await tasks.getByRole("button", { name: "Обновить", exact: true }).first().waitFor();
