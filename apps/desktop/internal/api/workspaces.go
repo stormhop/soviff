@@ -152,6 +152,9 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 			return nil, err
 		}
 		added, err := db.ProjectAtPath(p.Path)
+		if err == nil {
+			added, err = a.placeProject(added)
+		}
 		if err == nil && added.Kind == "git" {
 			a.enrichProjectIcons([]model.Project{added}, true)
 		}
@@ -164,9 +167,17 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 		defaults := workspaces.Project(p.Path, p.Kind, p.AddedAt)
 		return map[string]string{"displayName": defaults.DisplayName, "badgeColor": defaults.BadgeColor}, nil
 	case "project/update":
-		return db.UpdateProject(req.ID, func(p *model.Project) error {
+		previous, err := db.Project(req.ID)
+		if err != nil {
+			return nil, err
+		}
+		updated, err := db.UpdateProject(req.ID, func(p *model.Project) error {
 			return applyCatalogPatch(req.Patch, p, "displayName", "icon", "badgeColor", "sortOrder", "projectGroupId", "projectGroupName", "spaceId", "comparisonBaseRef", "worktreeBaseRef", "worktreeBasePath", "sharedPaths", "branchPrefix", "setupRunPolicy", "localSetup", "localArchive", "commandSourcePolicy", "setupAgentStartupPolicy", "agentTrust", "sparsePresets", "keepLocalMainUpToDate")
 		})
+		if err != nil || updated.SpaceID == previous.SpaceID {
+			return updated, err
+		}
+		return updated, a.clearReviews(updated.ID, []string{"GitHub", "GitLab"})
 	case "project/remove":
 		h.mu.Lock()
 		defer h.mu.Unlock()

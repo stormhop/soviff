@@ -4,13 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/google/uuid"
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
 	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
@@ -23,11 +21,11 @@ var hostedMu sync.RWMutex
 
 type hostedAccounts struct {
 	Accounts []tracker.HostedAccount
-	Active   map[string]string
+	selected map[string]string
 }
 
 func loadHosted(ctx context.Context) (hostedAccounts, error) {
-	s := hostedAccounts{Active: map[string]string{}}
+	s := hostedAccounts{}
 	if !tracker.DefaultSecretStore.Has(ctx, hostedService, "Soviff") {
 		return s, nil
 	}
@@ -35,30 +33,42 @@ func loadHosted(ctx context.Context) (hostedAccounts, error) {
 	if err != nil {
 		return s, err
 	}
-	if json.Unmarshal([]byte(raw), &s) != nil || s.Active == nil {
+	if json.Unmarshal([]byte(raw), &s) != nil {
 		return s, errors.New("Invalid account store")
 	}
 	return s, nil
 }
+
+func (s hostedAccounts) save(ctx context.Context) error {
+	if len(s.Accounts) == 0 {
+		if !tracker.DefaultSecretStore.Has(ctx, hostedService, "Soviff") {
+			return nil
+		}
+		return tracker.DefaultSecretStore.Delete(ctx, hostedService, "Soviff")
+	}
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	return tracker.DefaultSecretStore.Save(ctx, hostedService, "Soviff", string(raw))
+}
+
 func (s hostedAccounts) current(provider string) tracker.HostedAccount {
 	for _, a := range s.Accounts {
-		if a.Provider == provider && s.Active[provider] == a.ID {
+		if a.Provider == provider && s.selected[provider] == a.ID {
 			a.HTTP = integrationHTTPClient
 			return a
 		}
 	}
 	return tracker.HostedAccount{}
 }
+
+func (s hostedAccounts) connected(provider string) bool {
+	return s.selected[provider] == cliAccount || s.current(provider).ID != ""
+}
+
 func (s hostedAccounts) forSpace(space model.Space) hostedAccounts {
-	active := maps.Clone(s.Active)
-	for provider, id := range space.Accounts {
-		if id == cliAccount {
-			delete(active, provider)
-		} else if slices.ContainsFunc(s.Accounts, func(a tracker.HostedAccount) bool { return a.Provider == provider && a.ID == id }) {
-			active[provider] = id
-		}
-	}
-	s.Active = active
+	s.selected = space.Accounts
 	return s
 }
 
@@ -70,28 +80,49 @@ func (a *API) accountsForProject(s hostedAccounts, p model.Project) (hostedAccou
 	return s.forSpace(settings.Space(p.SpaceID)), nil
 }
 
-func (a *API) accountsForRequest(s hostedAccounts, provider, id string) (hostedAccounts, error) {
-	if s.current(provider).ID == id {
-		return s, nil
+func (a *API) accountsForRequest(s hostedAccounts, provider string, r Request) (hostedAccounts, error) {
+	spaceID := r.SpaceID
+	if r.ProjectID != "" {
+		if a.Harness == nil {
+			return s, errors.New("Workspace store unavailable")
+		}
+		project, err := a.Harness.DB().Project(r.ProjectID)
+		if err != nil {
+			return s, err
+		}
+		if spaceID != "" && project.SpaceID != spaceID {
+			return s, errors.New("Project does not belong to the selected space")
+		}
+		spaceID = project.SpaceID
 	}
 	settings, err := a.GetSettings()
 	if err != nil {
 		return s, err
 	}
-	for _, space := range settings.Spaces {
-		if scoped := s.forSpace(space); scoped.current(provider).ID == id {
-			return scoped, nil
-		}
+	space := settings.Space(spaceID)
+	if space.ID == "" {
+		return s, errors.New("Select a space")
 	}
-	return s, errors.New("Active account has changed")
+	s = s.forSpace(space)
+	if !s.connected(provider) {
+		return s, notConnected(provider)
+	}
+	if s.current(provider).ID != r.Account.SiteID {
+		return s, errors.New("The account of this space has changed")
+	}
+	return s, nil
 }
 
-func (s hostedAccounts) summary() any {
+func notConnected(provider string) error {
+	return withErrorCode("not_connected", errors.New(provider+" is not connected to this space"))
+}
+
+func (s hostedAccounts) summary(id string) any {
 	rows := []map[string]string{}
 	for _, a := range s.Accounts {
 		rows = append(rows, map[string]string{"id": a.ID, "provider": a.Provider, "login": a.Login, "host": a.Host})
 	}
-	return map[string]any{"accounts": rows, "active": s.Active}
+	return map[string]any{"accounts": rows, "id": id, "gitLabCLIHost": gitlab.CLIHost()}
 }
 func (a *API) hostedAccountsRoute(ctx context.Context, r Request) (any, error) {
 	var next tracker.HostedAccount
@@ -136,89 +167,50 @@ func (a *API) hostedAccountsRoute(ctx context.Context, r Request) (any, error) {
 	}
 	switch r.Action {
 	case "":
-		return s.summary(), nil
+		return s.summary(""), nil
 	case "connect":
-		for i, old := range s.Accounts {
-			if next.Provider == old.Provider && next.Host == old.Host && strings.EqualFold(old.Login, next.Login) {
-				s.Accounts = append(s.Accounts[:i], s.Accounts[i+1:]...)
-				break
-			}
+		at := slices.IndexFunc(s.Accounts, func(old tracker.HostedAccount) bool {
+			return next.Provider == old.Provider && next.Host == old.Host && strings.EqualFold(old.Login, next.Login)
+		})
+		if r.ID != "" && (at < 0 || s.Accounts[at].ID != r.ID) {
+			return nil, errors.New("This token belongs to another account")
 		}
-		s.Accounts = append(s.Accounts, next)
-		s.Active[r.Provider] = next.ID
-	case "select", "remove":
-		if r.ID == "" && r.Action == "select" {
-			delete(s.Active, r.Provider)
-			break
+		if at < 0 {
+			s.Accounts = append(s.Accounts, next)
+		} else {
+			next.ID = s.Accounts[at].ID
+			s.Accounts[at] = next
 		}
-		found := false
-		for i, acc := range s.Accounts {
-			if acc.Provider != r.Provider || acc.ID != r.ID {
-				continue
-			}
-			found = true
-			if r.Action == "remove" {
-				s.Accounts = append(s.Accounts[:i], s.Accounts[i+1:]...)
-				if s.Active[r.Provider] == r.ID {
-					delete(s.Active, r.Provider)
-				}
-			} else {
-				s.Active[r.Provider] = r.ID
-			}
-			break
-		}
-		if !found {
+	case "remove":
+		at := slices.IndexFunc(s.Accounts, func(acc tracker.HostedAccount) bool { return acc.Provider == r.Provider && acc.ID == r.ID })
+		if at < 0 {
 			return nil, errors.New("Account not found")
 		}
+		if err := a.detachAccount(r.Provider, r.ID); err != nil {
+			return nil, err
+		}
+		s.Accounts = slices.Delete(s.Accounts, at, at+1)
 	default:
 		return nil, errors.New("Invalid account action")
 	}
-	raw, err := json.Marshal(s)
-	if err != nil {
+	if err := s.save(ctx); err != nil {
 		return nil, err
 	}
-	if len(s.Accounts) == 0 && tracker.DefaultSecretStore.Has(ctx, hostedService, "Soviff") {
-		err = tracker.DefaultSecretStore.Delete(ctx, hostedService, "Soviff")
-	} else {
-		err = tracker.DefaultSecretStore.Save(ctx, hostedService, "Soviff", string(raw))
-	}
-	if err != nil {
-		return nil, err
-	}
-	if r.Provider == "GitLab" {
-		a.gitlabClient = gitlab.Client{}
-	} else {
-		a.githubClient = github.Client{}
-	}
-	if a.Harness != nil {
-		db := a.Harness.DB()
-		projects, e := db.Projects()
-		if e != nil {
-			return nil, e
-		}
-		for _, p := range projects {
-			rows, e := db.Workspaces(p.ID)
-			if e != nil {
-				return nil, e
-			}
-			for _, w := range rows {
-				if w.Review != nil && w.Review.Provider == r.Provider {
-					if e = db.SetWorkspaceReview(w, nil, ""); e != nil {
-						return nil, e
-					}
-				}
-			}
-		}
-	}
-	return s.summary(), nil
+	return s.summary(next.ID), nil
 }
 func (s hostedAccounts) remote(host string) string {
 	for _, p := range []string{"GitHub", "GitLab"} {
+		if !s.connected(p) {
+			continue
+		}
 		target := s.current(p).Host
 		if target == "" {
-			target = strings.ToLower(p) + ".com"
+			target = "github.com"
+			if p == "GitLab" {
+				target = gitlab.CLIHost()
+			}
 		}
-		if host == target {
+		if host != "" && host == target {
 			return p
 		}
 	}

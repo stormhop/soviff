@@ -2,6 +2,7 @@ package jira
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -19,7 +20,7 @@ var (
 	wikiLink      = regexp.MustCompile(`\[([^\]|\n]+)\|([^\]|\n]+)(?:\|[^\]\n]*)?\]`)
 	wikiBareLink  = regexp.MustCompile(`\[((?:https?://|mailto:)[^\]|\s]+)\]`)
 	wikiMention   = regexp.MustCompile(`\[~(?:accountid:)?([^\]\n]+)\]`)
-	wikiImage     = regexp.MustCompile(`!([^!\s|][^!|\n]*\.(?i:png|jpe?g|gif|webp|svg|bmp|mp4|mov))(?:\|[^!\n]*)?!`)
+	wikiImage     = regexp.MustCompile(`!([^!\s|][^!|\n]*\.(?i:png|jpe?g|gif|webp|svg|bmp|mp4|mov)(?:\?[^!|\n]*)?)(?:\|[^!\n]*)?!`)
 	wikiKept      = regexp.MustCompile("\x00(\\d+)\x00")
 	wikiBlankRuns = regexp.MustCompile(`\n{3,}`)
 )
@@ -27,12 +28,12 @@ var (
 func (c Client) renderBody(raw any) string {
 	text := parseDescription(raw)
 	if _, plain := raw.(string); plain && c.AuthType == "server" {
-		return wikiToMarkdown(text)
+		return c.wikiToMarkdown(text)
 	}
 	return text
 }
 
-func wikiToMarkdown(source string) string {
+func (c Client) wikiToMarkdown(source string) string {
 	text := strings.ReplaceAll(source, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\x00", "")
 	var kept []string
@@ -60,6 +61,9 @@ func wikiToMarkdown(source string) string {
 			mark, value = "``", " "+value+" "
 		}
 		return keep(mark + value + mark)
+	})
+	text = wikiImage.ReplaceAllStringFunc(text, func(match string) string {
+		return keep(c.wikiMedia(wikiImage.FindStringSubmatch(match)[1]))
 	})
 	text = wikiMacro.ReplaceAllString(text, "")
 	text = wikiQuote.ReplaceAllStringFunc(text, func(match string) string {
@@ -149,14 +153,43 @@ func wikiCells(line, separator string) []string {
 	return cells
 }
 
-func wikiInline(text string) string {
-	text = wikiImage.ReplaceAllStringFunc(text, func(match string) string {
-		name := wikiImage.FindStringSubmatch(match)[1]
-		if strings.HasPrefix(name, "https://") || strings.HasPrefix(name, "http://") {
-			return "[" + name + "](" + name + ")"
+var numericAttachmentID = regexp.MustCompile(`^[0-9]+$`)
+
+func jiraImageMarkdown(name, id string) string {
+	filename := name[strings.LastIndex(name, "/")+1:]
+	if imageMIME(filename) == "" {
+		return ""
+	}
+	path := url.PathEscape(filename)
+	if numericAttachmentID.MatchString(id) {
+		path = id + "/" + path
+	}
+	return "![Jira attachment](jira-attachment:" + path + ")"
+}
+
+func (c Client) wikiMedia(name string) string {
+	original := name
+	id := ""
+	ref, err := url.Parse(name)
+	if err == nil {
+		parts := strings.Split(ref.Path, "/")
+		if len(parts) >= 3 && parts[len(parts)-3] == "attachment" {
+			id = parts[len(parts)-2]
+			name = parts[len(parts)-1]
 		}
-		return "`" + name + "`"
-	})
+		if ref.IsAbs() || ref.Host != "" {
+			if _, err := c.attachmentTarget(original, id); err != nil || !numericAttachmentID.MatchString(id) {
+				return "[" + original + "](" + original + ")"
+			}
+		}
+	}
+	if image := jiraImageMarkdown(name, id); image != "" {
+		return image
+	}
+	return "`" + original + "`"
+}
+
+func wikiInline(text string) string {
 	text = wikiMention.ReplaceAllString(text, "@$1")
 	text = wikiBareLink.ReplaceAllString(text, "[$1]($1)")
 	text = wikiLink.ReplaceAllString(text, "[$1]($2)")

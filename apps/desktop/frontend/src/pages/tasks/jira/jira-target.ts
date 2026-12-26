@@ -6,5 +6,5 @@ export const useJiraTarget = create<{ target: JiraIssueTarget | null }>(() => ({
 
 export function openJiraIssue({ key, siteId }: JiraIssueTarget) {
   useJiraTarget.setState({ target: { key, siteId } });
-  useRouterStore.getState().navigate({ screen: "tasks" });
+  useRouterStore.getState().navigate({ screen: "tasks", source: "Jira" });
 }

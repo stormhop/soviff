@@ -1,3 +1,4 @@
+import { GitLabPeople } from "./gitlab/GitLabBits";
 import { Fragment, useState } from "react";
 import { TaskRows } from "./TaskRows";
 import {
@@ -86,33 +87,6 @@ function stateLabel(state: string): string {
   if (normalized === "merged") return msg("Merged");
   if (normalized === "draft") return msg("Draft");
   return issueStateLabel(state);
-}
-
-function PeopleChips({ people }: { people: readonly string[] | null | undefined }) {
-  if (!people || people.length === 0) {
-    return <span className="text-xs text-muted-foreground">—</span>;
-  }
-  const shown = people.slice(0, 2);
-  const rest = people.length - shown.length;
-  return (
-    <div className="flex min-w-0 items-center gap-1">
-      {shown.map((login) => (
-        <Tooltip key={login}>
-          <TooltipTrigger asChild>
-            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border border-border/60 bg-muted/60 text-3xs leading-tight font-medium uppercase text-foreground">
-              {login.slice(0, 2)}
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={6}>
-            {login}
-          </TooltipContent>
-        </Tooltip>
-      ))}
-      {rest > 0 ? (
-        <span className="text-2xs leading-tight text-muted-foreground">+{rest}</span>
-      ) : null}
-    </div>
-  );
 }
 
 function ChecksBadge({ checks }: { checks?: string }) {
@@ -373,14 +347,14 @@ export function GitHubTaskList({
 
                   {!showPRColumns ? (
                     <div className="issue-assignees flex min-w-0 items-center text-xs text-muted-foreground">
-                      <PeopleChips people={item.assignees} />
+                      <GitLabPeople item={item} users={item.assignees} />
                     </div>
                   ) : null}
 
                   {showPRColumns ? (
                     <>
                       <div className="flex min-w-0 items-center">
-                        <PeopleChips people={item.reviewers} />
+                        <GitLabPeople item={item} users={item.reviewers} />
                       </div>
                       <div className="flex min-w-0 items-center">
                         <ChecksBadge checks={item.checks} />

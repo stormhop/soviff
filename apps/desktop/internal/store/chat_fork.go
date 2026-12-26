@@ -30,7 +30,7 @@ func (s *Store) ForkChat(source model.Thread, id, remote string, through int) er
 			return nil, err
 		}
 		_, err = tx.Exec(`INSERT INTO provider_turns(local_turn,remote_thread,remote_turn)
- SELECT t.id,CASE WHEN p.remote_thread IN ('claude-transcript','claude-prompt') THEN p.remote_thread ELSE ? END,p.remote_turn FROM provider_turns p JOIN turns t ON t.id=?||p.local_turn AND t.thread_id=? WHERE p.remote_thread=? OR p.remote_thread IN ('claude-transcript','claude-prompt')`, remote, id, id, source.RemoteID)
+ SELECT t.id,CASE WHEN p.remote_thread IN ('claude-transcript','claude-prompt') THEN p.remote_thread WHEN p.remote_thread=? THEN ? ELSE ? END,p.remote_turn FROM provider_turns p JOIN turns t ON t.id=?||p.local_turn AND t.thread_id=? WHERE p.remote_thread IN (?,?) OR p.remote_thread IN ('claude-transcript','claude-prompt')`, source.RemoteID+"#last", remote+"#last", remote, id, id, source.RemoteID, source.RemoteID+"#last")
 		if err != nil {
 			return nil, err
 		}

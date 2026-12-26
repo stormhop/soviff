@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
+import { useTaskWorkspaces } from "./use-task-workspaces";
 import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
 import { findIssueWorkspaces } from "./jira/helpers";
 import { useIssueChats } from "./jira/issue-data";
@@ -11,7 +11,7 @@ import { JiraWorkDialog, type WorkEntry } from "./jira/JiraWorkDialog";
 import type { JiraIssue } from "./jira/types";
 
 export function LinkedJiraIssue({ issueKey, siteId, close }: { issueKey: string; siteId: string; close: () => void }) {
-  const workspaces = useWorkspacesStore((state) => state.byId);
+  const workspaces = useTaskWorkspaces();
   const chatsFor = useIssueChats();
   const move = useJiraMove();
   const [chat, setChat] = useState<JiraIssue | null>(null);
@@ -25,7 +25,7 @@ export function LinkedJiraIssue({ issueKey, siteId, close }: { issueKey: string;
           <JiraIssuePanel
             target={target}
             chats={chatsFor(target)}
-            reviews={findIssueWorkspaces({ key: issueKey, url: "" }, Object.values(workspaces)).filter((workspace) => workspace.review?.url)}
+            reviews={findIssueWorkspaces({ key: issueKey, url: "" }, workspaces).filter((workspace) => workspace.review?.url)}
             move={move}
             actions={{
               select: () => undefined,
@@ -41,7 +41,7 @@ export function LinkedJiraIssue({ issueKey, siteId, close }: { issueKey: string;
           />
         </div>
         {move.dialog}
-        {chat && <JiraStartChat issue={chat} onClose={() => setChat(null)} />}
+        {chat && <JiraStartChat issue={chat} onOpen={close} onClose={() => setChat(null)} />}
         {entry && <JiraWorkDialog siteId={siteId} entry={entry} onClose={() => setEntry(null)} />}
       </DialogContent>
     </Dialog>

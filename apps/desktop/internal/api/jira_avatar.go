@@ -38,6 +38,10 @@ func loadJiraAvatar(ctx context.Context, account tracker.JiraAccount, raw string
 	if err != nil {
 		return nil, "", err
 	}
+	if !target.IsAbs() {
+		site.Path = strings.TrimSuffix(site.Path, "/") + "/"
+		target = site.ResolveReference(target)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

@@ -8,8 +8,9 @@ import { RefreshButton } from "../../../shared/ui/refresh-icon";
 import { SelectField } from "../../../shared/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../../../shared/ui/dialog";
 import { jiraApi } from "./api";
+import { fieldChoiceValue, fieldReference as ref, splitFieldChanges, type EditableField } from "./field-operations";
 import { BusyIcon } from "./JiraLoading";
-import type { JiraCreateField, JiraIssue } from "./types";
+import type { JiraIssue } from "./types";
 import { errorText, type JiraMutate } from "./issue-data";
 
 type Value = {
@@ -20,24 +21,9 @@ type Value = {
   accountId?: string;
   displayName?: string;
 };
-export type Field = Omit<JiraCreateField, "key"> & { current?: unknown; multiline?: boolean };
-function ref(v: unknown) {
-  if (!v || typeof v !== "object") return String(v ?? "");
-  const x = v as Value;
-  return String(x.accountId ?? x.id ?? x.key ?? x.name ?? x.value ?? "");
-}
+export type Field = EditableField & { multiline?: boolean };
 function label(x: Value) {
   return x.displayName || x.name || x.value || ref(x);
-}
-function encode(x: Value) {
-  if (typeof x !== "object") return x;
-  return x.accountId
-    ? { accountId: x.accountId }
-    : x.id
-      ? { id: x.id }
-      : x.name
-        ? { name: x.name }
-        : { value: x.value };
 }
 export function empty(value: unknown) {
   return value == null || value === "" || (Array.isArray(value) && value.length === 0);
@@ -61,14 +47,19 @@ export function JiraField({
   const type = field.schema?.type ?? "";
   const many = type === "array",
     user = type === "user" || field.schema?.items === "user";
+  const operations = field.operations ?? ["set"];
+  const canSet = field.editable !== false && operations.includes("set");
+  const canAdd = field.editable !== false && (canSet || operations.includes("add"));
+  const canRemove = field.editable !== false && (canSet || operations.includes("remove"));
   const [search, find] = useState("");
   const users = useQuery({
     queryKey: ["jira-assignable", issue.siteId, issue.project.key, search],
-    enabled: user,
+    enabled: user && canAdd,
     queryFn: ({ signal }) => jiraApi.listAssignableUsers(issue.project.key, search, issue.siteId, signal),
     placeholderData: (previous) => previous,
   });
   const options: Value[] = user ? (users.data ?? []) : (field.allowedValues ?? []).filter(Boolean);
+  const original: unknown[] = Array.isArray(field.current) ? field.current : [];
   const values: unknown[] = many && Array.isArray(value) ? value : empty(value) ? [] : [value];
   const caption = showKey ? field.name + " · " + name : field.name || name;
   const pick = options.length > 0 || user;
@@ -79,13 +70,33 @@ export function JiraField({
     (!value || typeof value !== "object" || (many && field.schema?.items === "string")) &&
     ["string", "number", "integer", "date", "datetime", "boolean", "array"].includes(type) &&
     (!many || field.schema?.items === "string");
-  const [raw, setRaw] = useState(() => value == null ? "" : JSON.stringify(value, null, 2));
+  const [raw, setRaw] = useState(() => (value == null ? "" : JSON.stringify(value, null, 2)));
   const invalidJSON = value === undefined && !!raw.trim();
-  const [draft, setDraft] = useState(() => (Array.isArray(value) ? value.join(", ") : String(value ?? "")));
+  const [draft, setDraft] = useState(() =>
+    Array.isArray(value) ? (canRemove ? value.join(", ") : "") : String(value ?? ""),
+  );
   const selected = ref(value);
   const choices = options.map((x) => ({ value: ref(x), label: label(x) })).filter((x) => x.value);
   if (!many && selected && !choices.some((x) => x.value === selected))
     choices.unshift({ value: selected, label: label(value as Value) });
+  if (field.editable === false)
+    return (
+      <div className="jira-field grid min-w-0 grid-cols-1 content-start gap-1.5 text-xs">
+        <FieldLabel>{caption}</FieldLabel>
+        <span className="jira-readonly-value">
+          {empty(value)
+            ? msg("None")
+            : many && Array.isArray(value)
+              ? value.map((item) => label(item as Value)).join(", ")
+              : label(value as Value)}
+        </span>
+        <small>
+          {field.readOnlyReason === "unsupported"
+            ? msg("This field is available in Jira but is not supported here.")
+            : msg("This field is unavailable for editing in this issue.")}
+        </small>
+      </div>
+    );
   return (
     <div className="jira-field grid min-w-0 grid-cols-1 content-start gap-1.5 text-xs">
       <FieldLabel required={field.required}>{caption}</FieldLabel>
@@ -94,7 +105,7 @@ export function JiraField({
       )}
       {pick && !cascade ? (
         <>
-          {user && (
+          {user && canAdd && (
             <Input
               placeholder={msg("Search users")}
               aria-label={msg("Search users") + " · " + caption}
@@ -104,40 +115,65 @@ export function JiraField({
           )}
           {many && (
             <div className="flex flex-wrap gap-1">
-              {values.map((x) => (
-                <Button
-                  type="button"
-                  key={ref(x)}
-                  variant="secondary"
-                  className="max-w-full"
-                  size="sm"
-                  onClick={() => change(values.filter((y) => ref(y) !== ref(x)))}
-                >
-                  <span className="truncate">{label(x as Value)}</span> ×
-                </Button>
-              ))}
+              {values.map((x) =>
+                canRemove || !original.some((item) => ref(item) === ref(x)) ? (
+                  <Button
+                    type="button"
+                    key={ref(x)}
+                    variant="secondary"
+                    className="max-w-full"
+                    size="sm"
+                    onClick={() => change(values.filter((y) => ref(y) !== ref(x)))}
+                  >
+                    <span className="truncate">{label(x as Value)}</span> ×
+                  </Button>
+                ) : (
+                  <span key={ref(x)} className="jira-label">
+                    {label(x as Value)}
+                  </span>
+                ),
+              )}
             </div>
           )}
-          <SelectField
-            aria-label={caption}
-            className="w-full"
-            value={many ? "" : selected}
-            options={[
-              { value: "", label: many ? msg("Add value") : msg("None") },
-              ...choices.filter((o) => !many || !values.some((x) => ref(x) === o.value)),
-            ]}
-            onValueChange={(id) => {
-              const x = options.find((o) => ref(o) === id);
-              if (!x) {
-                if (!many) change(null);
-                return;
-              }
-              const v = user && !x.accountId ? { name: x.name } : encode(x);
-              change(many ? [...values, v] : v);
-            }}
-          />
+          {(many ? canAdd : canSet) && (
+            <SelectField
+              aria-label={caption}
+              className="w-full"
+              value={many ? "" : selected}
+              options={[
+                { value: "", label: many ? msg("Add value") : msg("None") },
+                ...choices.filter((o) => !many || !values.some((x) => ref(x) === o.value)),
+              ]}
+              onValueChange={(id) => {
+                const x = options.find((o) => ref(o) === id);
+                if (!x) {
+                  if (!many) change(null);
+                  return;
+                }
+                const v = fieldChoiceValue(x, many, field.schema?.items, user);
+                change(many ? [...values, v] : v);
+              }}
+            />
+          )}
           {users.error && <span role="alert">{String(users.error)}</span>}
         </>
+      ) : many && !canAdd ? (
+        <div className="flex flex-wrap gap-1">
+          {values.map((item) => (
+            <Button
+              type="button"
+              key={ref(item)}
+              variant="secondary"
+              className="max-w-full"
+              size="sm"
+              disabled={!canRemove}
+              onClick={() => canRemove && change(values.filter((value) => ref(value) !== ref(item)))}
+            >
+              <span className="truncate">{label(item as Value)}</span> ×
+            </Button>
+          ))}
+          {!values.length && <span className="text-muted-foreground">{msg("None")}</span>}
+        </div>
       ) : field.multiline || field.schema?.custom?.endsWith(":textarea") ? (
         <Textarea
           rows={7}
@@ -172,28 +208,41 @@ export function JiraField({
           onValueChange={(x) => change(x === "" ? null : x === "true")}
         />
       ) : scalar ? (
-        <Input
-          aria-label={caption}
-          type={type === "date" ? "date" : type === "number" || type === "integer" ? "number" : "text"}
-          step={type === "integer" ? 1 : "any"}
-          value={draft}
-          onChange={(e) => {
-            const s = e.target.value;
-            setDraft(s);
-            change(
-              many
-                ? s
-                    .split(",")
-                    .map((x) => x.trim())
-                    .filter(Boolean)
-                : !s
-                  ? null
-                  : type === "number" || type === "integer"
-                    ? Number(s)
-                    : s,
-            );
-          }}
-        />
+        <>
+          {many && !canRemove && original.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {original.map((item) => (
+                <span key={ref(item)} className="jira-label">
+                  {String(item)}
+                </span>
+              ))}
+            </div>
+          )}
+          <Input
+            aria-label={caption}
+            type={type === "date" ? "date" : type === "number" || type === "integer" ? "number" : "text"}
+            step={type === "integer" ? 1 : "any"}
+            placeholder={many && !canRemove ? msg("Add values separated by commas") : undefined}
+            value={draft}
+            onChange={(e) => {
+              const s = e.target.value;
+              setDraft(s);
+              const entered = s
+                .split(",")
+                .map((x) => x.trim())
+                .filter(Boolean);
+              change(
+                many
+                  ? Array.from(new Set(canRemove ? entered : [...original.map(String), ...entered]))
+                  : !s
+                    ? null
+                    : type === "number" || type === "integer"
+                      ? Number(s)
+                      : s,
+              );
+            }}
+          />
+        </>
       ) : (
         <>
           <Textarea
@@ -253,9 +302,9 @@ export function JiraFields({
     names.add(name);
   }
   const dirty = Object.keys(changes);
-  const matches = (key: string) =>
-    (fields[key].name + " " + key).toLowerCase().includes(search.trim().toLowerCase());
+  const matches = (key: string) => (fields[key].name + " " + key).toLowerCase().includes(search.trim().toLowerCase());
   const invalid = dirty.some((k) => changes[k] === undefined || (fields[k]?.required && empty(changes[k])));
+  const saveChanges = () => mutate("fields", splitFieldChanges(fields, changes));
   return (
     <Dialog
       open
@@ -278,7 +327,9 @@ export function JiraFields({
         ) : q.error ? (
           <div role="alert" className="grid justify-items-start gap-2 text-ui text-destructive">
             <p>{errorText(q.error)}</p>
-            <RefreshButton variant="outline" size="xs" onRefresh={() => q.refetch()}>{msg("Retry")}</RefreshButton>
+            <RefreshButton variant="outline" size="xs" onRefresh={() => q.refetch()}>
+              {msg("Retry")}
+            </RefreshButton>
           </div>
         ) : !keys.length ? (
           msg("No editable fields")
@@ -322,7 +373,7 @@ export function JiraFields({
           <Button
             disabled={!dirty.length || invalid || busy}
             onClick={async () => {
-              const result = await mutate("fields", { fields: changes });
+              const result = await saveChanges();
               if (result.ok) close();
               else fail(result.error ?? msg("Failed to update Jira issue."));
             }}

@@ -454,6 +454,7 @@ func (s *Store) insertThread(tx *sql.Tx, t *model.Thread, legacy bool, turns []I
 
 type threadMeta struct {
 	Issue                     *model.LinkedIssue `json:"issue,omitempty"`
+	Goal                      *model.ThreadGoal  `json:"goal,omitempty"`
 	NotificationsMuted        *bool              `json:"notificationsMuted,omitempty"`
 	QueuePaused               bool               `json:"queuePaused,omitempty"`
 	QueuePauseReason          string             `json:"queuePauseReason,omitempty"`
@@ -467,6 +468,7 @@ type threadMeta struct {
 func encodeThreadMeta(t model.Thread) string {
 	return mustJSON(threadMeta{
 		Issue:                     t.Issue,
+		Goal:                      t.Goal,
 		NotificationsMuted:        t.NotificationsMuted,
 		QueuePaused:               t.QueuePaused,
 		QueuePauseReason:          t.QueuePauseReason,
@@ -487,6 +489,7 @@ func applyThreadMeta(t *model.Thread, raw string) {
 		return
 	}
 	t.Issue = m.Issue
+	t.Goal = m.Goal
 	t.NotificationsMuted = m.NotificationsMuted
 	t.QueuePaused = m.QueuePaused
 	t.QueuePauseReason = m.QueuePauseReason
@@ -2333,7 +2336,7 @@ func (s *Store) LatestSeq() (uint64, error) {
 func (s *Store) SaveProviderTurn(localTurn, remoteThread, remoteTurn string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`INSERT INTO provider_turns(local_turn,remote_thread,remote_turn) VALUES(?,?,?) ON CONFLICT(local_turn,remote_thread) DO UPDATE SET remote_turn=excluded.remote_turn WHERE remote_thread='claude-transcript' `, localTurn, remoteThread, remoteTurn)
+	_, err := s.db.Exec(`INSERT INTO provider_turns(local_turn,remote_thread,remote_turn) VALUES(?,?,?) ON CONFLICT(local_turn,remote_thread) DO UPDATE SET remote_turn=excluded.remote_turn WHERE remote_thread='claude-transcript' OR remote_thread LIKE '%#last'`, localTurn, remoteThread, remoteTurn)
 	return err
 }
 

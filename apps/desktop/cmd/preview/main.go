@@ -10,6 +10,7 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 	dbstore "github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"log"
 	"net"
 	"net/http"
@@ -38,6 +39,7 @@ func main() {
 	dir := flag.String("state", "", "State directory")
 	fixture := flag.String("fixture", "", "Preview fixture")
 	assets := flag.String("assets", "", "Frontend build directory")
+	isolatedAccounts := flag.Bool("isolated-accounts", false, "Keep test accounts in memory")
 	metrics := flag.Bool("metrics", false, "Expose Go runtime metrics for performance tests")
 	flag.Parse()
 	if *fixture != "" {
@@ -52,6 +54,9 @@ func main() {
 			defer os.RemoveAll(state)
 		}
 		*dir = state
+	}
+	if *isolatedAccounts || *fixture != "" {
+		tracker.DefaultSecretStore = &previewSecrets{values: map[string]string{}}
 	}
 	if *fixture == "jira" {
 		if err := startFakeJira(); err != nil {
@@ -86,6 +91,9 @@ func main() {
 		}
 		registerDemo(mux)
 		defer srv.QuitTerminals(context.Background())
+	}
+	if err := srv.MigrateSpaces(context.Background()); err != nil {
+		log.Fatal(err)
 	}
 	if *metrics {
 		mux.HandleFunc("GET /debug/runtime", func(w http.ResponseWriter, r *http.Request) {

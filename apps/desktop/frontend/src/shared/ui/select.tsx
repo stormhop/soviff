@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import * as Radix from "radix-ui/select";
 import { cn } from "../lib/utils";
 import { useMenuBounds } from "./menu-surface";
@@ -34,7 +34,6 @@ export function SelectTrigger({ className, size = "default", children, ...props 
 }
 
 export function SelectContent({ className, children, portalContainer, ...props }: ComponentProps<typeof Radix.Content> & { portalContainer?: HTMLElement | null }) {
-  const edge = "grid place-items-center py-1 [&_svg]:size-4";
   return (
     <Radix.Portal container={usePortalContainer(portalContainer) ?? undefined}>
       <Radix.Content
@@ -46,9 +45,7 @@ export function SelectContent({ className, children, portalContainer, ...props }
         className={cn(floating, "menu-list-bounds z-[70] w-(--radix-select-trigger-width) overflow-hidden [--menu-min-width:8rem]", popIn, className)}
         {...props}
       >
-        <Radix.ScrollUpButton className={edge}><ChevronUp /></Radix.ScrollUpButton>
-        <Radix.Viewport className="w-full overscroll-none p-1">{children}</Radix.Viewport>
-        <Radix.ScrollDownButton className={edge}><ChevronDown /></Radix.ScrollDownButton>
+        <Radix.Viewport className="select-viewport scrollbar-sleek w-full overscroll-none p-1">{children}</Radix.Viewport>
       </Radix.Content>
     </Radix.Portal>
   );
@@ -75,7 +72,7 @@ export function SelectItem({ className, children, description, ...props }: Compo
 }
 
 export function SelectField({
-  value, onValueChange, options, placeholder, required, disabled, ...trigger
+  value, onValueChange, options, placeholder, required, disabled, contentClassName, ...trigger
 }: Pick<ComponentProps<typeof SelectTrigger>, "aria-label" | "className" | "size"> & {
   value: string | number;
   onValueChange: (value: string) => void;
@@ -83,6 +80,7 @@ export function SelectField({
   placeholder?: string;
   required?: boolean;
   disabled?: boolean;
+  contentClassName?: string;
 }) {
   const encode = (value: string | number) => required ? String(value) : "/" + value;
   const blank = value === "" && !options.some((option) => option.value === "");
@@ -90,7 +88,7 @@ export function SelectField({
     <Select value={blank ? "" : encode(value)} required={required} disabled={disabled}
       onValueChange={(next) => onValueChange(required ? next : next.slice(1))}>
       <SelectTrigger {...trigger}><SelectValue placeholder={placeholder} /></SelectTrigger>
-      <SelectContent>
+      <SelectContent className={contentClassName}>
         {options.map((option) => (
           <SelectItem key={option.value} value={encode(option.value)}>{option.label}</SelectItem>
         ))}

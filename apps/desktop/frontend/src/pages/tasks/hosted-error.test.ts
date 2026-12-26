@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest";
 import { formatHostedError } from "./hosted-error";
 
 describe("formatHostedError", () => {
+  it("explains removed GitLab labels without exposing an untrusted label name", () => {
+    expect(formatHostedError("GitLab", new Error("Merge request label does not exist: stale"))).toContain("no longer exists");
+    expect(formatHostedError("GitLab", new Error("GitLab returned incomplete merge request labels"))).toContain("incomplete label list");
+  });
+
+  it("explains stale revisions and inaccessible GitLab resources", () => {
+    expect(formatHostedError("GitLab", new Error("GitLab (example.test): 409 Conflict"))).toContain("new revision");
+    expect(formatHostedError("GitLab", new Error("GitLab (example.test): 404 Not Found"))).toContain("cannot access");
+  });
+
   it.each([
     ["hosted_timeout", "GitLab did not respond in time."],
     ["hosted_unreachable", "Could not connect to GitLab."],

@@ -48,6 +48,7 @@ type Harness struct {
 	awakeMode                    string
 	historyMu                    sync.Mutex
 	accountsMu                   sync.Mutex
+	settingsMu                   sync.Mutex
 	codexUsageMu                 sync.Mutex
 	claudeUsageMu                sync.Mutex
 	antigravityUsageMu           sync.Mutex
@@ -418,6 +419,7 @@ func (h *Harness) Providers() ([]Provider, error) {
 			p.Capabilities = adapter.Capabilities(p.Model)
 			if isAntigravity(*p) {
 				p.Capabilities.Modes = []string{"ask", "accept-edits", "auto", "full-access", "own"}
+				p.Capabilities.Goal = true
 			}
 		}
 	}
@@ -994,7 +996,7 @@ func (h *Harness) persistApprovalRule(id string) error {
 			Source:   "always",
 		})
 	}
-	h.mu.Lock()
+	h.settingsMu.Lock()
 	settings := h.appSettingsLocked()
 	added := slices.DeleteFunc(slices.Clone(rules), func(rule model.PermissionRule) bool {
 		return slices.Contains(settings.Permissions.Rules, rule)
@@ -1007,10 +1009,10 @@ func (h *Harness) persistApprovalRule(id string) error {
 			err = validateAppSettings(settings)
 		}
 		if err == nil {
-			err = h.db.SetSetting(appSettingsKey, string(raw))
+			err = h.db.SetAppSettings(appSettingsKey, string(raw))
 		}
 	}
-	h.mu.Unlock()
+	h.settingsMu.Unlock()
 	if err != nil {
 		return err
 	}
@@ -1086,6 +1088,10 @@ func (h *Harness) SteerQueued(ctx context.Context, threadID, id string) error {
 		return errors.New("Queued message no longer available")
 	}
 	q := snap.Queue[idx]
+	if _, _, isGoal := orchestrator.ParseGoal(q.Prompt); isGoal && orchestrator.IsActiveStatus(snap.Thread.Status) {
+		h.deliveryMu.Unlock()
+		return errors.New("The goal starts after the current turn")
+	}
 	if !orchestrator.IsActiveStatus(snap.Thread.Status) {
 		h.deliveryMu.Unlock()
 		return h.RetryQueued(threadID, id)
@@ -1707,6 +1713,9 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 		}
 	}
 	env := h.providerCLIEnvironment(p, binary)
+	for i := range mcpServers {
+		mcpServers[i] = expandMCPServer(mcpServers[i], env)
+	}
 	var sessionEnvironment func() []string
 	if rt := h.runtime.Load(); rt != nil && !readOnlyWorker(thread) && (p.Kind == "codex" || p.Kind == "claude" || p.Kind == "fake" || p.Kind == "acp") {
 		sessionEnvironment = func() []string { return rt.Environment(thread.ID) }
@@ -1794,6 +1803,7 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 	},
 		Turns:             h.db,
 		ThreadID:          threadID,
+		Goal:              thread.Goal,
 		PermissionMode:    permissionMode,
 		TrustedProject:    p.Kind == "codex",
 		Workspace:         threadWorkspace(thread),
@@ -2089,7 +2099,9 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 		h.mu.Unlock()
 		return ThreadSnapshot{}, err
 	}
-	slash, slashErr := orchestrator.ParseSlashCommand(req.Prompt, adapter.Capabilities(selectedProvider.Model))
+	slashCaps := adapter.Capabilities(selectedProvider.Model)
+	slashCaps.Goal = slashCaps.Goal || isAntigravity(selectedProvider)
+	slash, slashErr := orchestrator.ParseSlashCommand(req.Prompt, slashCaps)
 	if slashErr != nil {
 		h.mu.Unlock()
 		return ThreadSnapshot{}, slashErr
@@ -2103,6 +2115,22 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 	}
 	if slash.Command == "/review" && (selectedProvider.Kind == "codex" || selectedProvider.Kind == "claude") {
 		slash.Prompt = req.Prompt
+	}
+	if slash.Action == orchestrator.SlashGoal {
+		if err := checkGoalCommand(slash.GoalAction, existing, selectedProvider.ID, teamChat, req.Attachments); err != nil {
+			h.mu.Unlock()
+			return ThreadSnapshot{}, err
+		}
+		if slash.GoalAction == orchestrator.GoalPause || slash.GoalAction == orchestrator.GoalClear && selectedProvider.Kind != "claude" {
+			threadID := existing.Thread.ID
+			h.mu.Unlock()
+			if err := h.ChangeGoal(threadID, slash.GoalAction); err != nil {
+				return ThreadSnapshot{}, err
+			}
+			return h.GetThread(threadID)
+		}
+		req.Settings.Plan = false
+		req.Delivery = "queue"
 	}
 	if slash.Action == orchestrator.SlashCompact {
 		if existing == nil {
@@ -2247,7 +2275,7 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 			_ = h.db.SetQueuePause(existing.Thread.ID, false, "")
 		}
 		if binding == nil && appCfg.GeneratedChatTitles && model.IsDefaultChatTitle(existing.Thread.Title) {
-			prompt := req.Prompt
+			prompt := goalTitle(req.Prompt)
 			if len(existing.Turns) > 0 {
 				first, err := h.db.FirstPrompt(existing.Thread.ID)
 				if err != nil {
@@ -2285,7 +2313,7 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 		}
 		title := "New chat"
 		if appCfg.GeneratedChatTitles {
-			if generated := model.ChatTitle(req.Prompt); generated != "" {
+			if generated := model.ChatTitle(goalTitle(req.Prompt)); generated != "" {
 				title = generated
 			}
 		}
@@ -2467,6 +2495,8 @@ func (h *Harness) startAndLaunchLocked(
 		return ThreadSnapshot{}, err
 	}
 
+	goal, goalPrompt := goalStart(selectedProvider, thread, prompt)
+	h.dropFinishedGoal(thread)
 	ctx, cancel := context.WithCancel(h.ctx)
 	h.active[thread.ID] = cancel
 	h.syncAwakeLocked()
@@ -2496,7 +2526,7 @@ func (h *Harness) startAndLaunchLocked(
 		saved := make(chan bool, 1)
 		go func() { saved <- enabled && h.saveTurnStart(threadCopy, turnID) }()
 		checkpoints := sync.OnceValue(func() bool { return <-saved })
-		turnPrompt := prompt
+		turnPrompt := goalPrompt
 		if readOnlyWorker(threadCopy) {
 			turnPrompt = "Read-only research. Inspect the existing workspace without writing, requesting elevated access or starting other agents. Report any unavailable evidence.\n" + prompt
 		}
@@ -2582,6 +2612,7 @@ func (h *Harness) startAndLaunchLocked(
 				Attachments: attachments,
 				Settings:    turnSettings,
 				Model:       selectedProvider.Model,
+				Goal:        goal,
 			})
 			broken := false
 			if err != nil {

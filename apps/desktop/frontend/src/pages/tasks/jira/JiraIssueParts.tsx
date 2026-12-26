@@ -1,18 +1,22 @@
 import { Bone, SkeletonRows } from "../../../shared/ui/skeleton";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, LoaderCircle, Send } from "lucide-react";
+import { Check, LoaderCircle, PanelRight, Paperclip, Send } from "lucide-react";
 import { toast } from "sonner";
 import type { Thread } from "../../../entities/session/model/types";
 import { chatDisplayTitle } from "../../../entities/provider/model/types";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
-import { openTarget } from "../../../shared/api/activity";
+import { openTarget, reportError } from "../../../shared/api/activity";
+import { showTaskChat } from "../task-chat";
+import { Hint } from "../../../shared/ui/Hint";
+import { useActiveSpace } from "../../../entities/space/model/spaces";
 import { tasksWindow } from "../../../shared/router/hash-router";
 import { copyText } from "../../../shared/lib/clipboard";
 import { msg } from "../../../shared/i18n/use-translate";
 import { RefreshButton } from "../../../shared/ui/refresh-icon";
 import { Button } from "../../../shared/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "../../../shared/ui/dialog";
 import { Input, Textarea } from "../../../shared/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../shared/ui/popover";
 import { SidebarStatus, sidebarState } from "../../../widgets/sidebar/ui/SidebarStatus";
@@ -21,8 +25,10 @@ import { jiraApi } from "./api";
 import { formatRelativeDate } from "./helpers";
 import { errorText, useMyself, type JiraMutate } from "./issue-data";
 import { Person } from "./JiraBits";
+import { TaskImage } from "../TaskImage";
 import { JiraIssueMarkdown } from "./JiraIssueMarkdown";
-import type { JiraComment, JiraIssue, JiraUser } from "./types";
+import { jiraAttachmentURL } from "./api";
+import type { JiraAttachment, JiraComment, JiraIssue, JiraUser } from "./types";
 
 export async function copyWithToast(text: string, done: string) {
   try {
@@ -38,16 +44,26 @@ export const NotSet = () => <span className="text-muted-foreground">{msg("Not se
 export function IssueChats({ chats }: { chats: readonly Thread[] }) {
   const workspaces = useWorkspacesStore((state) => state.byId);
   const projects = useProjectsStore((state) => state.byId);
+  const space = useActiveSpace();
   return (
     <div className="-mx-2 grid">
       {chats.map((chat) => {
         const workspace = workspaces[chat.workspaceId ?? ""];
         return (
-          <button key={chat.id} type="button" className="jira-row" onClick={() => (tasksWindow ? openTarget(chat.workspaceId!, "chat:" + chat.id) : openWorkspace(chat.workspaceId!, chat.id))}>
+          <div className="flex min-w-0 items-center gap-1" key={chat.id}>
+          <button type="button" className="jira-row min-w-0 flex-1" onClick={() => (tasksWindow ? openTarget(chat.workspaceId!, "chat:" + chat.id) : openWorkspace(chat.workspaceId!, chat.id))}>
             <SidebarStatus state={sidebarState(chat.status, chat.unread)} />
             <span className="min-w-0 flex-1 truncate">{chatDisplayTitle(chat.title)}</span>
             <small>{projects[workspace?.projectId ?? ""]?.displayName}</small>
           </button>
+          {!tasksWindow && workspace && (!space || projects[workspace.projectId]?.spaceId === space.id) && (
+            <Hint label={msg("Open beside")}>
+              <Button size="icon-xs" variant="ghost-muted" aria-label={msg("Open beside")} onClick={() => void showTaskChat(chat, true).catch(reportError)}>
+                <PanelRight />
+              </Button>
+            </Hint>
+          )}
+          </div>
         );
       })}
     </div>
@@ -68,13 +84,57 @@ export function IssueDescription({ issue, loading }: { issue: JiraIssue; loading
   if (loading && !issue.description)
     return <div className="loading-cue grid gap-2" role="status" aria-label={msg("Loading…")}><Bone className="h-3 w-full" /><Bone className="h-3 w-11/12" /><Bone className="h-3 w-3/5" /></div>;
   return issue.description?.trim()
-    ? <JiraIssueMarkdown content={issue.description} className="text-sm leading-relaxed" />
+    ? <JiraIssueMarkdown content={issue.description} issueKey={issue.key} siteId={issue.siteId} attachments={issue.attachments} className="text-sm leading-relaxed" />
     : <p className="text-ui text-muted-foreground">{msg("No description provided.")}</p>;
 }
 
-export function IssueComments({ comments, siteId, error, loading, onRetry }: {
+export function IssueAttachments({ issue }: { issue: JiraIssue }) {
+  const [selected, setSelected] = useState<JiraAttachment | null>(null);
+  const images = (issue.attachments ?? []).filter(({ filename, mimeType }) => {
+    const type = mimeType?.split(";")[0].trim().toLowerCase();
+    return type?.startsWith("image/") ||
+      ((!type || type === "application/octet-stream") && /\.(?:png|jpe?g|gif|webp|bmp|svg)$/i.test(filename));
+  });
+  if (!images.length) return null;
+  const source = (attachment: JiraAttachment) =>
+    issue.siteId ? jiraAttachmentURL(issue.siteId, issue.key, attachment.id) : undefined;
+  return (
+    <>
+      <section className="jira-section jira-attachments">
+        <h3><Paperclip className="size-3.5" />{msg("Jira attachments")}<small>{images.length}</small></h3>
+        <div className="jira-attachment-grid">
+          {images.map((attachment) => (
+            <button
+              key={attachment.id}
+              type="button"
+              className="jira-attachment-card"
+              aria-label={msg("Open attachment {{name}}", { name: attachment.filename })}
+              onClick={() => setSelected(attachment)}
+            >
+              <span className="jira-attachment-thumb"><TaskImage src={source(attachment)} alt={attachment.filename} retryable={false} /></span>
+              <span className="jira-attachment-name">{attachment.filename}</span>
+              <small>{Math.max(1, Math.ceil(attachment.size / 1024))} KB</small>
+            </button>
+          ))}
+        </div>
+      </section>
+      <Dialog open={!!selected} onOpenChange={(open) => { if (!open) setSelected(null); }}>
+        <DialogContent className="max-w-[min(90vw,1000px)]" aria-describedby={undefined}>
+          {selected && <>
+            <DialogTitle>{selected.filename}</DialogTitle>
+            <div className="jira-attachment-preview"><TaskImage src={source(selected)} alt={selected.filename} /></div>
+          </>}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+export function IssueComments({ comments, siteId, issueKey, attachments = [], error, loading, onRetry }: {
   comments: readonly JiraComment[];
   siteId?: string;
+  issueKey?: string;
+  attachments?: readonly JiraAttachment[];
   error: unknown;
   loading: boolean;
   onRetry: () => Promise<unknown>;
@@ -99,7 +159,7 @@ export function IssueComments({ comments, siteId, error, loading, onRetry }: {
             <span className="truncate font-medium">{comment.user?.displayName ?? msg("Unknown")}</span>
             <time className="ml-auto flex-none text-xs text-muted-foreground" dateTime={comment.createdAt}>{formatRelativeDate(comment.createdAt)}</time>
           </header>
-          <JiraIssueMarkdown content={comment.body} className="text-sm leading-relaxed" />
+          <JiraIssueMarkdown content={comment.body} issueKey={issueKey} siteId={siteId} attachments={attachments} className="text-sm leading-relaxed" />
         </article>
       ))}
     </div>

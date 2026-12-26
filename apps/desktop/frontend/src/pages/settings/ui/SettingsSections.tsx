@@ -10,10 +10,10 @@ import { MCPServers } from "./PolicyEditors";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import {
   ArrowLeft,
+  Plus,
   X,
   BarChart3,
   Bell,
-  Blocks,
   Bot,
   Brush,
   FolderGit2,
@@ -70,12 +70,17 @@ import {
   rankSettingsResults,
   rowId,
   projectRows,
+  spaceRows,
   type Section,
   type SettingsTab,
 } from "./settings-navigation";
 import { descriptions } from "./SettingRow";
 import { ProjectSettings } from "./ProjectSettings";
 import { GlobalSections } from "./GlobalSections";
+import { SpacePane } from "./spaces/SpacePane";
+import { openSpaceDialog } from "../../../features/spaces/space-dialogs";
+import { spaceName, useActiveSpace, useSpaces } from "../../../entities/space/model/spaces";
+import { SpaceIcon } from "../../../entities/space/ui/SpaceIcon";
 import "./settings.css";
 
 const sectionIcons = {
@@ -88,7 +93,6 @@ const sectionIcons = {
   onboarding: ListChecks,
   general: SlidersHorizontal,
   "workspace-cleanup": Brush,
-  integrations: Blocks,
   git: GitBranch,
   terminal: SquareTerminal,
   "quick-commands": Play,
@@ -174,8 +178,11 @@ export function SettingsSections(props: SettingsProps) {
   const projects = useProjectsStore((state) => state.byId);
   const ids = useProjectsStore((state) => state.ids);
   const currentProjectId = ids.find((id) => projects[id].path === props.repo);
+  const spaces = useSpaces();
+  const activeSpace = useActiveSpace();
   const legacy: Partial<Record<SettingsTab, SettingsTab>> = {
     providers: "agents",
+    integrations: activeSpace && `space-${activeSpace.id}`,
     harness: "agents",
     keyboard: "shortcuts",
     permissions: "developer-permissions",
@@ -225,6 +232,7 @@ export function SettingsSections(props: SettingsProps) {
   )
     tab = "workspace-cleanup";
   if (tab === "appearance" && target === "interface-language") tab = "general";
+  const space = spaces.find((item) => "space-" + item.id === tab);
   const project = tab.startsWith("repo-") ? projects[tab.slice(5)] : undefined;
   const { data: projectDefaults } = useQuery({
     enabled: Boolean(project),
@@ -300,6 +308,7 @@ export function SettingsSections(props: SettingsProps) {
         ? [entry[0], entry[1], entry[2], [entry[3], ...agentRows].join("|")]
         : entry,
     ),
+    ...spaces.map((item): Section => ["Spaces", `space-${item.id}`, spaceName(item), spaceRows]),
     ...ids.map((id): Section => [
       "Projects",
       `repo-${id}`,
@@ -431,6 +440,8 @@ export function SettingsSections(props: SettingsProps) {
           <ProjectBadge project={repo} />
         </span>
       );
+    const area = id.startsWith("space-") && spaces.find((item) => "space-" + item.id === id);
+    if (area) return <SpaceIcon space={area} className={className} />;
     const Icon = sectionIcons[id as keyof typeof sectionIcons] ?? FolderGit2;
     return <Icon className={className} />;
   }
@@ -439,7 +450,7 @@ export function SettingsSections(props: SettingsProps) {
     ? providerDisplayName(provider.name)
     : project
       ? msg(projectPanels.find(([key]) => key === panel)![1])
-      : msg(section?.[2] || "Project unavailable");
+      : space ? spaceName(space) : msg(section?.[2] || "Project unavailable");
   const clear = () => {
     changeQuery("");
     setModified(false);
@@ -677,7 +688,16 @@ export function SettingsSections(props: SettingsProps) {
                 )}
               </>
             ) : (
-              Array.from(new Set(nav.map((item) => item.group))).map(
+              <>
+                <div>
+                  <p>{msg("Spaces")}</p>
+                  {spaces.map((item) => navButton(`space-${item.id}`, spaceName(item), space?.id === item.id, renderIcon(`space-${item.id}`)))}
+                  <button type="button" className="settings-nav-item" onClick={() => openSpaceDialog({ kind: "create" })}>
+                    <Plus />
+                    <span className="min-w-0">{msg("New space…")}</span>
+                  </button>
+                </div>
+              {Array.from(new Set(nav.map((item) => item.group))).map(
                 (group) => (
                   <div key={group}>
                     <p>{group}</p>
@@ -688,7 +708,8 @@ export function SettingsSections(props: SettingsProps) {
                       )}
                   </div>
                 ),
-              )
+              )}
+              </>
             )}
           </nav>
         </>
@@ -785,7 +806,7 @@ export function SettingsSections(props: SettingsProps) {
                 msg("Application")
               ) : (
                 msg(
-                  sections.find(([, id]) => id === activeTab)?.[0] ||
+                  space ? "Spaces" : sections.find(([, id]) => id === activeTab)?.[0] ||
                     "Settings",
                 )
               )}
@@ -809,7 +830,7 @@ export function SettingsSections(props: SettingsProps) {
                 tabIndex={-1}
                 className="set-inner w-full select-text outline-none"
               >
-                {(
+                {!space && (
                   <header className="mb-5 space-y-1">
                     <h1 className="flex items-center gap-2 font-semibold">
                       {provider && (
@@ -836,6 +857,7 @@ export function SettingsSections(props: SettingsProps) {
                     defaults={projectDefaults}
                   />
                 )}
+                {space && <SpacePane key={space.id} space={space} />}
                 {tab === "stats" && <UsageStatsPane />}
                 {tab === "skills" && <SkillsSettings />}
                 {tab === "mcp-servers" && <MCPServers target={target} />}
@@ -857,7 +879,7 @@ export function SettingsSections(props: SettingsProps) {
                     )}
                   </>
                 ) : (
-                  !project && (
+                  !project && !space && (
                     <GlobalSections
                       key={tab === "terminal" ? target : tab}
                       tab={activeTab === "terminal" ? "terminal" : tab}

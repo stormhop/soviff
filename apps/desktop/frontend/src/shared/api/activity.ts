@@ -4,7 +4,7 @@ import { api } from "./client";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "./query-client";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
-import { useRouterStore } from "../router/hash-router";
+import { useRouterStore, type TaskSource } from "../router/hash-router";
 export type Activity = {
   provider?:string;
   id: string;
@@ -17,6 +17,15 @@ export type Activity = {
   readAt: string;
   resolvedAt: string;
   tabId: string;
+  service?: TaskSource;
+  spaceId?: string;
+  accountId?: string;
+  projectId?: string;
+  context?: string;
+  item?: string;
+  actor?: string;
+  url?: string;
+  count?: number;
 };
 export type Agent = {
   id: string;

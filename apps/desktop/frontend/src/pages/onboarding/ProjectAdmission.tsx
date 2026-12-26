@@ -100,11 +100,14 @@ export function ProjectAdmission() {
   const pickedPath = useAdmission((s) => s.pickedPath);
   return method ? <AdmissionForm key={method} method={method} pickedPath={pickedPath} /> : null;
 }
+function cloneFolderName(url: string) {
+  return url.split(/[/:]/).filter(Boolean).pop()?.replace(/\.git$/, "") ?? "";
+}
 function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; pickedPath?: string }) {
   const added = useAdmission((s) => s.added);
   const [path, setPath] = useState(pickedPath ?? ""),
-    [url, setUrl] = useState(""),
-    [name, setName] = useState("");
+    [url, setUrl] = useState(() => method === "clone" ? useAdmission.getState().cloneURL ?? "" : ""),
+    [name, setName] = useState(() => cloneFolderName(url));
   const [plain, setPlain] = useState(false),
     [initialize, setInitialize] = useState(true);
   const [found, setFound] = useState<ScannedRepository[] | null>(null),
@@ -119,7 +122,7 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
   const [openingPickedFolder, setOpeningPickedFolder] = useState(method === "existing" && nativeWindow);
   const scan = useRef<AbortController | null>(null);
   const close = () =>
-    useAdmission.setState({ method: undefined, added: undefined, pickedPath: undefined });
+    useAdmission.setState({ method: undefined, added: undefined, pickedPath: undefined, cloneURL: undefined });
   useEffect(() => () => scan.current?.abort(), []);
   async function perform(action: () => Promise<void>) {
     wait(true);
@@ -249,13 +252,7 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
                     value={url}
                     onChange={(e) => {
                       setUrl(e.target.value);
-                      setName(
-                        e.target.value
-                          .split(/[/:]/)
-                          .filter(Boolean)
-                          .pop()
-                          ?.replace(/\.git$/, "") || "",
-                      );
+                      setName(cloneFolderName(e.target.value));
                     }}
                   />
                 </label>

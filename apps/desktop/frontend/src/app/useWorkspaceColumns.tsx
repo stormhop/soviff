@@ -28,6 +28,7 @@ import { useSettingsStore } from "../entities/settings/model/settings-store";
 import { useActiveSpace } from "../entities/space/model/spaces";
 import { canStartChat } from "../pages/welcome/ui/HomeControls";
 import { WelcomeHome } from "../pages/welcome/ui/WelcomeHome";
+import { useTaskChatColumn } from "../widgets/native-chat/view/TaskChatColumn";
 
 const setupAgent = (id?: string) => openSettingsScreen("agents", id);
 const lockedReview = () => {};
@@ -149,6 +150,18 @@ export function useWorkspaceColumns() {
   const dockOpen = useWorkspaceStore((s) => s.dockOpen);
   const { data: providers } = useProvidersQuery();
   const providersList = useMemo(() => providers || [], [providers]);
+  const taskChat = useTaskChatColumn(route.screen === "tasks", (id, workspaceId, repo, path) => (
+    <WorkspaceChat
+      key={id}
+      threadId={id}
+      workspaceId={workspaceId}
+      workspacePath={path}
+      repo={repo}
+      providers={providersList}
+      visible
+      focused
+    />
+  ));
 
   const space = useActiveSpace();
   const lastWorkspace = useRef<string | undefined>(undefined);
@@ -161,7 +174,7 @@ export function useWorkspaceColumns() {
       if (saved && canStartChat(saved, projects[saved.projectId]) && (route.homeWorkspaceId || inSpace(saved))) return saved;
       const usable = Object.values(byId).filter(w => canStartChat(w, projects[w.projectId]));
       const local = usable.filter(inSpace);
-      const available = local.length ? local : usable;
+      const available = space ? local : usable;
       return available.find(w => w.isMain && w.path === activeRepo) ?? available.find(w => w.isMain) ?? available[0];
     }
     if (route.screen === "workspaces") {
@@ -201,7 +214,7 @@ export function useWorkspaceColumns() {
     />
   );
 
-  if (!active && !home) return { columns, workspace };
+  if (!active && !home) return { columns, workspace, taskChat };
 
   columns.push({
     id: "workspace-main",

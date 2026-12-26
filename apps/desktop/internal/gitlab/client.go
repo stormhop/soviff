@@ -8,20 +8,48 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/github"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"net/url"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 	"time"
 )
 
+func CLIHost() string {
+	value := strings.TrimSpace(os.Getenv("GITLAB_HOST"))
+	if value == "" {
+		return "gitlab.com"
+	}
+	host, _ := tracker.HostedHost(value)
+	return host
+}
+
+func Host(ctx context.Context) string {
+	if account := tracker.Hosted(ctx); account.ID != "" {
+		return account.Host
+	}
+	return CLIHost()
+}
+
+func glabCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	if len(args) > 0 && args[0] == "api" {
+		args = append([]string{"api", "--hostname", CLIHost()}, args[1:]...)
+	}
+	cmd := exec.CommandContext(ctx, "glab", args...)
+	cmd.Dir = dir
+	return cmd
+}
+
 func run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	if account := tracker.Hosted(ctx); account.ID != "" {
 		return account.API(ctx, args...)
 	}
+	if CLIHost() == "" {
+		return nil, errors.New("Invalid GitLab CLI host")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "glab", args...)
-	cmd.Dir = dir
+	cmd := glabCommand(ctx, dir, args...)
 	data, err := cmd.Output()
 	if err != nil && ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -41,11 +69,15 @@ type item struct {
 	Branch                    string `json:"source_branch"`
 	Labels                    []string
 	Draft                     bool
-	Assignees, Reviewers      []struct{ Username string }
+	Assignees, Reviewers      []participant
 	Pipeline                  *struct {
-		ID     int
-		Status string
-		URL    string `json:"web_url"`
+		ID        int
+		Status    string
+		SHA       string
+		Ref       string
+		ProjectID int64  `json:"project_id"`
+		Updated   string `json:"updated_at"`
+		URL       string `json:"web_url"`
 	} `json:"head_pipeline"`
 }
 
@@ -65,6 +97,7 @@ func Tasks(ctx context.Context, dir, repo, search string, page int) ([]github.Ta
 			t := github.Task{Provider: "GitLab", Number: i.IID, ID: "#" + strconv.Itoa(i.IID), Title: i.Title, Body: i.Description, URL: i.URL, Updated: i.Updated, Labels: i.Labels, State: i.State, Kind: "Issue", Branch: i.Branch}
 			if kind == "merge_requests" {
 				t.Kind = "MR"
+				t.Repo = repo
 				for _, u := range i.Reviewers {
 					t.Reviewers = append(t.Reviewers, u.Username)
 				}
@@ -102,7 +135,7 @@ func (c *Client) Reviews(ctx context.Context, dir, repo string, branches []strin
 		args = append(args, "-f", v+"="+value)
 	}
 	q := "query(" + strings.Join(vars, ",") + "){project(fullPath:$path){" + strings.Join(aliases, " ") + "}}"
-	data, err := c.cache.Fetch(tracker.Hosted(ctx).ID+"\x00"+dir+"\x00"+repo+"\x00"+strings.Join(branches, "\x00"), func(etag string) ([]byte, error) {
+	data, err := c.cache.Fetch(Host(ctx)+"\x00"+tracker.Hosted(ctx).ID+"\x00"+dir+"\x00"+repo+"\x00"+strings.Join(branches, "\x00"), func(etag string) ([]byte, error) {
 		if etag != "" {
 			args = append(args, "-H", "If-None-Match: "+etag)
 		}
@@ -147,6 +180,9 @@ func (c *Client) Reviews(ctx context.Context, dir, repo string, branches []strin
 		r := github.Review{Number: number, Title: v.Title, State: map[string]string{"opened": "Open", "merged": "Merged", "closed": "Closed"}[strings.ToLower(v.State)], IsDraft: v.Draft, URL: v.WebURL, Branch: v.SourceBranch, Approvals: len(v.ApprovedBy.Nodes), Reviewers: []string{}, Checks: []github.Check{}, Comments: []github.Comment{}}
 		if r.State == "Open" && r.IsDraft {
 			r.State = "Draft"
+		}
+		for _, u := range v.ApprovedBy.Nodes {
+			r.ApprovedBy = append(r.ApprovedBy, u.Username)
 		}
 		for _, u := range v.Reviewers.Nodes {
 			r.Reviewers = append(r.Reviewers, u.Username)

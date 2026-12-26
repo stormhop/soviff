@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
+const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
   const preview = await startTempPreview("soviff-panels-", process.env, { fixture: "demo" });
@@ -25,6 +26,7 @@ async function smoke() {
       return response.json();
     };
     await set({ onboarding: { done: true }, uiLanguage: "en", themeMode: "dark" });
+    await connectSpaces(preview.url, { Jira: "missing", GitLab: "cli" });
     await page.goto(preview.url);
     const side = page.locator(".ws-sidebar");
     const rail = side;
@@ -35,7 +37,7 @@ async function smoke() {
     assert.equal(await railButton("Chats").count(), 0);
     assert.equal(await railButton("Workspace board").count(), 0);
     const left = async (locator) => Math.round((await locator.boundingBox()).x);
-    const rows = [side.locator(".ws-search"), railButton("Tasks"), railButton("Activity inbox"), railButton("Settings")];
+    const rows = [side.locator(".ws-search"), railButton("Jira"), railButton("GitLab"), railButton("Activity inbox"), railButton("Settings")];
     for (const row of rows) {
       assert.equal(await left(row.locator("svg")), 16);
       assert.equal(await left(row.locator("span").first()), 38);
@@ -47,9 +49,9 @@ async function smoke() {
     const projects = side.locator(".ws-projects-heading");
     const toggle = page.getByRole("button", { name: "Toggle sidebar", exact: true });
     const open = await width();
-    await railButton("Tasks").click();
+    await railButton("Jira").click();
     await page.locator(".tasks-page").first().waitFor();
-    assert.equal(await railButton("Tasks").getAttribute("aria-current"), "page");
+    assert.equal(await railButton("Jira").getAttribute("aria-current"), "page");
     assert.ok(await projects.isVisible());
     assert.equal(await width(), open);
     assert.equal(await side.locator("[data-worktree-card-active]").count(), 0);
@@ -57,9 +59,9 @@ async function smoke() {
     await side.locator("[data-sidebar-chat]").first().click();
     await page.locator(".tasks-page").first().waitFor({ state: "detached" });
     await page.locator(".workspace-tab-bar").first().waitFor();
-    assert.equal(await railButton("Tasks").getAttribute("aria-current"), null);
+    assert.equal(await railButton("Jira").getAttribute("aria-current"), null);
 
-    await railButton("Tasks").click();
+    await railButton("Jira").click();
     await railButton("Activity inbox").click();
     await inbox.waitFor();
     assert.equal(await projects.count(), 0);

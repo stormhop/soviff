@@ -2,6 +2,59 @@
 
 ## [Unreleased]
 
+### Added
+
+- Every space has its own Jira, GitLab and GitHub accounts, so work, clients and personal projects can use different servers. The space is at the top of the sidebar, and everything below it belongs to that space. An account can be shared by several spaces without entering the token again.
+- A page for each space in Settings with its connections, projects, agent, permissions and notifications. Soviff points out a project whose repository is on a server the space does not use, and shows which accounts change before you move a project.
+- GitHub pull requests have the same screen as GitLab merge requests: a queue with filters and saved searches, a split view, approvals, labels, threads, and GitHub Actions runs with job logs and retry.
+- Open Jira, GitLab and GitHub from the sidebar and work in a chat beside an issue or review. Each space remembers its open chat.
+- Filter GitLab merge requests and GitHub pull requests right in the search field. Pick an author, assignee, reviewer, label, milestone or branch from a list, combine several filters and save the search. Reply in threads and approve a revision. Run or retry a pipeline, inspect job logs and add the relevant output to a chat draft.
+- Suggested changes in GitLab comments show the old and new code, and can be applied from Soviff.
+- Click an image in a merge request, issue or comment to open it full size, zoom in and move between images.
+- Drag a whole project group to another place, or drag a project or group onto another space.
+- Edit Jira fields from the board preview, inspect attached images and find merge requests by issue key.
+- Add or remove project and group labels from a GitLab merge request. Open the branch changes in an existing workspace or create a linked worktree at the merge request revision.
+- Turn Jira, GitLab or GitHub off in a space that does not need it, from its page in Settings or the service's menu in the sidebar. The account is kept, so you can turn it on again without a token.
+- Give Codex, Claude or Antigravity a goal with `/goal`. The agent keeps working until the goal is met. The goal, its state, time and tokens are shown above the message field, where you can pause, resume, edit or clear it.
+- New chat commands: `/diff`, `/usage`, `/copy` and `/rename`.
+- Settings → MCP servers finds the servers already set up in Codex, Claude Code, Antigravity, Gemini CLI, Cursor, Windsurf, Claude Desktop, VS Code and your projects. Add one and it works in every agent. Soviff checks the connection and lists the server's tools. Remote HTTP and SSE servers can be added too.
+- A GitLab merge request shows reactions and who left them, the latest pipeline with its stages and artifacts, and why it cannot be merged. The side panel has assignees, reviewers, linked issues, time tracking and participants, and marks people who cannot merge. You can react and change assignees and reviewers.
+- Activity inbox shows new comments, mentions, review requests, assignments, failed checks, merges and Jira status changes from the services of your spaces. Filter events by source, or turn them off for a service in a space.
+
+### Changed
+
+- Settings → Integrations is replaced by the pages of spaces. On the first start, each account is turned on only in the spaces that have its repositories or Jira issues. You can change this on the page of a space. Projects without a space go to a new one, and you can sort them right away.
+- The All projects view is gone. Search and Activity inbox still cover every space and show which one a result belongs to.
+- Permission for agents to change Jira, GitLab and GitHub is set for each space.
+- Sidebar menus no longer repeat each other. New groups are in the + menu, new spaces are in the space switcher, and lines show which projects belong to a group.
+
+- Assignees, reviewers, labels and participants of a merge request line up in two columns when the panel is narrow. Fields without a value are hidden there.
+- My work in Jira gives the whole width to the week. Issues are picked in the Log time window, so the separate issue list is gone.
+
+### Fixed
+
+- Projects in a group no longer show through the project name that stays at the top of the sidebar while you scroll.
+- Drop-down lists scroll with the wheel and a scrollbar, and no longer move by themselves when the pointer rests near an edge.
+- The week in My work no longer has a needless horizontal scrollbar, and the Log time button fits on weekends.
+- Issues found by search in the Log time window show their type, like recent ones.
+- Text no longer jumps up and down in every chat while you drag the divider of a split or the edge of a sidebar.
+- Long merge request queues open much faster when a space has many repositories. Pages are now sorted across all of them, and the previous list stays visible while the next one loads.
+- Photos of GitLab users load when the server keeps them in separate storage. If GitLab shows them only after a browser sign-in, Soviff uses the photo from Jira Server.
+- Comments from review bots no longer show hidden markers and raw Markdown, and keep their titles.
+- `soviff jira` uses the Jira account of the space the chat belongs to. It always used the active account before.
+- A rejected token is shown where it matters, with a button to update it. Other accounts and spaces keep working.
+- Jira now handles fields that only allow adding or removing values and loads protected issue images with the selected account.
+- The GitLab workspace action opens the code for the merge request. If the repository is missing, Soviff offers to add it.
+- GitLab keeps the filters and columns in place while results load. Reviews show participant photos and uploaded images, and job logs keep their scroll position when you switch tabs.
+- Tab accepts the suggested next message after you click the answer or the chat's tab, instead of moving to another control.
+- A new agent rule applies to every agent and project you chose. After Always allow in a chat, it could silently cover only that chat's agent.
+- Removing an MCP server or one of its environment variables really removes it. The variables could stay, or move to the next server in the list.
+- Always allow is kept when you edit agent rules in Settings right after it.
+- File search looks in hidden folders such as `.github`, skips files it cannot read instead of failing, and understands `\d` in regular expressions without ripgrep.
+- Files and folders can be renamed when only the letter case changes on macOS.
+- Duplicating a folder copies its symbolic links, and a failed copy leaves nothing behind.
+- Chat search shows the text around the match for words with capital letters in Russian and other languages.
+
 ## [0.1.2] - 2026-12-25
 
 ### Fixed

@@ -115,6 +115,7 @@ type ProviderCapabilities struct {
 	Compact       bool     `json:"compact"`
 	Images        bool     `json:"images"`
 	Rollback      bool     `json:"rollback"`
+	Goal          bool     `json:"goal"`
 }
 
 type Attachment struct {
@@ -174,6 +175,7 @@ type Thread struct {
 	TeamParentID string `json:"teamParentId,omitempty"`
 
 	Issue                     *LinkedIssue   `json:"issue,omitempty"`
+	Goal                      *ThreadGoal    `json:"goal,omitempty"`
 	LastTurnEndedAt           string         `json:"lastTurnEndedAt,omitempty"`
 	WorkspacePath             string         `json:"workspacePath,omitempty"`
 	WorkspaceID               string         `json:"workspaceId,omitempty"`

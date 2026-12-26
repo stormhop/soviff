@@ -6,6 +6,14 @@ describe("hash router", () => {
     const route = { screen: "workspaces" as const, workspaceId: "work+1", tabId: "chat/thread" };
     expect(parseHash(formatHash(route))).toEqual(route);
     expect(parseHash(formatHash({ screen: "tasks" }))).toEqual({ screen: "tasks" });
+    for (const source of ["Jira", "GitLab", "GitHub"] as const) {
+      const tasks = { screen: "tasks", source } as const;
+      expect(parseHash(formatHash(tasks))).toEqual(tasks);
+    }
+    const issues = { screen: "tasks", source: "GitLab", issues: true } as const;
+    expect(parseHash(formatHash(issues))).toEqual(issues);
+    expect(parseHash("#screen=tasks&source=Jira&view=issues")).toEqual({ screen: "tasks", source: "Jira" });
+    expect(parseHash("#screen=tasks&source=other")).toEqual({ screen: "tasks" });
     expect(parseHash("#screen=skills")).toEqual({ screen: "settings", settingsSection: "skills" });
     expect(parseHash("#screen=agents&ws=work")).toEqual({ screen: "workspaces", workspaceId: "work" });
     expect(parseHash("#screen=dashboard")).toEqual({ screen: "workspaces" });

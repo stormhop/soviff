@@ -4,6 +4,7 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,6 +18,7 @@ func TestMain(m *testing.M) {
 		}
 		return
 	}
+	tracker.DefaultSecretStore = &memorySecretStore{}
 	os.Exit(testcli.GitConfig(m))
 }
 

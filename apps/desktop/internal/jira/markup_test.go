@@ -18,10 +18,13 @@ func TestWikiToMarkdown(t *testing.T) {
 		{"table", "||Имя||Тип||\n|a|[b|https://b.test]|", "| Имя | Тип |\n| --- | --- |\n| a | [b](https://b.test) |"},
 		{"quote", "{quote}один\nдва{quote}", "> один\n> два"},
 		{"line breaks", "один\nдва\n\nтри", "один  \nдва\n\nтри"},
-		{"macros", "{color:red}важно{color} !shot.png|thumbnail!", "важно `shot.png`"},
+		{"macros", "{color:red}важно{color} !shot.png|thumbnail!", "важно ![Jira attachment](jira-attachment:shot.png)"},
+		{"encoded attachment", "!secure/attachment/12/shot%20one.jpg!", "![Jira attachment](jira-attachment:12/shot%20one.jpg)"},
+		{"attachment image", "!secure/attachment/12/shot one.jpg!", "![Jira attachment](jira-attachment:12/shot%20one.jpg)"},
+		{"unsupported media", "!clip.mov!", "`clip.mov`"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := wikiToMarkdown(test.source); got != test.want {
+			if got := (Client{}).wikiToMarkdown(test.source); got != test.want {
 				t.Errorf("got %q, want %q", got, test.want)
 			}
 		})
@@ -30,7 +33,33 @@ func TestWikiToMarkdown(t *testing.T) {
 	if cloud.renderBody("h1. x") != "h1. x" || server.renderBody("h1. x") != "# x" {
 		t.Error("only server text uses wiki markup")
 	}
-	if strings.Contains(wikiToMarkdown("a\x00"+"5\x00"), "\x00") {
+	if strings.Contains(Client{}.wikiToMarkdown("a\x00"+"5\x00"), "\x00") {
 		t.Error("placeholder leaked")
+	}
+}
+
+func TestServerWikiAttachmentLocations(t *testing.T) {
+	server := Client{AuthType: "server", BrowseURL: "https://issues.example.test/jira"}
+	for _, ref := range []string{
+		"https://issues.example.test/jira/secure/attachment/12/shot%20one.jpg?preview=true",
+		"//issues.example.test/jira/secure/attachment/12/shot%20one.jpg",
+		"/jira/secure/attachment/12/shot one.jpg",
+	} {
+		got := server.renderBody("||Photo||\n|!" + ref + "|thumbnail!|")
+		if want := "| Photo |\n| --- |\n| ![Jira attachment](jira-attachment:12/shot%20one.jpg) |"; got != want {
+			t.Errorf("wrong table for %s: %s", ref, got)
+		}
+	}
+	for _, ref := range []string{
+		"https://other.example.test/jira/secure/attachment/12/shot.jpg",
+		"https://issues.example.test/jira/other/avatar/shot.jpg",
+		"//other.example.test/jira/secure/attachment/12/shot.jpg",
+	} {
+		if got := server.renderBody("!" + ref + "!"); got != "["+ref+"]("+ref+")" {
+			t.Errorf("unexpected image for %s: %s", ref, got)
+		}
+	}
+	if got := server.renderBody("{{!shot.png!}}"); got != "`!shot.png!`" {
+		t.Errorf("image replaced inside code: %s", got)
 	}
 }

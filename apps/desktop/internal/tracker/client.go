@@ -28,40 +28,6 @@ type SecretStore interface {
 	Delete(ctx context.Context, service, account string) error
 }
 
-func Keychain(ctx context.Context, provider, op string, account Account) (Account, error) {
-	if provider != "Jira" {
-		return Account{}, errors.New("Unknown tracker")
-	}
-	service := "dev.soviff.app." + strings.ToLower(provider)
-	switch op {
-	case "connect":
-		data, err := json.Marshal(account)
-		if err != nil {
-			return Account{}, err
-		}
-		return account, DefaultSecretStore.Save(ctx, service, "Soviff", string(data))
-	case "disconnect":
-		return Account{}, DefaultSecretStore.Delete(ctx, service, "Soviff")
-	case "status":
-		if !DefaultSecretStore.Has(ctx, service, "Soviff") {
-			return Account{}, errors.New("Account is unavailable in Keychain")
-		}
-		return Account{}, nil
-	case "get":
-		store, err := LoadJiraStore(ctx)
-		if err != nil {
-			return Account{}, err
-		}
-		active, ok := store.Active()
-		if !ok {
-			return Account{}, errors.New("Account is unavailable in Keychain")
-		}
-		return active.ToAccount(), nil
-	default:
-		return Account{}, errors.New("Unknown account operation")
-	}
-}
-
 type HTTPStatusError struct {
 	StatusCode    int
 	Endpoint      string
@@ -78,7 +44,7 @@ func (e *HTTPStatusError) Error() string {
 	}
 	switch {
 	case e.StatusCode == http.StatusUnauthorized:
-		return "Jira rejected the saved sign-in. Update the token in Settings → Integrations."
+		return "Jira rejected the saved sign-in. Update the token in Settings → Spaces."
 	case e.StatusCode == http.StatusForbidden:
 		return "Jira denied access. Check your permissions or sign in to Jira in a browser."
 	case e.StatusCode == http.StatusTooManyRequests:

@@ -1,18 +1,15 @@
-import { createChat } from "../../../entities/session/model/create-chat";
+import { createTaskDraft, showTaskChat } from "../task-chat";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { storeDraftAttachment } from "../../../entities/session/model/draft-storage";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import type { Thread, ThreadSnapshot } from "../../../entities/session/model/types";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { workspaceSettings } from "../../../entities/space/model/spaces";
 import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
-import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
-import { openTarget } from "../../../shared/api/activity";
+import { useTaskWorkspaces } from "../use-task-workspaces";
 import { api } from "../../../shared/api/client";
 import { useProvidersQuery } from "../../../shared/api/query-client";
-import { wakeWorkspaces } from "../../../shared/api/workspaces";
 import { msg } from "../../../shared/i18n/use-translate";
 import { tasksWindow } from "../../../shared/router/hash-router";
 import { Button } from "../../../shared/ui/button";
@@ -22,10 +19,9 @@ import { DiffStat } from "../../../shared/ui/DiffStat";
 import { Field, FieldLabel } from "../../../shared/ui/field";
 import { Textarea } from "../../../shared/ui/input";
 import { SelectField } from "../../../shared/ui/select";
-import { openSidebarTab } from "../../../widgets/right-sidebar/tabs";
 import { jiraApi } from "./api";
 import { jiraChatContext, type JiraContextPart } from "./chat-context";
-import { loadJiraState, needsTransitionForm, saveJiraState } from "./helpers";
+import { loadJiraState, needsTransitionForm, saveJiraState, workspaceForIssue } from "./helpers";
 import { refreshIssue, useIssueChats } from "./issue-data";
 import { BusyIcon } from "./JiraLoading";
 import { RepositoryPicker } from "./RepositoryPicker";
@@ -40,10 +36,10 @@ const PARTS: readonly { id: JiraContextPart; label: string }[] = [
 
 const chatTitle = (text: string) => (text.length > 70 ? text.slice(0, 69).trimEnd() + "…" : text);
 
-export function JiraStartChat({ issue: initial, onClose }: { issue: JiraIssue; onClose: () => void }) {
+export function JiraStartChat({ issue: initial, onClose, onOpen }: { issue: JiraIssue; onClose: () => void; onOpen?: () => void }) {
   const client = useQueryClient();
   const projects = useProjectsStore((state) => state.byId);
-  const workspaces = useWorkspacesStore((state) => state.byId);
+  const workspaces = useTaskWorkspaces();
   const providers = useProvidersQuery().data ?? [];
   const chats = useIssueChats()(initial);
   const siteId = initial.siteId ?? "";
@@ -73,17 +69,15 @@ export function JiraStartChat({ issue: initial, onClose }: { issue: JiraIssue; o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const [order] = useState(() => {
-    const key = initial.key.toLowerCase();
+  const all = useMemo(() => {
+    const linked = workspaceForIssue(initial);
     const last = loadJiraState("repository", siteId + "." + initial.project.key, "");
     const rank = (workspace: Workspace) =>
-      chats.some((chat) => chat.workspaceId === workspace.id) ? 0 : workspace.branch?.toLowerCase().includes(key) ? 1 : workspace.id === last ? 2 : 3;
-    return Object.values(workspaces)
-      .filter((item) => item.isMain && !item.isArchived && !item.hiddenAt && !item.pathUnavailable && projects[item.projectId] && !projects[item.projectId].hiddenAt)
-      .sort((a, b) => rank(a) - rank(b) || (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? ""))
-      .map((item) => item.id);
-  });
-  const all = useMemo(() => order.flatMap((id) => workspaces[id] ?? []), [order, workspaces]);
+      chats.some((chat) => chat.workspaceId === workspace.id) ? 0 : linked(workspace) ? 1 : workspace.id === last ? 2 : 3;
+    return workspaces
+      .filter((item) => !item.pathUnavailable && !projects[item.projectId].pathUnavailable)
+      .sort((a, b) => rank(a) - rank(b) || Number(b.isMain) - Number(a.isMain) || (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? ""));
+  }, [workspaces, projects, initial, siteId, chats]);
   const name = (workspace: Workspace) => projects[workspace.projectId]?.displayName ?? workspace.displayName;
   const selected = all.find((item) => item.id === picked) ?? all[0];
   const preferred = selected ? workspaceSettings(selected.id).provider : "";
@@ -103,23 +97,22 @@ export function JiraStartChat({ issue: initial, onClose }: { issue: JiraIssue; o
     if (transitionId && transitions.data && !choices.some((item) => item.id === transitionId)) setTransitionId("");
   });
 
-  async function start(send: boolean) {
+  async function start(send: boolean, beside = false) {
     if (!selected || !provider || busy || loading || (send && !prompt.trim())) return;
     setBusy(true);
     setError("");
     try {
-      if (selected.isSleeping) await wakeWorkspaces([selected.id]);
       const text = prompt.trim();
-      const chat = await createChat({
+      const attachment = { kind: "issue", label: issue.key + " · " + issue.title, content: context };
+      const chat = await createTaskDraft({
         workspaceId: selected.id,
         provider,
+        prompt: text,
+        attachment,
         title: chatTitle(text && text !== defaultPrompt ? text.split("\n")[0] : issue.title),
         issue: { siteId, key: issue.key, title: issue.title, url: issue.url, type: issue.issueType.name },
       });
-      const attachment = { kind: "issue", label: issue.key + " · " + issue.title, content: context };
       const store = useThreadsStore.getState();
-      const draft = store.getDraft(chat.repo, chat.id);
-      store.setDraft(chat.repo, chat.id, { ...draft, prompt: text, attachments: [await storeDraftAttachment(attachment)] });
       const transition = choices.find((item) => item.id === transitionId);
       if (transition) {
         void jiraApi.updateIssue(issue.key, { transitionId: transition.id }, siteId)
@@ -130,9 +123,9 @@ export function JiraStartChat({ issue: initial, onClose }: { issue: JiraIssue; o
           .finally(() => void refreshIssue(client, issue));
       }
       saveJiraState("repository", siteId + "." + initial.project.key, selected.id);
+      await showTaskChat(chat, beside);
       onClose();
-      if (tasksWindow) openTarget(selected.id, "chat:" + chat.id);
-      else await openSidebarTab(selected.id, "agent-session", chat.id, chat.title);
+      onOpen?.();
       if (!send) return;
       try {
         const snapshot = await api<ThreadSnapshot>("thread/send", { id: chat.id, repo: chat.repo, prompt: text, attachments: [attachment] });
@@ -227,6 +220,7 @@ export function JiraStartChat({ issue: initial, onClose }: { issue: JiraIssue; o
             {error && <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
           </DialogBody>
           <DialogFooter>
+            {!tasksWindow && <Button type="button" variant="outline" disabled={busy || loading || !selected || !provider} onClick={() => void start(false, true)}>{msg("Open beside")}</Button>}
             <Button type="button" variant="outline" disabled={busy || loading || !selected || !provider} onClick={() => void start(false)}>{msg("Open as draft")}</Button>
             <Button type="submit" disabled={busy || loading || !selected || !provider || !prompt.trim()} aria-busy={busy || loading || undefined}>{(busy || loading) && <BusyIcon />}{msg("Start chat")}</Button>
           </DialogFooter>

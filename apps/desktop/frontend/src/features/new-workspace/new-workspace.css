@@ -137,3 +137,13 @@
 
 .nw-source-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .nw-source-heading > div { border: 0; }
+.nw-review {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--workspace-line);
+  background: var(--workspace-card);
+}
+.nw-review code { max-width: 100%; overflow-wrap: anywhere; font-size: var(--text-xs); }

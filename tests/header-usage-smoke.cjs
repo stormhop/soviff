@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
+const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
   const preview = await startTempPreview("soviff-limits-", process.env, { fixture: "demo" });
@@ -44,6 +45,7 @@ async function smoke() {
     };
     const quotas = (scope) => scope.locator("[data-quota]:visible").evaluateAll((els) => els.map((el) => el.dataset.quota));
     await page.request.post(preview.url + "/api/settings/set", { data: { patch: { agentDashboard: true } } });
+    await connectSpaces(preview.url, { Jira: "missing", GitLab: "cli" });
     await page.goto(preview.url);
     await header.locator('[data-quota="antigravity"]').waitFor();
     await page.getByLabel("Status bar", { exact: true }).waitFor();
@@ -116,12 +118,12 @@ async function smoke() {
       assert.equal((await page.locator(".workspace-tab-bar").first().boundingBox()).height, 44);
       const projects = await page.locator(".ws-projects-heading").boundingBox();
       const search = await page.locator(".ws-search").boundingBox();
-      assert.equal(search.y, 52);
+      assert.equal(search.y, 96);
       assert.equal(search.height, 28);
-      assert.equal(projects.y, 147);
+      assert.equal(projects.y, 191);
       assert.equal(projects.height, 36);
       for (const [name, selector] of [
-        ["Tasks", ".tasks-page"],
+        ["Jira", ".tasks-page"],
       ]) {
         await nav.getByRole("button", { name, exact: true }).click();
         const section = page.locator(selector + " .section-header");
@@ -155,8 +157,8 @@ async function smoke() {
     }
     await dock.waitFor({ state: "hidden" });
     for (const [name, selector, shortcut] of [
-      ["Tasks", ".tasks-page", "Control+Shift+d"],
-      ["Tasks", ".tasks-page", "Control+Alt+b"],
+      ["Jira", ".tasks-page", "Control+Shift+d"],
+      ["Jira", ".tasks-page", "Control+Alt+b"],
     ]) {
       await nav.getByRole("button", { name, exact: true }).click();
       await page.locator(selector).waitFor();

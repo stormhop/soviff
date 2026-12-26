@@ -48,7 +48,7 @@ async function startTempPreview(prefix = "soviff-smoke-", env = process.env, opt
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     throw error;
   }
-  const proc = spawn(previewBin, ["-listen", address, "-state", state, "-assets", assets, ...(options.fixture ? ["-fixture", options.fixture] : []), ...(options.metrics ? ["-metrics"] : [])], { cwd: desktop, stdio: "pipe", env });
+  const proc = spawn(previewBin, ["-listen", address, "-state", state, "-assets", assets, "-isolated-accounts", ...(options.fixture ? ["-fixture", options.fixture] : []), ...(options.metrics ? ["-metrics"] : [])], { cwd: desktop, stdio: "pipe", env });
   let log = "";
   proc.stdout.on("data", (chunk) => { log += chunk.toString(); });
   proc.stderr.on("data", (chunk) => { log += chunk.toString(); });

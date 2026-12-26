@@ -308,3 +308,25 @@
 .windows-caption [data-caption="close"]:hover { color: var(--destructive-foreground); background: var(--destructive); }
 html[data-fullscreen="true"] .hk-window[data-os="win"] { --reserve-r: 0px; }
 html[data-fullscreen="true"] .windows-caption { display: none; }
+
+.task-agent-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--workspace-body);
+}
+.task-agent-panel > header {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  height: var(--app-header-height);
+  padding: 0 calc(8px + var(--reserve-r)) 0 12px;
+  font-size: var(--text-ui);
+  font-weight: 500;
+  border-bottom: 1px solid var(--workspace-line);
+  --wails-draggable: drag;
+}
+.task-agent-panel > header button { --wails-draggable: no-drag; }

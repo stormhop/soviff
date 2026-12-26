@@ -7,6 +7,7 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
 import { browse } from "../data";
+import { FindMergeRequests } from "../gitlab/FindMergeRequests";
 import { LinkedReview } from "../LinkedReview";
 import { TaskEmpty } from "../TaskEmpty";
 import { formatRelativeDate } from "./helpers";
@@ -14,7 +15,7 @@ import { errorText, useJiraIssue, type JiraIssueTarget } from "./issue-data";
 import { EpicChip, IssueTypeIcon, Person, PriorityIcon } from "./JiraBits";
 import type { JiraIssueActions } from "./JiraBoard";
 import { JiraFields } from "./JiraFields";
-import { AssigneePicker, CommentForm, copyWithToast, IssueChats, IssueComments, IssueDescription, IssueLoadError, NotSet, PriorityPicker } from "./JiraIssueParts";
+import { AssigneePicker, CommentForm, copyWithToast, IssueAttachments, IssueChats, IssueComments, IssueDescription, IssueLoadError, NotSet, PriorityPicker } from "./JiraIssueParts";
 import type { JiraMove } from "./JiraMove";
 import { JiraStatusMenu } from "./JiraStatusMenu";
 import type { JiraLinkedWorkspace } from "./JiraWorkspaceLinks";
@@ -57,11 +58,11 @@ export function JiraIssuePage({ target, initial, chats, reviews, move, actions, 
   const back = <Button variant="ghost-muted" size="xs" onClick={onBack}><ChevronLeft />{backLabel}</Button>;
   if (!issue)
     return (
-      <div className="jira-full" ref={root} tabIndex={-1}>
+      <div className="jira-full scrollbar-sleek" ref={root} tabIndex={-1}>
         <div className="p-3">{back}</div>
         {detail.error
           ? <TaskEmpty kind="error" title={msg("Could not load {{key}}", { key: target.key })} description={errorText(detail.error)} action={msg("Retry")} onAction={() => void detail.refetch()} />
-          : <div className="jira-page-body"><Bone className="mb-5 h-5 w-1/2" /><SkeletonText lines={8} /></div>}
+          : <div className="jira-page-body"><Bone className="loading-cue mb-5 h-5 w-1/2" /><SkeletonText lines={8} /></div>}
       </div>
     );
   const spent = issue.timeSpentSeconds;
@@ -91,12 +92,15 @@ export function JiraIssuePage({ target, initial, chats, reviews, move, actions, 
             <Button size="toolbar" variant="outline">{msg("Assign")}</Button>
           </AssigneePicker>
           <span className="flex-1" />
+          <FindMergeRequests issue={issue} />
           <Hint label={msg("Open in Jira")}>
             <Button size="icon-toolbar" variant="ghost" aria-label={msg("Open in Jira")} onClick={() => void browse(issue.url)}><ExternalLink /></Button>
           </Hint>
         </div>
         <div className="jira-page-grid">
           <div className="min-w-0">
+            <Section title={msg("Description")}><div className="max-w-[76ch]"><IssueDescription issue={issue} loading={detail.isPending} /></div></Section>
+            <IssueAttachments issue={issue} />
             <Section title={msg("Issue details")}>
               <div className="jira-page-details">
                 <dl className="jira-details">
@@ -123,10 +127,9 @@ export function JiraIssuePage({ target, initial, chats, reviews, move, actions, 
                 </dl>
               </div>
             </Section>
-            <Section title={msg("Description")}><div className="max-w-[76ch]"><IssueDescription issue={issue} loading={detail.isPending} /></div></Section>
             <Section divided title={msg("Comments")} count={comments.data?.length}>
               <div className="grid gap-4">
-                <IssueComments comments={comments.data ?? []} siteId={issue.siteId} error={comments.error} loading={comments.isFetching} onRetry={() => comments.refetch()} />
+                <IssueComments comments={comments.data ?? []} issueKey={issue.key} attachments={issue.attachments} siteId={issue.siteId} error={comments.error} loading={comments.isFetching} onRetry={() => comments.refetch()} />
                 <CommentForm key={issue.key} issue={issue} />
               </div>
             </Section>

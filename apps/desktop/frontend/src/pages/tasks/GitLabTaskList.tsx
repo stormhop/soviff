@@ -1,3 +1,4 @@
+import { GitLabLabels, GitLabPeople, GitLabPerson } from "./gitlab/GitLabBits";
 import { useState } from "react";
 import { TaskRows } from "./TaskRows";
 import { ArrowRight, ExternalLink } from "lucide-react";
@@ -9,7 +10,7 @@ import { RailPageScroll } from "../rail-page/RailPage";
 import { formatRelativeDate } from "./jira/helpers";
 import { issueStateLabel, type Task } from "./data";
 
-const GITLAB_GRID_CLASS = "gitlab-issue-grid w-full grid-cols-[64px_minmax(0,1fr)_80px_104px_64px]";
+const GITLAB_GRID_CLASS = "gitlab-issue-grid w-full grid-cols-[64px_minmax(0,1fr)_96px_80px_104px_64px]";
 
 export function GitLabTaskList({
   rows,
@@ -40,6 +41,7 @@ export function GitLabTaskList({
         >
           <span>{msg("ID")}</span>
           <span>{msg("Title")}</span>
+          <span>{msg("Assignee")}</span>
           <span>{msg("Status")}</span>
           <span>{msg("Updated")}</span>
           <span />
@@ -61,6 +63,7 @@ export function GitLabTaskList({
                 <div>
                   <div className="h-4 w-3/5 animate-pulse rounded bg-muted/70" />
                 </div>
+                <div className="size-6 animate-pulse rounded-full bg-muted/60" />
                 <div className="h-3 max-w-full w-20 animate-pulse rounded bg-muted/60" />
                 <div className="h-3 max-w-full w-20 animate-pulse rounded bg-muted/60" />
                 <div />
@@ -70,7 +73,7 @@ export function GitLabTaskList({
         ) : null}
 
         {rows.length > 0 ? (
-          <TaskRows rows={rows} viewport={viewport} rowHeight={50} className="divide-border/50">
+          <TaskRows rows={rows} viewport={viewport} rowHeight={57} className="divide-border/50">
             {(item) => (
               <div
                 key={`${item.projectId}:${item.kind}:${item.id}:${item.url}`}
@@ -99,19 +102,13 @@ export function GitLabTaskList({
                       </span>
                     )}
                   </div>
-                  {(item.labels ?? []).length > 0 ? (
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                      {(item.labels ?? []).slice(0, 3).map((lbl) => (
-                        <span
-                          key={lbl}
-                          className="max-w-full truncate rounded-full border border-border/40 bg-muted/30 px-1.5 py-0 text-3xs leading-tight text-muted-foreground"
-                        >
-                          {lbl}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
+                  <div className="gl-subline flex items-center">
+                    {item.author && <GitLabPerson user={item.author} item={item} />}
+                    {item.author && <span className="truncate">@{item.author}</span>}
+                    <GitLabLabels labels={item.labels} colors={item.labelColors} />
+                  </div>
                 </div>
+                <GitLabPeople item={item} users={item.assignees} />
                 <span className="w-fit rounded-full border border-border/60 bg-muted/40 px-1.5 py-0 text-3xs leading-tight">
                   {issueStateLabel(item.state)}
                 </span>

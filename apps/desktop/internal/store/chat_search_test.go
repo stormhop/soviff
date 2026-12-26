@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -151,4 +152,27 @@ func TestChatSearchScopeAndWorkspaceOwnership(t *testing.T) {
 		t.Fatal(reconnected, err)
 	}
 
+}
+
+func TestChatEvidenceStartsAtTheMatch(t *testing.T) {
+	text := strings.Repeat("вводный текст ", 40) + "Миграция базы"
+	if got := chatEvidence(text, "миграция"); !strings.HasSuffix(got, "Миграция базы") || len([]rune(got)) != 63 {
+		t.Fatalf("%q", got)
+	}
+	s, err := Open(t.TempDir() + "/chat.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, _, err = s.CreateLegacyThread(model.Thread{ID: "chat", Repo: "/repo", Title: "Chat"}); err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(model.MessagePayload{Text: text})
+	if _, _, err = s.StartTurn(model.Turn{ID: "turn", ThreadID: "chat"}, model.Item{ID: "item", Kind: model.ItemUserMessage, Payload: payload}, "codex", "", model.TurnSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	hits, err := s.SearchChatsInScope("", "all", "миграция")
+	if err != nil || len(hits) != 1 || !strings.HasSuffix(hits[0].Evidence, "Миграция базы") {
+		t.Fatalf("%+v %v", hits, err)
+	}
 }

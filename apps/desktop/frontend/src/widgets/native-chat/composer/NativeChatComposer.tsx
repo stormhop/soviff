@@ -1,7 +1,7 @@
 import { openSettingsScreen } from "../../../entities/workspace/model/workspace-actions";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUp,
@@ -24,12 +24,13 @@ import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/Hint";
 import { ChatImageViewer } from "../images/ChatImageViewer";
 import { QueuedMessages } from "./QueuedMessages";
-import { chatCommands } from "./model/slash-commands";
+import { chatCommands, goalCommand, viewCommand } from "./model/slash-commands";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import type { MessagePayload } from "../../../entities/session/model/types";
 import { availableModes, normalizeMode } from "../../../entities/harness/model/types";
 import { api } from "../../../shared/api/client";
+import { focusedByPointer } from "../../../shared/lib/last-input";
 import { isStoredFileAttachment } from "./model/attachments";
 import {
   formatNativeChatFileReference,
@@ -59,6 +60,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     value,
     onChange,
     promptSuggestion = "",
+    active,
     attaching,
     missingAttachment,
     onAttachFile,
@@ -224,6 +226,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
         running,
         hasHandoffTarget,
         teamSelected,
+        !!currentProvider?.capabilities?.goal,
       ),
     [currentProvider, canCompact, hasMessages, running, hasHandoffTarget, teamSelected],
   );
@@ -273,7 +276,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
       requestAnimationFrame(() => taRef.current?.focus());
       return;
     }
-    if (["/clear", "/fork", "/btw", "/side", "/handoff"].includes(cmd)) {
+    if (["/clear", "/fork", "/btw", "/side", "/handoff", "/diff", "/usage", "/copy"].includes(cmd)) {
       onChange("");
       onConversationCommand(cmd);
       return;
@@ -316,8 +319,25 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
       onConversationCommand(side[1].toLowerCase(), side[2]);
       return;
     }
+    const view = viewCommand(trimmed);
+    if (view && availableSlashCommands.some((c) => c.cmd === view.cmd)) {
+      if (view.cmd === "/rename" && !view.rest) return;
+      onChange("");
+      onConversationCommand(view.cmd, view.rest);
+      return;
+    }
+    const goal = availableSlashCommands.some((c) => c.cmd === "/goal") ? goalCommand(trimmed) : null;
+    if (goal === "clear" || goal === "pause") {
+      onChange("");
+      onConversationCommand("/goal", goal);
+      return;
+    }
     if (props.needsModel) {
       setPicker("model");
+      return;
+    }
+    if (busy && goal) {
+      onQueue(trimmed, "queue");
       return;
     }
     if (busy) {
@@ -369,6 +389,31 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
 
   const legacyPlanPrefix = currentProvider?.capabilities?.plan ? value.match(/^\/plan\s/)?.[0] || "" : "";
   const isPlanActive = Boolean(planMode || legacyPlanPrefix);
+  const suggested = !!promptSuggestion && !disabled && !running && value === legacyPlanPrefix;
+  const acceptSuggestion = () => {
+    if (!suggested) return;
+    onChange(legacyPlanPrefix + promptSuggestion);
+    focusComposer();
+  };
+  const acceptFromOutside = useEffectEvent(acceptSuggestion);
+  useEffect(() => {
+    if (!active || !suggested) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || event.defaultPrevented || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
+      const input = taRef.current;
+      if (!input?.checkVisibility() || input.closest("[inert]") || document.querySelector("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]")) return;
+      const from = document.activeElement;
+      if (from && from !== document.body) {
+        if (!focusedByPointer() || from.closest("input, textarea, [contenteditable=true]")) return;
+        const opener = from.closest(".workspace-tab, [data-sidebar-chat]");
+        if (!opener && from.closest("[data-native-chat-root]") !== input.closest("[data-native-chat-root]")) return;
+      }
+      event.preventDefault();
+      acceptFromOutside();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, suggested, taRef]);
   if (isPlanActive && currentProvider?.capabilities?.plan) {
     left.push({
       id: "plan",
@@ -825,8 +870,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                 ) {
                   e.preventDefault();
                   e.stopPropagation();
-                  onChange(legacyPlanPrefix + promptSuggestion);
-                  focusComposer();
+                  acceptSuggestion();
                   return;
                 }
                 if (
@@ -865,11 +909,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                 files={files}
                 images={images}
                 promptSuggestion={running ? "" : promptSuggestion}
-                onAcceptSuggestion={() => {
-                  if (!promptSuggestion || disabled || running) return;
-                  onChange(legacyPlanPrefix + promptSuggestion);
-                  focusComposer();
-                }}
+                onAcceptSuggestion={acceptSuggestion}
                 onChange={(text) => {
                   historyIndex.current = -1;
                   setSlashIdx(0);

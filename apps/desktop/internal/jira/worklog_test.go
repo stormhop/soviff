@@ -219,3 +219,36 @@ func TestBoardConfigAndView(t *testing.T) {
 		}
 	}
 }
+
+func TestPickedIssuesHaveTypes(t *testing.T) {
+	failTypes := false
+	c := serverClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/rest/api/2/issue/picker":
+			fmt.Fprint(w, `{"sections":[{"issues":[{"key":"APP-2","summaryText":"Second"},{"key":"APP-1","summaryText":"First"}]},{"issues":[{"key":"APP-2","summaryText":"Second"}]}]}`)
+		case "/rest/api/2/search":
+			body, _ := io.ReadAll(r.Body)
+			if !strings.Contains(string(body), `issuekey in (\"APP-2\", \"APP-1\")`) {
+				t.Error(string(body))
+			}
+			if failTypes {
+				http.Error(w, "unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			fmt.Fprint(w, `{"total":2,"issues":[{"key":"APP-1","fields":{"summary":"First","issuetype":{"name":"Bug"}}},{"key":"APP-2","fields":{"summary":"Second","issuetype":{"name":"Story"}}}]}`)
+		default:
+			t.Error(r.URL)
+			http.NotFound(w, r)
+		}
+	})
+	for _, want := range [][]IssueRef{
+		{{Key: "APP-2", Title: "Second", Type: "Story"}, {Key: "APP-1", Title: "First", Type: "Bug"}},
+		{{Key: "APP-2", Title: "Second"}, {Key: "APP-1", Title: "First"}},
+	} {
+		got, err := c.PickIssues(context.Background(), "app")
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("%+v %v", got, err)
+		}
+		failTypes = true
+	}
+}

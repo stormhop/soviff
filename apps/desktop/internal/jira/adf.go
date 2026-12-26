@@ -57,6 +57,17 @@ func renderADFNode(node map[string]any, listDepth int) string {
 			}
 		}
 		return text
+	case "media", "mediaInline":
+		attrs := asMap(node["attrs"])
+		if asStr(attrs["type"]) == "file" {
+			return jiraImageMarkdown(asStr(attrs["alt"]), asStr(attrs["id"]))
+		}
+		return ""
+	case "mediaSingle", "mediaGroup":
+		if images := strings.TrimSpace(renderADFChildren(node, listDepth, "\n\n")); images != "" {
+			return images + "\n\n"
+		}
+		return ""
 	case "hardBreak":
 		return "\n"
 	case "mention":
@@ -226,6 +237,8 @@ func asStr(v any) string {
 		return strconv.FormatInt(int64(x), 10)
 	case int:
 		return strconv.Itoa(x)
+	case int64:
+		return strconv.FormatInt(x, 10)
 	default:
 		return ""
 	}

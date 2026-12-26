@@ -8,6 +8,8 @@ import {
 import { Button } from "../../../shared/ui/button";
 import { SettingsEmpty, SettingsGroup } from "./SettingsGroup";
 import { SettingRow } from "./SettingRow";
+import { FoundServers, ServerCheck } from "./FoundServers";
+import { useMCPChecks } from "./mcp-api";
 
 function replaceAt<T>(list: T[], index: number, item: T | null) {
   const next = [...list];
@@ -29,6 +31,10 @@ function readEnvironment(value: string) {
   return Object.fromEntries(pairs) as Record<string, string>;
 }
 
+function isRemote(server: MCPServer) {
+  return server.transport === "http" || server.transport === "sse";
+}
+
 export function MCPServers({ target }: { target?: string }) {
   const servers = useSettingsStore((s) => s.settings.mcpServers);
   const update = useSettingsStore((s) => s.updateSettings);
@@ -36,6 +42,7 @@ export function MCPServers({ target }: { target?: string }) {
   const [saving, setSaving] = useState(false);
   const [environment, setEnvironment] = useState("");
   const [error, setError] = useState("");
+  const { checks, check, forget } = useMCPChecks();
   const rows = draft ? [...servers, draft] : servers;
   useEffect(() => {
     if (!servers.length && target?.startsWith("server-")) {
@@ -47,10 +54,16 @@ export function MCPServers({ target }: { target?: string }) {
     setSaving(true);
     setError("");
     try {
-      const env = readEnvironment(environment);
+      const values = readEnvironment(environment);
+      const remote = isRemote(draft);
       const current = useSettingsStore.getState().settings.mcpServers;
-      if (await update({ mcpServers: [...current, { ...draft, env }] }))
+      const server = remote
+        ? { ...draft, command: "", args: [], env: {}, headers: values }
+        : { ...draft, url: "", headers: {}, env: values };
+      if (await update({ mcpServers: [...current, server] })) {
         setDraft(null);
+        void check(server.name);
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -63,6 +76,7 @@ export function MCPServers({ target }: { target?: string }) {
       setDraft(item);
       return;
     }
+    forget(rows[i].name);
     const current = useSettingsStore.getState().settings.mcpServers;
     return update({ mcpServers: replaceAt(current, i, item) });
   }
@@ -102,6 +116,7 @@ export function MCPServers({ target }: { target?: string }) {
           </SettingsEmpty>
         )}
       </SettingsGroup>
+      <FoundServers servers={servers} onImported={(names) => names.forEach((name) => void check(name))} />
       {rows.map((server, i) => (
         <SettingsGroup key={i} title={server.name || msg("New server")}>
           <SettingRow
@@ -111,14 +126,33 @@ export function MCPServers({ target }: { target?: string }) {
             value={server.name}
             onSave={(name) => change(i, { name })}
           />
-          <SettingRow
+          {i === servers.length && (
+            <SettingRow
+              name="Server connection"
+              segmented
+              options={[["stdio", "Command"], ["http", "HTTP"], ["sse", "SSE"]]}
+              value={server.transport || "stdio"}
+              onSave={(transport) => change(i, { transport })}
+            />
+          )}
+          {isRemote(server) && (
+            <SettingRow
+              name="Server address"
+              anchor={i ? "server-address-" + i : undefined}
+              commitOnChange={i === servers.length}
+              placeholder="https://"
+              value={server.url || ""}
+              onSave={(url) => change(i, { url })}
+            />
+          )}
+          {!isRemote(server) && <SettingRow
             name="Server command"
             anchor={i ? "server-command-" + i : undefined}
             commitOnChange={i === servers.length}
             value={server.command}
             onSave={(command) => change(i, { command })}
-          />
-          <SettingRow
+          />}
+          {!isRemote(server) && <SettingRow
             name="Server arguments"
             anchor={i ? "server-arguments-" + i : undefined}
             commitOnChange={i === servers.length}
@@ -126,17 +160,17 @@ export function MCPServers({ target }: { target?: string }) {
             multiline
             value={(server.args || []).join("\n")}
             onSave={(v) => change(i, { args: v ? v.split("\n") : [] })}
-          />
+          />}
           <SettingRow
-            name="Server environment"
-            anchor={i ? "server-environment-" + i : undefined}
+            name={isRemote(server) ? "Server headers" : "Server environment"}
+            anchor={i ? (isRemote(server) ? "server-headers-" : "server-environment-") + i : undefined}
             commitOnChange={i === servers.length}
             detail={msg("One KEY=value pair per line.")}
             multiline
             value={
               i === servers.length
                 ? environment
-                : Object.entries(server.env || {})
+                : Object.entries((isRemote(server) ? server.headers : server.env) || {})
                     .map(([key, value]) => `${key}=${value}`)
                     .join("\n")
             }
@@ -146,7 +180,7 @@ export function MCPServers({ target }: { target?: string }) {
                 setError("");
                 return Promise.resolve();
               }
-              return change(i, { env: readEnvironment(value) });
+              return change(i, isRemote(server) ? { headers: readEnvironment(value) } : { env: readEnvironment(value) });
             }}
           />
           <SettingRow
@@ -155,6 +189,9 @@ export function MCPServers({ target }: { target?: string }) {
             value={server.enabled}
             onSave={(v) => change(i, { enabled: v === "true" })}
           />
+          {i < servers.length && (
+            <ServerCheck name={server.name} result={checks[server.name]} onCheck={() => void check(server.name)} />
+          )}
           {i === servers.length && error && (
             <p role="alert" className="py-2 text-sm text-destructive">
               {error}
@@ -174,7 +211,7 @@ export function MCPServers({ target }: { target?: string }) {
                 <Button
                   size="sm"
                   disabled={
-                    saving || !draft?.name.trim() || !draft.command.trim()
+                    saving || !draft?.name.trim() || !(isRemote(draft) ? draft.url : draft.command)?.trim()
                   }
                   onClick={() => void addServer()}
                 >

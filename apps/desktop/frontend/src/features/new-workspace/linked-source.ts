@@ -18,3 +18,12 @@ export function linkedSource(value: string) {
   const git = path.match(/\/(issues|pull|merge_requests)\/(\d+)\/?$/);
   return git && (git[1] === "merge_requests" ? "!" : "#") + git[2];
 }
+
+export function comparisonRef(refs: string[], target?: string) {
+  if (!target) return "";
+  return ["origin/" + target, target].find((ref) => refs.includes(ref)) ?? "";
+}
+
+export function mergeWorkspaceBranch(item: { fork?: boolean; number: number; branch?: string }) {
+  return item.fork ? "mr/" + item.number : item.branch ?? "";
+}

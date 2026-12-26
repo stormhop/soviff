@@ -71,6 +71,7 @@ type server struct {
 	interruptCh  chan struct{}
 	answerCh     chan string
 	cwd          string
+	goal         fakeGoal
 }
 
 func (s *server) send(v any) {
@@ -214,6 +215,9 @@ func main() {
 			}
 			continue
 		}
+		if srv.handleGoal(msg) {
+			continue
+		}
 		switch msg.Method {
 		case "initialize":
 			srv.reply(msg.ID, map[string]any{"userAgent": "fakeagent/1.0"})
@@ -284,6 +288,7 @@ func main() {
 			srv.resumed = true
 			tid := srv.threadID
 			srv.mu.Unlock()
+			srv.restoreGoal()
 			srv.reply(msg.ID, map[string]any{"thread": map[string]any{"id": tid}})
 		case "thread/read":
 			srv.reply(msg.ID, map[string]any{"thread": map[string]any{"id": srv.threadID, "status": map[string]string{"type": "idle"}}})

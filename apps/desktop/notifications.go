@@ -12,6 +12,18 @@ import (
 	"strings"
 )
 
+func tasksRoute(provider, view string) string {
+	q := url.Values{"screen": {"tasks"}}
+	switch provider {
+	case "Jira", "GitLab", "GitHub":
+		q.Set("source", provider)
+	}
+	if provider == "GitLab" && view == "issues" {
+		q.Set("view", view)
+	}
+	return "#" + q.Encode()
+}
+
 func notificationRoute(row store.Activity) string {
 	q := url.Values{"screen": {"workspaces"}}
 	if row.WorkspaceID != "" {
@@ -41,13 +53,16 @@ func configureNotifications(srv *api.API, app *application.App, window *applicat
 		window.ExecJS("window.location.hash=" + string(encoded))
 	}
 	srv.OpenActivityTarget = func(row store.Activity) { openRoute(notificationRoute(row)) }
-	srv.PopTasks = func() {
+	srv.PopTasks = func(provider, view string) {
+		route := tasksRoute(provider, view)
 		if w, ok := app.Window.GetByName("tasks"); ok {
+			encoded, _ := json.Marshal(route)
+			w.ExecJS("window.location.hash=" + string(encoded))
 			w.Show()
 			w.Focus()
 			return
 		}
-		app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "tasks", Title: nativeText("Tasks"), Width: 1200, Height: 800, URL: "/?popout=tasks#screen=tasks"})
+		app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "tasks", Title: nativeText("Tasks"), Width: 1200, Height: 800, URL: "/?popout=tasks" + route})
 	}
 	srv.DeliverActivity = func(row store.Activity, s api.AppSettings) error {
 		ok, err := service.RequestNotificationAuthorization()

@@ -253,3 +253,25 @@ export function computeProjectDragPreview(args: {
 
   return { rowOffsets, dimmedRowKeys, indicator };
 }
+
+export function moveProjectGroup(
+  projectIds: readonly string[],
+  members: ReadonlySet<string>,
+  targets: readonly string[],
+  placement: ProjectDragPlacement,
+): string[] {
+  const moved = projectIds.filter((id) => members.has(id));
+  const rest = projectIds.filter((id) => !members.has(id));
+  const positions = targets.map((id) => rest.indexOf(id)).filter((index) => index >= 0);
+  if (!moved.length || !positions.length) return [...projectIds];
+  rest.splice(placement === "before" ? Math.min(...positions) : Math.max(...positions) + 1, 0, ...moved);
+  return rest;
+}
+
+export function groupRowKeys(rows: readonly Row[], headerKey: string): string[] {
+  const start = rows.findIndex((row) => row.key === headerKey);
+  if (start < 0) return [];
+  let end = start + 1;
+  while (end < rows.length && rows[end].grouped) end++;
+  return rows.slice(start, end).map((row) => row.key);
+}

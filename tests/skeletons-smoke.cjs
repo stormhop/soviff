@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
+const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
   const preview = await startTempPreview("soviff-skeletons-", process.env, { fixture: "demo" });
@@ -14,12 +15,19 @@ async function smoke() {
     page.setDefaultTimeout(7000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    const accounts = { active: { GitHub: "me" }, accounts: [{ id: "me", login: "me", host: "github.com", provider: "GitHub" }] };
+    const accounts = {
+      accounts: [
+        { id: "me", login: "me", host: "github.com", provider: "GitHub" },
+        { id: "work", login: "me", host: "gitlab.example.test", provider: "GitLab" },
+      ],
+    };
     await page.route("**/api/integrations/accounts", (route) => route.fulfill({ json: accounts }));
+    await connectSpaces(preview.url, { GitHub: "me", GitLab: "work" });
     const workspace = "#screen=workspaces&ws=pagination&tab=chat:search";
     const screens = [
       ["skills", "#screen=settings&sec=skills", ["skills/list"], "[data-skills-settings]"],
-      ["tasks", "#screen=tasks", ["hosted/inbox"], ".tasks-page"],
+      ["tasks", "#screen=tasks&source=GitHub", ["hosted/inbox"], ".tasks-page"],
+      ["merge-requests", "#screen=tasks&source=GitLab", ["hosted/inbox"], ".gl-body"],
       ["projects", workspace, ["projects/list"], ".ws-catalog"],
       ["chat", workspace, ["chat/read", "thread/get"], "[data-native-chat-loading-cue]"],
       ["files", workspace, ["fs/list"], ".rs-files"],

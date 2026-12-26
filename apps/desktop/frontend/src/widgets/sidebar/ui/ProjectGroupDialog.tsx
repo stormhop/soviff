@@ -8,7 +8,7 @@ import { useRouterStore } from "../../../shared/router/hash-router";
 import { removeProject } from "../../../shared/api/workspaces";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
-import { projectSpaceId, useSpaces } from "../../../entities/space/model/spaces";
+import { projectSpaceId, spaceName, useSpaces } from "../../../entities/space/model/spaces";
 import { groupMembers, saveGroup, type ProjectGroup } from "../model/project-groups";
 import { Button } from "../../../shared/ui/button";
 import { Checkbox } from "../../../shared/ui/checkbox";
@@ -52,10 +52,7 @@ export function ProjectGroupDialog({ group, project, spaceId: fixedSpace, close 
   const [members, setMembers] = useState<ReadonlySet<string>>(() =>
     new Set(group ? groupMembers(group.id).map((item) => item.id) : project ? [project.id] : []));
   const [initial] = useState(members);
-  const choices = useMemo(() => [
-    ...spaces.map((space) => ({ value: space.id, label: space.name })),
-    { value: "", label: msg("Without a space") },
-  ].filter((choice) => order.some((id) => {
+  const choices = useMemo(() => spaces.map((space) => ({ value: space.id, label: spaceName(space) })).filter((choice) => order.some((id) => {
     const item = projects[id];
     return item && !item.hiddenAt && projectSpaceId(item, spaces) === choice.value;
   })), [spaces, order, projects]);

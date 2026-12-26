@@ -61,3 +61,18 @@ it("translates every literal interface string", () => {
   }
   expect([...missing]).toEqual([]);
 });
+
+it("translates every keyed string", () => {
+  const sources = import.meta.glob(["../../**/*.{ts,tsx}", "!../../**/*.test.{ts,tsx}"], {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }) as Record<string, string>;
+  const known = (key: string) => key in messages || key + "_many" in messages;
+  const missing = Object.values(sources).flatMap((text) =>
+    [...text.matchAll(/\bt\(\s*("(?:[^"\\]|\\.)*")\s*,\s*("(?:[^"\\]|\\.)*")/g)]
+      .map((match) => [JSON.parse(match[1]) as string, JSON.parse(match[2]) as string])
+      .filter(([key, source]) => !known(key) && !known(source))
+      .map(([key]) => key));
+  expect(missing).toEqual([]);
+});

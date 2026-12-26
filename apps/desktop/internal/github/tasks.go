@@ -10,26 +10,40 @@ import (
 	"strings"
 )
 
+type Participant struct {
+	Name      string `json:"name,omitempty"`
+	AvatarURL string `json:"avatarUrl,omitempty"`
+}
+
 type Task struct {
-	OpenThreads *int              `json:"openThreads,omitempty"`
-	Repo        string            `json:"repo,omitempty"`
-	Author      string            `json:"author,omitempty"`
-	Reviewers   []string          `json:"reviewers,omitempty"`
-	Checks      string            `json:"checks,omitempty"`
-	Provider    string            `json:"provider"`
-	ProjectID   string            `json:"projectId"`
-	ID          string            `json:"id"`
-	Number      int               `json:"number"`
-	Title       string            `json:"title"`
-	Body        string            `json:"body"`
-	URL         string            `json:"url"`
-	Kind        string            `json:"kind"`
-	State       string            `json:"state"`
-	Labels      []string          `json:"labels"`
-	LabelColors map[string]string `json:"labelColors,omitempty"`
-	Assignees   []string          `json:"assignees"`
-	Updated     string            `json:"updated"`
-	Branch      string            `json:"branch,omitempty"`
+	HeadSHA      string                 `json:"headSha,omitempty"`
+	Fork         bool                   `json:"fork,omitempty"`
+	Participants map[string]Participant `json:"participants,omitempty"`
+	TargetBranch string                 `json:"targetBranch,omitempty"`
+	Milestone    string                 `json:"milestone,omitempty"`
+	Created      string                 `json:"created,omitempty"`
+	NotesCount   *int                   `json:"notesCount,omitempty"`
+	Conflicts    bool                   `json:"conflicts,omitempty"`
+	PipelineID   int                    `json:"pipelineId,omitempty"`
+	OpenThreads  *int                   `json:"openThreads,omitempty"`
+	Repo         string                 `json:"repo,omitempty"`
+	Author       string                 `json:"author,omitempty"`
+	Reviewers    []string               `json:"reviewers,omitempty"`
+	Checks       string                 `json:"checks,omitempty"`
+	Provider     string                 `json:"provider"`
+	ProjectID    string                 `json:"projectId"`
+	ID           string                 `json:"id"`
+	Number       int                    `json:"number"`
+	Title        string                 `json:"title"`
+	Body         string                 `json:"body"`
+	URL          string                 `json:"url"`
+	Kind         string                 `json:"kind"`
+	State        string                 `json:"state"`
+	Labels       []string               `json:"labels"`
+	LabelColors  map[string]string      `json:"labelColors,omitempty"`
+	Assignees    []string               `json:"assignees"`
+	Updated      string                 `json:"updated"`
+	Branch       string                 `json:"branch,omitempty"`
 }
 
 type taskLabel struct {

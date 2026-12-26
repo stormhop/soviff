@@ -77,11 +77,15 @@ func newHostedCLIFixture(t *testing.T, provider string, respond func(r *http.Req
 	tracker.DefaultSecretStore, integrationHTTPClient = &memorySecretStore{}, server.Client()
 	t.Cleanup(func() { tracker.DefaultSecretStore, integrationHTTPClient = oldStore, oldClient })
 	host := strings.TrimPrefix(server.URL, "https://")
-	raw, _ := json.Marshal(hostedAccounts{Accounts: []tracker.HostedAccount{{ID: "me", Provider: provider, Host: host, Login: "me", Token: "secret-token"}}, Active: map[string]string{provider: "me"}})
+	raw, _ := json.Marshal(hostedAccounts{Accounts: []tracker.HostedAccount{{ID: "me", Provider: provider, Host: host, Login: "me", Token: "secret-token"}}})
 	if err := tracker.DefaultSecretStore.Save(t.Context(), hostedService, "Soviff", string(raw)); err != nil {
 		t.Fatal(err)
 	}
 	run(t, p.Path, "remote", "add", "origin", server.URL+"/org/app.git")
+	saveSpaces(t, &API{Harness: h, Store: h.store}, model.Space{ID: model.DefaultSpaceID, Name: "Work", Accounts: map[string]string{provider: "me"}})
+	if _, err := h.db.UpdateProject(p.ID, func(p *model.Project) error { p.SpaceID = model.DefaultSpaceID; return nil }); err != nil {
+		t.Fatal(err)
+	}
 	workspaces, err := h.db.Workspaces(p.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +101,7 @@ func newHostedCLIFixture(t *testing.T, provider string, respond func(r *http.Req
 func (f *hostedCLIFixture) allow() {
 	f.t.Helper()
 	settings := f.h.currentAppSettings()
-	settings.AgentGitHubWrites, settings.AgentGitLabWrites = true, true
+	settings.Spaces[0].AgentWrites = map[string]bool{"GitHub": true, "GitLab": true}
 	raw, _ := json.Marshal(settings)
 	if err := f.h.db.SetSetting(appSettingsKey, string(raw)); err != nil {
 		f.t.Fatal(err)
@@ -156,7 +160,7 @@ func TestGitLabCommandsForAgents(t *testing.T) {
 	f.fail("invalid_argument", "GitLab", "issue-show", false, orchestration.Flags{"number": "42", "repo": "org/../app"})
 	f.fail("invalid_argument", "GitLab", "issue-show", false, orchestration.Flags{"number": "42", "repo": "all"})
 	f.fail("invalid_argument", "GitLab", "issue-list", false, orchestration.Flags{"repo": "all", "filter": "all"})
-	f.fail("not_found", "GitHub", "issue-show", false, orchestration.Flags{"number": "1"})
+	f.fail("not_connected", "GitHub", "issue-show", false, orchestration.Flags{"number": "1"})
 	f.fail("disabled", "GitLab", "issue-comment", true, orchestration.Flags{"number": "42", "body": "Done"})
 	if len(f.writes) != 0 {
 		t.Fatal("changes without permission", f.writes)

@@ -1,3 +1,4 @@
+import { GitLabPerson } from "./gitlab/GitLabBits";
 import { SkeletonRows } from "../../shared/ui/skeleton";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -82,7 +83,7 @@ function IssueProperties({ item }: { item: Task }) {
         </dt>
         <dd className="flex flex-wrap gap-2">
           {item.assignees?.length
-            ? item.assignees.map((login) => <User key={login} login={login} />)
+            ? item.assignees.map((login) => <GitLabPerson key={login} user={login} item={item} showName />)
             : msg("Unassigned")}
         </dd>
       </div>
@@ -160,11 +161,13 @@ function IssueOutline({ scroll, count }: { scroll: RefObject<HTMLDivElement | nu
 export function IssueDialog({
   item,
   accountId,
+  spaceId,
   workspace,
   openWorkspace,
 }: {
   item: Task;
   accountId: string;
+  spaceId: string;
   workspace: AttachedWorkspaceInfo | null;
   openWorkspace: (id: string) => void;
 }) {
@@ -172,7 +175,7 @@ export function IssueDialog({
   const scroll = useRef<HTMLDivElement>(null);
   const discussion = useRef<HTMLElement>(null);
   const comments = useQuery({
-    queryKey: ["task-comments", accountId, item.url],
+    queryKey: ["task-comments", spaceId, accountId, item.url],
     queryFn: ({ signal }) =>
       api<IssueComment[]>(
         item.repo ? "hosted/inbox/comments" : "hosted/comments",
@@ -180,6 +183,7 @@ export function IssueDialog({
           ...(item.repo
             ? {
                 account: { siteId: accountId },
+                spaceId,
                 name: item.repo,
                 provider: item.provider,
                 offset: item.number,
@@ -267,7 +271,7 @@ export function IssueDialog({
                 {item.title}
               </DialogTitle>
               <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                {item.author && <User login={item.author} />}
+                {item.author && <GitLabPerson user={item.author} item={item} showName />}
                 {item.updated && (
                   <Hint label={new Date(item.updated).toLocaleString()}>
                     <time className="flex items-center gap-1.5" dateTime={item.updated}>

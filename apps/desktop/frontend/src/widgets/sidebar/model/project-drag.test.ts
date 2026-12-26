@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import type { Row } from "./sidebar-rows";
 import {
+  moveProjectGroup,
   collectProjectBlocks,
   computeProjectDragPreview,
   gatherGroups,
@@ -159,7 +160,7 @@ describe("project groups", () => {
 
   it("marks the group that takes the project", () => {
     const rows: Row[] = [
-      { type: "section-header", key: "group:g", name: "g", count: 1, group: { id: "g", spaceId: "" } },
+      { type: "section-header", key: "group:g", name: "g", count: 1, group: { id: "g" } },
       { type: "project", key: "b", project: member("b", "g"), count: 0 },
       { type: "project", key: "a", project: member("a"), count: 0 },
     ];
@@ -169,5 +170,18 @@ describe("project groups", () => {
     expect(preview({ headerKey: "group:g", group: { id: "g", name: "g" } }).intoGroup).toBe("group:g");
     expect(preview({ group: { id: "g", name: "g" } }).indicator).toEqual({ rowKey: "b", edge: "bottom" });
     expect(preview({ group: none }).indicator).toBeNull();
+  });
+});
+
+describe("moving a group", () => {
+  const ids = ["a", "g1", "g2", "b", "h1", "h2"];
+  const group = new Set(["g1", "g2"]);
+  it("keeps members together before or after a project or another group", () => {
+    expect(moveProjectGroup(ids, group, ["a"], "before")).toEqual(["g1", "g2", "a", "b", "h1", "h2"]);
+    expect(moveProjectGroup(ids, group, ["h1", "h2"], "after")).toEqual(["a", "b", "h1", "h2", "g1", "g2"]);
+    expect(moveProjectGroup(ids, group, ["h1", "h2"], "before")).toEqual(["a", "b", "g1", "g2", "h1", "h2"]);
+  });
+  it("does nothing when the target belongs to the same group", () => {
+    expect(moveProjectGroup(ids, group, ["g1"], "after")).toEqual(ids);
   });
 });

@@ -3,9 +3,11 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
+const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
   const preview = await startTempPreview("soviff-shell-", process.env, { fixture: "demo" });
+  await connectSpaces(preview.url, { Jira: "site" });
   let browser;
   try {
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
@@ -30,6 +32,10 @@ async function smoke() {
     const projectMenu = await menu.boundingBox();
     assert.ok(projectMenu.x >= plus.x + plus.width && projectMenu.x + projectMenu.width <= 1440);
     assert.equal(await page.getByRole("menuitem", { name: /workspace|worktree/i }).count(), 0);
+    assert.equal(await page.getByRole("menuitem", { name: "New space…" }).count(), 0, "spaces are created from the switcher");
+    await page.keyboard.press("Escape");
+    await page.locator(".ws-space-switcher").click();
+    assert.equal(await page.getByRole("menuitem", { name: "New group…" }).count(), 0, "groups are created from the project menu");
     const newSpace = page.getByRole("menuitem", { name: "New space…", exact: true });
     await newSpace.focus();
     await newSpace.press("Enter");
@@ -93,8 +99,8 @@ async function smoke() {
     await nav.getByRole("button", { name: "Activity inbox", exact: true }).click();
     await page.locator(".ws-heading-title", { hasText: "Activity inbox" }).waitFor();
     await nav.getByRole("button", { name: "Activity inbox", exact: true }).click();
-    await nav.getByRole("button", { name: "Tasks", exact: true }).click();
-    await page.getByRole("heading", { name: "Tasks" }).waitFor();
+    await nav.locator('[data-task-source="jira"]').click();
+    await page.getByRole("heading", { name: "Jira", exact: true }).waitFor();
     await nav.getByRole("button", { name: "Go back", exact: true }).click();
     await side.getByRole("button", { name: "Filter workspace visibility" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Workspace details" }).click();
@@ -110,7 +116,7 @@ async function smoke() {
     await page.getByRole("tooltip").getByText("ATL-42", { exact: true }).waitFor();
     assert.equal(await page.getByRole("tooltip").getByText("1 file · +1 −1", { exact: true }).count(), 0);
     await page.getByRole("tooltip").getByText("main · ↑0 ↓0", { exact: true }).waitFor();
-    await nav.getByRole("button", { name: "Tasks" }).click();
+    await nav.locator('[data-task-source="jira"]').click();
     await page.waitForURL(/screen=tasks/);
     await page.getByRole("button", {name:"Go back"}).click();
     await page.waitForURL(/screen=workspaces/);

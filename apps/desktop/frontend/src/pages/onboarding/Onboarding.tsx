@@ -24,11 +24,8 @@ import {
   DialogHeader,
   DialogDescription,
 } from "../../shared/ui/dialog";
-import {
-  GitHubIntegrationCard,
-  GitLabIntegrationCard,
-  JiraIntegrationCard,
-} from "../settings/ui/integrations/IntegrationsPane";
+import { SpaceServices } from "../settings/ui/spaces/SpaceServices";
+import { useActiveSpace } from "../../entities/space/model/spaces";
 import { activateProject, AdmissionOptions } from "./ProjectAdmission";
 import { showAdmission } from "./admission";
 import { SetupTerminal, type SetupSession } from "./SetupTerminal";
@@ -438,6 +435,7 @@ export function OnboardingPage() {
     [busy, wait] = useState(false);
   const [testingNotification, setTestingNotification] = useState(false);
   const [notificationTestMessage, setNotificationTestMessage] = useState("");
+  const space = useActiveSpace();
   const state = progress ?? initial;
   const step = Math.max(0, Math.min(4, state.step));
   const settingsOpen = useRouterStore((s) => s.route.screen === "settings");
@@ -470,15 +468,7 @@ export function OnboardingPage() {
   function stepComplete() {
     if (step === 2)
       return (notificationsEnabled && notificationPermission.data === "enabled") || state.completed.includes(2);
-    if (step === 3)
-      return (
-        ["GitHub", "GitLab"].some((name) =>
- Boolean(queries.getQueryData<{active:Record<string,string>}>(["integration-accounts"])?.active[name])||
-          /^(Authenticated|Connected)/.test(
-            queries.getQueryData<string>(["hosted-login", name]) ?? "",
-          ),
-        ) || Boolean(queries.getQueryData<{connected:boolean}>(["integration-jira"])?.connected)|| Boolean(queries.getQueryData(["hosted-source", "Jira"]))
-      );
+    if (step === 3) return !!space && Object.keys(space.accounts ?? {}).length > 0;
     return true;
   }
   async function login(provider: string) {
@@ -646,9 +636,7 @@ export function OnboardingPage() {
                   </div>
                 ) : step === 3 ? (
                   <div className="ob-card-grid ob-integrations">
-                    <GitHubIntegrationCard onLogin={() => void login("GitHub")} />
-                    <GitLabIntegrationCard onLogin={() => void login("GitLab")} />
-                    <JiraIntegrationCard />
+                    {space && <SpaceServices space={space} compact />}
                   </div>
                 ) : (
                   <AdmissionOptions cards

@@ -34,7 +34,6 @@ export function WorkspaceFilters({
   setSlots,
   projects,
   filtered,
-  foldAll,
   search,
   reveal,
 }: {
@@ -45,7 +44,6 @@ export function WorkspaceFilters({
   setSlots: Dispatch<SetStateAction<string[]>>;
   projects: Project[];
   filtered: boolean;
-  foldAll: (collapse: boolean) => void;
   search: (open: boolean) => void;
   reveal: () => void;
 }) {
@@ -187,8 +185,6 @@ export function WorkspaceFilters({
         }}>{msg("Clear")}</Item>}
         <DropdownMenuSeparator />
         <Item onSelect={reveal}>{msg("Show current session")}</Item>
-        <Item onSelect={() => foldAll(true)}>{msg("Collapse all")}</Item>
-        <Item onSelect={() => foldAll(false)}>{msg("Expand all")}</Item>
       </DropdownMenuContent>
     </DropdownMenu>
   );

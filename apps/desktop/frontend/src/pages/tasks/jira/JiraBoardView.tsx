@@ -137,7 +137,7 @@ export function JiraBoardView({ siteId, boardId, selected, move, chatsFor, actio
       )}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-busy={stale || undefined}>
         <JiraProgress active={stale} />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-stale={stale || undefined}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-stale={stale || undefined} inert={stale}>
           {!data || !board ? (
             !issues.error && <JiraBoardSkeleton key="skeleton" names={board?.columns.map((column) => column.name)} />
           ) : narrowed && !data.issues.length ? (

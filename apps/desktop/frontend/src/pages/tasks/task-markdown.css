@@ -57,6 +57,7 @@
   list-style: none;
   margin-inline-start: -1.5em;
 }
+.task-issue-markdown .task-list-item > [role="checkbox"] { display: inline-grid; margin-top: 0; }
 .task-issue-markdown blockquote {
   border-inline-start: 3px solid var(--border);
   padding-inline-start: 1em;
@@ -86,3 +87,55 @@
 }
 .task-issue-markdown tbody tr { border-top-width: 1px; }
 .task-issue-markdown :is(th + th, td + td) { border-inline-start-width: 1px; }
+.task-image-unavailable {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  background: var(--sidebar);
+  font-size: var(--text-xs);
+}
+.task-image {
+  display: block;
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  margin-block: 8px;
+}
+.task-issue-markdown[data-flow] :is(p, li) { white-space: normal; }
+.task-image img { display: block; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md); cursor: zoom-in; }
+.task-image img:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+a .task-image img { cursor: pointer; }
+.task-image[data-loading] { min-height: 90px; }
+.task-image[data-loading] img { opacity: 0; }
+.gl-suggestion {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+}
+.gl-suggestion-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 3px 6px 3px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--muted);
+  font-size: var(--text-xs);
+}
+.gl-suggestion-head > svg { width: 14px; height: 14px; flex: none; color: var(--primary); }
+.gl-suggestion-code { overflow-x: auto; padding-block: 4px; font: var(--text-xs)/20px var(--font-mono); }
+.gl-suggestion-line { display: flex; width: max-content; min-width: 100%; }
+.gl-suggestion-line[data-sign="+"] { background: color-mix(in srgb, var(--status-success) 14%, transparent); }
+.gl-suggestion-line[data-sign="-"] { background: color-mix(in srgb, var(--destructive) 13%, transparent); }
+.gl-suggestion-line > span { flex: none; color: var(--muted-foreground); user-select: none; -webkit-user-select: none; }
+.gl-suggestion-line > span:first-child { width: 5ch; padding-right: 1ch; text-align: right; }
+.gl-suggestion-line > span:nth-child(2) { width: 2ch; text-align: center; }
+.task-issue-markdown .gl-suggestion-line > code { padding: 0 12px 0 0; background: none; font-size: 1em; white-space: pre; }

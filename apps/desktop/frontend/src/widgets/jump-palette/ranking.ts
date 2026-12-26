@@ -8,6 +8,7 @@ export interface Target {
   section: string;
   project?: string;
   outside?: boolean;
+  space?: string;
   workspace?: string;
   extra?: string;
   reviews?: string[];

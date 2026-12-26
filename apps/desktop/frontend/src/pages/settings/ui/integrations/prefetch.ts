@@ -1,5 +1,6 @@
 import { api } from "../../../../shared/api/client";
 import { queryClient } from "../../../../shared/api/query-client";
+import { jiraKey } from "../../../../features/spaces/connections";
 import type { IntegrationCLIStatus, JiraConnectionStatus } from "./types";
 
 type IntegrationsStatusPayload = {
@@ -16,7 +17,7 @@ export function prefetchIntegrationsStatus(): Promise<void> {
     .then((status) => {
       queryClient.setQueryData(["integration-cli", "github"], status.github);
       queryClient.setQueryData(["integration-cli", "gitlab"], status.gitlab);
-      queryClient.setQueryData(["integration-jira"], status.jira);
+      queryClient.setQueryData(jiraKey, status.jira);
     })
     .catch(() => undefined)
     .finally(() => {

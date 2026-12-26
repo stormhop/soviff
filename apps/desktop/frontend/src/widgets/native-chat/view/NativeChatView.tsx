@@ -57,6 +57,8 @@ import {
 } from "../../../shared/ui/dropdown-menu";
 import { isAntigravity } from "../../../entities/provider/model/types";
 import { api } from "../../../shared/api/client";
+import { copyText } from "../../../shared/lib/clipboard";
+import { showRightPanel } from "../../../entities/workspace/model/workspace-actions";
 import { useThreadWorker } from "../../../shared/api/orchestration";
 import { shortTaskTitle } from "../composer/model/task-title";
 import { invalidateRepoQueries,
@@ -124,6 +126,7 @@ import { agentLabel } from "../transcript/NativeChatEmptyState";
 import { isAuthenticationFailure, rejectedModel } from "../transcript/lib/agent-cycle";
 import { HandoffDialog } from "./HandoffDialog";
 import { TeamPreparation } from "./TeamPreparation";
+import { GoalStrip, type GoalAction } from "./GoalStrip";
 import { NativeChatDropOverlay } from "./NativeChatDropOverlay";
 import { useNativeChatFileDrop } from "./useNativeChatFileDrop";
 import { NativeChatUsageLimitCard } from "./NativeChatUsageLimitCard";
@@ -792,6 +795,64 @@ export function NativeChatView({
       prompt,
       attachments: nextAttachments,
     });
+  }
+
+  async function changeGoal(action: GoalAction) {
+    if (!id || !currentThread?.goal) {
+      setError(msg("This chat has no goal"));
+      return;
+    }
+    if (action === "edit") {
+      updatePrompt("/goal " + currentThread.goal.objective);
+      promptInput.current?.focus();
+      return;
+    }
+    if (action === "resume") {
+      await start("/goal resume", false, []);
+      return;
+    }
+    if (action === "pause") {
+      await handleStop();
+      return;
+    }
+    try {
+      await api("thread/goal", { id, action });
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+
+  async function runViewCommand(cmd: string, value = "") {
+    if (cmd === "/diff") {
+      showRightPanel("Source Control");
+      return;
+    }
+    if (cmd === "/usage") {
+      useRouterStore.getState().navigate({ screen: "settings", settingsSection: "stats" });
+      return;
+    }
+    if (!id) return;
+    try {
+      if (cmd === "/rename") {
+        const updated = await api<Thread>("thread/rename", { id, title: value });
+        useThreadsStore.setState((s) => ({ threadsById: { ...s.threadsById, [updated.id]: updated } }));
+        return;
+      }
+      const state = useThreadsStore.getState();
+      const answer = (state.itemIdsByThread[id] || [])
+        .map((itemId) => state.itemsById[itemId])
+        .filter((item) => item?.kind === "assistant_message" && !item.preview)
+        .at(-1);
+      const text = (answer?.payload as { text?: string } | undefined)?.text?.trim();
+      if (!text) {
+        setError(msg("This chat has no answer to copy"));
+        return;
+      }
+      await copyText(text);
+      useWorkspaceStore.getState().setToast(msg("Answer copied"));
+    } catch (e) {
+      setError(message(e));
+    }
   }
 
   function openRelatedChat(
@@ -1856,6 +1917,16 @@ export function NativeChatView({
             />
           </Suspense>
         )}
+        {currentThread?.goal && !preparation && (
+          <GoalStrip
+            goal={currentThread.goal}
+            running={running}
+            clearWhileRunning={["codex", "fake"].includes(currentProvider?.kind ?? "")}
+            readOnly={readOnly || pathUnavailable}
+            disabled={busy || stopping}
+            onAction={(action) => void changeGoal(action)}
+          />
+        )}
         {workerSelf?.canClarify && !running && !readOnly && (
           <div className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-wrap items-center gap-2 px-3 py-1 text-xs">
             <span className="min-w-0 flex-1 text-muted-foreground">
@@ -2008,6 +2079,14 @@ export function NativeChatView({
                   setHandoff(true);
                   return;
                 }
+                if (cmd === "/goal") {
+                  void changeGoal(sidePrompt as GoalAction);
+                  return;
+                }
+                if (["/diff", "/usage", "/copy", "/rename"].includes(cmd)) {
+                  void runViewCommand(cmd, sidePrompt);
+                  return;
+                }
                 if (cmd !== "/clear") {
                   const last = turns
                     .filter((t) => t.status !== "reverted")
@@ -2038,6 +2117,7 @@ export function NativeChatView({
               }
               onCancelReply={() => setReply(undefined)}
               promptSuggestion={running || preparation ? "" : promptSuggestion}
+              active={focused && visible && !readOnly}
               onChange={updatePrompt}
               onSend={(text) => void start(text)}
               onStop={() => void handleStop()}

@@ -1,5 +1,5 @@
 import { msg } from "../../../shared/i18n/use-translate";
-import { Folders, FolderOpen, Globe, Layers, Plus } from "lucide-react";
+import { Folders, FolderOpen, Globe, Plus } from "lucide-react";
 import { nativeWindow } from "../../../app/platform";
 import { showAdmission } from "../../../pages/onboarding/admission";
 import { api } from "../../../shared/api/client";
@@ -12,7 +12,6 @@ import {
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../shared/ui/tooltip";
-import { openSpacesDialog } from "../../../features/spaces/spaces-dialog";
 import { reportError } from "./WorkspaceMenu";
 
 async function browseFolder() {
@@ -35,7 +34,7 @@ export function AddProjectMenu({ createGroup }: { createGroup?: () => void }) {
             </button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent side="right" sideOffset={6}>{msg("Add project, group or space")}</TooltipContent>
+        <TooltipContent side="right" sideOffset={6}>{msg("Add project or group")}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent side="right" align="start" sideOffset={6} className="w-max [--menu-min-width:15rem]">
         <DropdownMenuLabel>{msg("Add project")}</DropdownMenuLabel>
@@ -51,8 +50,6 @@ export function AddProjectMenu({ createGroup }: { createGroup?: () => void }) {
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={!createGroup} onSelect={createGroup}>
           <Folders />{msg("New group…")}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => openSpacesDialog({ create: true })}>
-          <Layers />{msg("New space…")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

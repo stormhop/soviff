@@ -1,4 +1,4 @@
-import { Fragment, isValidElement, memo, useEffect, useState, type ReactNode } from "react";
+import { Fragment, isValidElement, memo, useContext, useEffect, useState, type ReactNode } from "react";
 import Markdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, CodeXml, Copy, Link2, WrapText } from "lucide-react";
@@ -8,10 +8,15 @@ import { Checkbox } from "../../shared/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/ui/tooltip";
 import { msg } from "../../shared/i18n/use-translate";
 import { useLanguage } from "../../shared/i18n/language";
+import { readableMarkdown } from "../../shared/lib/markdown-text";
 import { copyText } from "../../shared/lib/clipboard";
 import { normalizeLanguage, useHighlightedLines } from "../../shared/highlight/client";
 import { renderHighlightTokens } from "../../shared/highlight/render";
 import { browse } from "./data";
+import { gitLabUpload, GitLabMedia } from "./gitlab/media";
+import { useImageViewer } from "./image-viewer";
+import { SuggestionBlock } from "./SuggestionBlock";
+import { TaskImage } from "./TaskImage";
 import "./task-markdown.css";
 
 export function TaskIconButton({
@@ -150,6 +155,7 @@ const components: Components = {
     if (!isValidElement<{ children?: string; className?: string }>(children)) return <pre>{children}</pre>;
     if (!children.props.children) return null;
     const language = /language-(\S+)/.exec(children.props.className ?? "")?.[1] ?? "";
+    if (language.startsWith("suggestion")) return <SuggestionBlock code={children.props.children} />;
     return <CodeBlock code={children.props.children.replace(/\n$/, "")} language={language} />;
   },
   table({ children }) {
@@ -174,7 +180,7 @@ const components: Components = {
     return <TaskLink href={href}>{children}</TaskLink>;
   },
   img({ src, alt }) {
-    return src ? <img src={src} alt={alt ?? ""} loading="lazy" referrerPolicy="no-referrer" /> : <>{alt}</>;
+    return typeof src === "string" && src ? <TaskImage src={src} alt={alt ?? ""} /> : <>{alt}</>;
   },
 };
 
@@ -200,20 +206,31 @@ export const TaskMarkdown = memo(function TaskMarkdown({
   compactLinks?: boolean;
 }) {
   useLanguage();
+  const scope = useContext(GitLabMedia);
+  const { viewer, handlers } = useImageViewer();
   return (
-    <div className="task-issue-markdown">
+    <div
+      className="task-issue-markdown"
+      data-flow={/\/-\//.test(url ?? "") || undefined}
+      {...handlers}
+    >
+      {viewer}
       <Markdown
         skipHtml
         remarkPlugins={plugins}
         components={compactLinks ? reviewComponents : components}
-        urlTransform={(value) => {
+        urlTransform={(value, key) => {
           const safe = defaultUrlTransform(value);
           if (!safe || !URL.canParse(safe, url)) return "";
+          if (key === "src" && url && scope) {
+            const upload = gitLabUpload(safe, url, scope);
+            if (upload) return upload;
+          }
           const link = new URL(safe, url);
           return link.protocol === "https:" || link.protocol === "http:" ? link.href : "";
         }}
       >
-        {content}
+        {readableMarkdown(content)}
       </Markdown>
     </div>
   );

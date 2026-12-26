@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, type InfiniteData, type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useTaskWorkspaces } from "../use-task-workspaces";
 import { useThreadList } from "../../../entities/session/model/thread-list";
 import type { Thread } from "../../../entities/session/model/types";
 import { msg } from "../../../shared/i18n/use-translate";
@@ -131,15 +132,17 @@ export function linkedChats(threads: readonly Thread[], target: JiraIssueTarget)
 
 export function useIssueChats() {
   const { threads } = useThreadList();
+  const workspaces = useTaskWorkspaces();
   return useMemo(() => {
+    const visible = new Set(workspaces.map((ws) => ws.id));
     const byKey = new Map<string, Thread[]>();
     const linked = Object.values(threads)
-      .filter((thread) => thread.issue && !thread.archived)
+      .filter((thread) => thread.issue && !thread.archived && thread.workspaceId && visible.has(thread.workspaceId))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     for (const thread of linked) {
       const key = thread.issue!.key;
       byKey.set(key, [...(byKey.get(key) ?? []), thread]);
     }
     return (target: JiraIssueTarget) => linkedChats(byKey.get(target.key) ?? [], target);
-  }, [threads]);
+  }, [threads, workspaces]);
 }

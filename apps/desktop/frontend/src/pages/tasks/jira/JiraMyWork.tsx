@@ -1,20 +1,17 @@
 import { Bone } from "../../../shared/ui/skeleton";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Plus, Search, Star, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { msg } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
-import { Input } from "../../../shared/ui/input";
-import { ToggleGroup, ToggleGroupItem } from "../../../shared/ui/toggle-group";
 import { TaskEmpty } from "../TaskEmpty";
 import { jiraApi } from "./api";
 import { errorText } from "./issue-data";
 import { JiraProgress } from "./JiraLoading";
 import { loadJiraState, saveJiraState } from "./helpers";
-import { useIssuePicker, type WorkEntry } from "./JiraWorkDialog";
+import type { WorkEntry } from "./JiraWorkDialog";
 import { addDays, formatDay, formatDuration, formatWeekday, isoDate, isWeekend, weekDates, weekStart } from "./time";
-import type { JiraChatTime, JiraIssueRef } from "./types";
+import type { JiraChatTime } from "./types";
 
 export function useWorkWeek(siteId: string, start: string, enabled = true) {
   return useQuery({
@@ -31,12 +28,7 @@ const suggestionId = (item: Pick<JiraChatTime, "key" | "date">) => item.key + "@
 export function JiraMyWork({ siteId, onEntry }: { siteId: string; onEntry: (entry: WorkEntry) => void }) {
   const today = isoDate(new Date());
   const [start, setStart] = useState(() => weekStart(today));
-  const [scope, setScope] = useState("recent");
-  const [query, setQuery] = useState("");
-  const [favourites, setFavourites] = useState<JiraIssueRef[]>(() => loadJiraState("favourites", siteId, []));
   const [dismissed, setDismissed] = useState<string[]>(() => loadJiraState("dismissed", siteId, []));
-  const [over, setOver] = useState("");
-  const dragged = useRef<JiraIssueRef | null>(null);
   const dates = weekDates(start);
   const week = useWorkWeek(siteId, start);
   const chatTime = useQuery({
@@ -44,30 +36,18 @@ export function JiraMyWork({ siteId, onEntry }: { siteId: string; onEntry: (entr
     staleTime: 60_000,
     queryFn: ({ signal }) => jiraApi.chatTime(start, addDays(start, 6), signal),
   });
-  const picker = useIssuePicker(siteId, query, scope === "assigned" ? "assigned" : "recent", scope !== "favourites" || !!query.trim());
   const worklogs = week.data?.worklogs ?? [];
   const norm = (week.data?.hoursPerDay ?? 8) * 3600;
   const total = worklogs.reduce((sum, entry) => sum + entry.seconds, 0);
   const suggestions = !week.data ? [] : (chatTime.data ?? []).filter((item) =>
     (!item.siteId || item.siteId === siteId) && item.seconds >= 150 && !dismissed.includes(suggestionId(item)) &&
     !worklogs.some((entry) => entry.key === item.key && entry.date === item.date));
-  const rows = query.trim() || scope !== "favourites" ? picker.data ?? [] : favourites;
-  const searching = scope !== "favourites" || !!query.trim();
-  const listLoading = searching && !rows.length && !picker.error && (picker.isFetching || picker.stale);
-  const listStale = searching && picker.stale && rows.length > 0;
   const defaultDate = dates.includes(today) ? today : start;
 
   function dismiss(item: JiraChatTime) {
     const next = [...dismissed, suggestionId(item)].slice(-300);
     setDismissed(next);
     saveJiraState("dismissed", siteId, next);
-  }
-  function toggleFavourite(issue: JiraIssueRef) {
-    const next = favourites.some((item) => item.key === issue.key)
-      ? favourites.filter((item) => item.key !== issue.key)
-      : [...favourites, { key: issue.key, title: issue.title, type: issue.type }];
-    setFavourites(next);
-    saveJiraState("favourites", siteId, next);
   }
 
   return (
@@ -99,22 +79,7 @@ export function JiraMyWork({ siteId, onEntry }: { siteId: string; onEntry: (entr
                     data-date={date}
                     data-today={date === today || undefined}
                     data-off={off || undefined}
-                    data-over={over === date || undefined}
                     aria-label={formatWeekday(date) + " " + formatDay(date)}
-                    onDragEnter={(event) => { if (dragged.current) event.preventDefault(); }}
-                    onDragOver={(event) => {
-                      if (!dragged.current) return;
-                      event.preventDefault();
-                      event.dataTransfer.dropEffect = "copy";
-                      setOver(date);
-                    }}
-                    onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(""); }}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      const issue = dragged.current;
-                      setOver("");
-                      if (issue) onEntry({ key: issue.key, title: issue.title, date });
-                    }}
                   >
                     <header>
                       <span><b>{formatWeekday(date)}</b> <span className="text-muted-foreground">{formatDay(date)}</span></span>
@@ -150,58 +115,6 @@ export function JiraMyWork({ siteId, onEntry }: { siteId: string; onEntry: (entr
           </div>
         )}
       </div>
-      <aside className="jira-work-issues" aria-label={msg("Issues")}>
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input density="compact" inset="leadingIcon" value={query} placeholder={msg("Search issues")} aria-label={msg("Search issues")} onChange={(event) => setQuery(event.target.value)} />
-        </div>
-        <ToggleGroup type="single" variant="outline" size="toolbar-compact" className="w-full [&>*]:flex-auto" value={scope} aria-label={msg("Issue list")} onValueChange={(value) => value && setScope(value)}>
-          <ToggleGroupItem value="recent">{msg("Recent")}</ToggleGroupItem>
-          <ToggleGroupItem value="assigned">{msg("Mine")}</ToggleGroupItem>
-          <ToggleGroupItem value="favourites">{msg("Favourites")}</ToggleGroupItem>
-        </ToggleGroup>
-        <p className="text-xs text-muted-foreground">{msg("Drag an issue to a day or click it")}</p>
-        <div className="scrollbar-sleek -mr-3 grid min-h-0 content-start gap-1.5 overflow-y-auto pr-3" data-stale={listStale || undefined}>
-          {rows.map((issue) => {
-            const starred = favourites.some((item) => item.key === issue.key);
-            return (
-              <div
-                key={issue.key}
-                className="jira-work-issue group"
-                draggable
-                onDragStart={(event) => {
-                  dragged.current = issue;
-                  event.dataTransfer.setData("text/plain", issue.key);
-                  event.dataTransfer.effectAllowed = "copy";
-                }}
-                onDragEnd={() => { dragged.current = null; setOver(""); }}
-              >
-                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onEntry({ key: issue.key, title: issue.title, date: defaultDate })}>
-                  <span className="block truncate">{issue.title}</span>
-                  <small className="text-xs text-muted-foreground">{issue.key}</small>
-                </button>
-                <Button
-                  variant="ghost-muted"
-                  size="icon-xs"
-                  className={cn(!starred && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")}
-                  aria-pressed={starred}
-                  aria-label={starred ? msg("Remove {{key}} from favourites", { key: issue.key }) : msg("Add {{key}} to favourites", { key: issue.key })}
-                  onClick={() => toggleFavourite(issue)}
-                >
-                  <Star className={cn(starred && "fill-current")} />
-                </Button>
-              </div>
-            );
-          })}
-          {listLoading && Array.from({ length: 6 }, (_, index) => <div key={index} className="jira-work-issue loading-cue"><span className="grid flex-1 gap-1.5"><Bone className="h-3 w-4/5" /><Bone className="h-2.5 w-16" /></span></div>)}
-          {!rows.length && !listLoading && (
-            <p className="py-4 text-center text-xs text-muted-foreground">
-              {scope === "favourites" && !query.trim() ? msg("Star issues to keep them here")
-                : picker.error ? errorText(picker.error) : msg("No matching Jira issues")}
-            </p>
-          )}
-        </div>
-      </aside>
     </div>
   );
 }

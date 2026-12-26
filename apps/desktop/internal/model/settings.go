@@ -7,11 +7,10 @@ import (
 )
 
 type ReviewPreferences struct {
-	Sources    map[string]bool `json:"sources"`
-	Draft      bool            `json:"draft"`
-	Open       bool            `json:"open"`
-	Template   bool            `json:"template"`
-	JiraCasing string          `json:"jiraCasing"`
+	Draft      bool   `json:"draft"`
+	Open       bool   `json:"open"`
+	Template   bool   `json:"template"`
+	JiraCasing string `json:"jiraCasing"`
 }
 type TeamRole struct {
 	Provider string `json:"provider"`
@@ -44,7 +43,12 @@ type Space struct {
 	PermissionMode string            `json:"permissionMode,omitempty"`
 	Notifications  string            `json:"notifications,omitempty"`
 	Accounts       map[string]string `json:"accounts,omitempty"`
+	PausedAccounts map[string]string `json:"pausedAccounts,omitempty"`
+	AgentWrites    map[string]bool   `json:"agentWrites,omitempty"`
+	MutedEvents    map[string]bool   `json:"mutedEvents,omitempty"`
 }
+
+const DefaultSpaceID = "default"
 
 type OnboardingProgress struct {
 	Step      int   `json:"step"`
@@ -166,14 +170,12 @@ type GlobalSettings struct {
 	NotificationSound                   string             `json:"notificationSound"`
 	NotificationVolume                  int                `json:"notificationVolume"`
 	Spaces                              []Space            `json:"spaces"`
+	SpacesVersion                       int                `json:"spacesVersion"`
 	NotifyApproval                      bool               `json:"notifyApproval"`
 	NotifyDone                          bool               `json:"notifyDone"`
 	DefaultEditor                       string             `json:"defaultEditor"`
 	Permissions                         PermissionSettings `json:"permissions"`
 	MCPServers                          []MCPServer        `json:"mcpServers"`
-	AgentJiraWrites                     bool               `json:"agentJiraWrites"`
-	AgentGitHubWrites                   bool               `json:"agentGitHubWrites"`
-	AgentGitLabWrites                   bool               `json:"agentGitLabWrites"`
 }
 
 type PermissionSettings struct {
@@ -384,7 +386,7 @@ func DefaultGlobalSettings() GlobalSettings {
 		NotifyBell:              true,
 		NotifyChecks:            true,
 		SourceControlGroupOrder: "changes-first",
-		HostedReview:            ReviewPreferences{Sources: map[string]bool{}, Template: true, JiraCasing: "uppercase"},
+		HostedReview:            ReviewPreferences{Template: true, JiraCasing: "uppercase"},
 		ChatLinkClickBehavior:   "actions", TerminalMiddleClickBehavior: "open",
 		NotificationSound:  "System Default",
 		NotificationVolume: 80,

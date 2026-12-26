@@ -18,6 +18,7 @@ import { MenuBoundary } from "../../../shared/ui/menu-surface";
 import { DockBeside, ShellResources } from "./ShellChrome";
 import { isPageScreen, underlyingRoute, useRouterStore } from "../../../shared/router/hash-router";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
+import { beginResizeHold, endResizeHold } from "../../../shared/lib/resize-hold";
 import "./chrome.css";
 import {
   ToastStack,
@@ -190,7 +191,7 @@ export function AppShell({
         if (dock) dock.style.width = `${dockWidthAt(width)}px`;
       }
     };
-    const cancel = () => {
+    const stop = () => {
       listeners.abort();
       if (frame !== null) cancelAnimationFrame(frame);
       if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
@@ -200,7 +201,12 @@ export function AppShell({
       delete cols.dataset.resizing;
       cancelResize.current = null;
     };
+    const cancel = () => {
+      stop();
+      endResizeHold();
+    };
     cancelResize.current = cancel;
+    beginResizeHold();
     cols.dataset.resizing = col.kind;
     setDraft(startWidth);
     handle.setPointerCapture(pointerId);
@@ -218,8 +224,9 @@ export function AppShell({
     handle.addEventListener("pointerup", (up) => {
       if (up.pointerId !== pointerId) return;
       const width = up.clientX === startX ? startWidth : widthAt(up.clientX);
-      cancel();
+      stop();
       if (width !== startWidth) flushSync(() => commit(width));
+      endResizeHold();
     }, options);
     handle.addEventListener("lostpointercapture", cancel, options);
     window.addEventListener("blur", cancel, options);

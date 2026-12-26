@@ -20,18 +20,18 @@ export type WorkEntry = Partial<Pick<JiraWorklog, "id" | "started" | "comment" |
 
 const presets = [900, 1800, 3600, 7200, 14400, 28800];
 
-export function useIssuePicker(siteId: string, query: string, scope: string, enabled = true) {
+function useIssuePicker(siteId: string, query: string, enabled: boolean) {
   const [settled, setSettled] = useState(query);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(query.trim()), 200);
     return () => clearTimeout(timer);
   }, [query]);
   const found = useQuery({
-    queryKey: ["jira-pick", siteId, scope, settled],
+    queryKey: ["jira-pick", siteId, settled],
     enabled,
     staleTime: 30_000,
-    queryFn: ({ signal }) => jiraApi.pick(siteId, settled, scope, signal),
-    placeholderData: (previous, old) => (old?.queryKey[1] === siteId && old.queryKey[2] === scope ? previous : undefined),
+    queryFn: ({ signal }) => jiraApi.pick(siteId, settled, signal),
+    placeholderData: (previous, old) => (old?.queryKey[1] === siteId ? previous : undefined),
   });
   return { ...found, stale: enabled && (found.isPlaceholderData || settled !== query.trim()) };
 }
@@ -48,7 +48,7 @@ function IssuePicker({ siteId, value, invalid, onPick }: {
   const [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const query = value ? "" : text;
-  const issues = useIssuePicker(siteId, query, "recent", open);
+  const issues = useIssuePicker(siteId, query, open);
   const rows = issues.data ?? [];
   const index = Math.min(active, rows.length - 1);
 

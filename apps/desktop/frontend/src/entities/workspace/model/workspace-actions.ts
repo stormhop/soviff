@@ -199,6 +199,9 @@ export function openSettingsScreen(
   });
 }
 
+export const openSpaceSettings = (id: string) =>
+  useRouterStore.getState().navigate({ screen: "settings", settingsSection: `space-${id}` });
+
 export async function startNewThread(targetRepo?: string) {
   const ws = useWorkspaceStore.getState();
   const threads = useThreadsStore.getState();

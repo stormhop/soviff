@@ -49,6 +49,7 @@ func (a *CodexAdapter) Capabilities(modelName string) Capabilities {
 		Cost:          false,
 		Plan:          true,
 		Compact:       true,
+		Goal:          true,
 		Images:        true,
 		Rollback:      true,
 	}
@@ -146,6 +147,11 @@ type codexAppSession struct {
 	itemTurns         map[string]string
 	patchPaths        map[string][]string
 	terminals         map[string]*codexTerminal
+	goal              *model.ThreadGoal
+	goalTurns         int
+	goalWaiting       bool
+	goalTimer         *time.Timer
+	strayTurnID       string
 }
 
 type codexTurnError struct {
@@ -824,6 +830,9 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 		s.handleChildNotification(thread, env)
 		return
 	}
+	if s.handleGoalNotification(env) {
+		return
+	}
 	turnID := s.currentTurnID()
 	switch env.Method {
 	case "account/rateLimits/updated":
@@ -1023,6 +1032,14 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 			s.mu.Unlock()
 			return
 		}
+		if s.strayTurnID == p.Turn.ID {
+			s.strayTurnID = ""
+		}
+		s.mu.Unlock()
+		if s.continueGoal(p.Turn.Status) {
+			return
+		}
+		s.mu.Lock()
 		completedTurnID := p.Turn.ID
 		if completedTurnID == "" {
 			completedTurnID = s.remoteTurnID
@@ -1582,6 +1599,7 @@ func (s *codexAppSession) SendTurn(ctx context.Context, in TurnInput) error {
 	s.remoteTurnID = ""
 	s.turnDone = doneCh
 	s.turnErrors = nil
+	s.goalTurns = 0
 	s.itemIDs = map[string]string{}
 	s.startedItems = map[string]bool{}
 	remoteThreadID := s.remoteThreadID
@@ -1591,6 +1609,7 @@ func (s *codexAppSession) SendTurn(ctx context.Context, in TurnInput) error {
 		s.mu.Lock()
 		s.activeTurnID = ""
 		s.remoteTurnID = ""
+		s.stopGoalWaitLocked()
 		s.turnDone = nil
 		s.turnErrors = nil
 		s.approvals = map[string]pendingApproval{}
@@ -1628,30 +1647,12 @@ func (s *codexAppSession) SendTurn(ctx context.Context, in TurnInput) error {
 		params["serviceTier"] = tier
 	}
 
-	res, err := s.call(ctx, "turn/start", params)
-	if err != nil {
-		return err
-	}
-	var started struct {
-		Turn struct {
-			ID string `json:"id"`
-		} `json:"turn"`
-	}
-	if json.Unmarshal(res, &started) != nil || started.Turn.ID == "" {
-		_ = s.Interrupt()
-		return errors.New("Provider returned no turn identifier")
-	}
-	s.mu.Lock()
-	s.remoteTurnID = started.Turn.ID
-	if s.cfg.Turns == nil && s.turns[in.TurnID] == "" {
-		s.turns[in.TurnID] = started.Turn.ID
-	}
-	s.mu.Unlock()
-	if s.cfg.Turns != nil {
-		if err := s.cfg.Turns.SaveProviderTurn(in.TurnID, remoteThreadID, started.Turn.ID); err != nil {
-			_ = s.Interrupt()
-			return fmt.Errorf("Save provider turn for rollback: %w", err)
+	if in.Goal != nil {
+		if err := s.startGoal(ctx, remoteThreadID, *in.Goal, params); err != nil {
+			return err
 		}
+	} else if err := s.startTurn(ctx, in.TurnID, remoteThreadID, params); err != nil {
+		return err
 	}
 
 	select {
@@ -1670,11 +1671,36 @@ func (s *codexAppSession) SendTurn(ctx context.Context, in TurnInput) error {
 	}
 }
 
+func (s *codexAppSession) startTurn(ctx context.Context, localTurnID, remoteThreadID string, params map[string]any) error {
+	res, err := s.call(ctx, "turn/start", params)
+	if err != nil {
+		return err
+	}
+	var started struct {
+		Turn struct {
+			ID string `json:"id"`
+		} `json:"turn"`
+	}
+	if json.Unmarshal(res, &started) != nil || started.Turn.ID == "" {
+		_ = s.Interrupt()
+		return errors.New("Provider returned no turn identifier")
+	}
+	s.mu.Lock()
+	s.remoteTurnID = started.Turn.ID
+	s.strayTurnID = ""
+	s.mu.Unlock()
+	if err := s.rememberGoalTurn(localTurnID, remoteThreadID, started.Turn.ID); err != nil {
+		_ = s.Interrupt()
+		return err
+	}
+	return nil
+}
+
 func (s *codexAppSession) Interrupt() error {
 	s.mu.Lock()
 	tid := s.remoteThreadID
-	turnID := s.remoteTurnID
 	closed := s.closed
+	pursuing := s.goalWaiting || s.goal != nil && s.goal.Status == model.GoalActive
 	s.mu.Unlock()
 	if closed || tid == "" {
 		return nil
@@ -1682,6 +1708,15 @@ func (s *codexAppSession) Interrupt() error {
 	defer s.stopTurnChildren()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+	if pursuing {
+		_ = s.StopGoal(ctx, false)
+	}
+	s.mu.Lock()
+	turnID := s.remoteTurnID
+	s.mu.Unlock()
+	if pursuing && turnID == "" {
+		return nil
+	}
 	_, err := s.call(ctx, "turn/interrupt", map[string]any{
 		"threadId": tid,
 		"turnId":   turnID,
@@ -2125,7 +2160,7 @@ func (s *codexAppSession) ForkChat(ctx context.Context, turn string) (string, er
 	s.mu.Lock()
 	tid := s.remoteThreadID
 	s.mu.Unlock()
-	remote, err := s.chatTurnID(turn, tid)
+	remote, err := s.lastChatTurnID(turn, tid)
 	if err != nil {
 		return "", err
 	}

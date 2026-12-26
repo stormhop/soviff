@@ -31,22 +31,3 @@ export function ReviewSettings() {
     </>
   );
 }
-export function TaskSourceSettings() {
-  const sources = useReviewPreferences().sources;
-  return (
-    <>
-      {["GitHub", "GitLab", "Jira"].map((name) => (
-        <SettingRow
-          key={name}
-          name={name}
-          value={sources[name] !== false}
-          onSave={(v) =>
-            saveReviewPreferences({
-              sources: { ...sources, [name]: v === "true" },
-            })
-          }
-        />
-      ))}
-    </>
-  );
-}

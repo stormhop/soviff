@@ -102,7 +102,7 @@ describe("Settings", () => {
         ...DEFAULT_APP_SETTINGS,
         provider: "codex",
         sourceControlGroupOrder: "staged-first",
-        hostedReview: { sources: {}, draft: true, open: true, template: false, jiraCasing: "lowercase" },
+        hostedReview: { draft: true, open: true, template: false, jiraCasing: "lowercase" },
       }),
     ).toEqual(
       new Set([

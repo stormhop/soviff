@@ -334,13 +334,22 @@ func matchesSearchGlob(pattern, path string) bool {
 }
 
 func grepFiles(ctx context.Context, root, dir, query string, opts fileSearchOptions) ([]fileMatch, error) {
+	if _, err := os.Stat(filepath.Join(root, ".git")); err != nil {
+		return grepFilesWith(ctx, root, dir, query, "-E", false, opts)
+	}
+	rows, err := grepFilesWith(ctx, root, dir, query, "-P", true, opts)
+	if err != nil && opts.Regex && strings.Contains(err.Error(), "Perl-compatible") {
+		return grepFilesWith(ctx, root, dir, query, "-E", true, opts)
+	}
+	return rows, err
+}
+
+func grepFilesWith(ctx context.Context, root, dir, query, regexFlag string, gitRepo bool, opts fileSearchOptions) ([]fileMatch, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	common := append(opts.flags("-E"), "-e", query, "--", dir)
+	common := append(opts.flags(regexFlag), "-e", query, "--", dir)
 	cmd := exec.CommandContext(ctx, "git", append([]string{"grep", "--threads=2", "-n", "-I", "-z", "--no-color", "--untracked"}, common...)...)
-	gitRepo := true
-	if _, err := os.Stat(filepath.Join(root, ".git")); err != nil {
-		gitRepo = false
+	if !gitRepo {
 		cmd = exec.CommandContext(ctx, "grep", append([]string{"--null", "-rnIH", "--exclude-dir=.git", "--exclude-dir=node_modules"}, common...)...)
 	}
 	hideCmdWindow(cmd)
@@ -440,13 +449,14 @@ func searchFiles(ctx context.Context, root, dir, query string, opts fileSearchOp
 		}
 		return grepFiles(ctx, root, dir, query, opts)
 	}
-	args := append([]string{"--json", "--sort", "path", "--max-filesize", "2M"}, opts.flags("")...)
+	args := append([]string{"--json", "--hidden", "--no-messages", "--sort", "path", "--max-filesize", "2M"}, opts.flags("")...)
 	for _, pattern := range searchPatterns(opts.Include) {
 		args = append(args, "--glob", pattern)
 	}
 	for _, pattern := range searchPatterns(opts.Exclude) {
 		args = append(args, "--glob", "!"+pattern)
 	}
+	args = append(args, "--glob", "!.git")
 	cmd := exec.CommandContext(ctx, "rg", append(args, "--", query, dir)...)
 	hideCmdWindow(cmd)
 	cmd.Dir = root
@@ -507,7 +517,7 @@ func searchFiles(ctx context.Context, root, dir, query string, opts fileSearchOp
 	}
 	err = cmd.Wait()
 	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+	if errors.As(err, &exit) && (exit.ExitCode() == 1 || exit.ExitCode() == 2 && diagnostic.Len() == 0) {
 		err = nil
 	} else if err != nil && diagnostic.Len() > 0 {
 		return nil, errors.New(strings.TrimSpace(diagnostic.String()))
@@ -852,7 +862,7 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (result
 		if err = sidebarPath(root, r.Name, false); err != nil {
 			return nil, err
 		}
-		if runtime.GOOS == "windows" && route == "fs/rename" && r.Path != r.Name && strings.EqualFold(r.Path, r.Name) {
+		if route == "fs/rename" && r.Path != r.Name && strings.EqualFold(r.Path, r.Name) {
 			if a, e := root.Lstat(r.Path); e == nil {
 				if b, e := root.Lstat(r.Name); e == nil && os.SameFile(a, b) {
 					return true, root.Rename(r.Path, r.Name)
@@ -907,6 +917,13 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (result
 				if d.IsDir() {
 					return target.Mkdir(path, 0755)
 				}
+				if d.Type()&fs.ModeSymlink != 0 {
+					link, e := source.Readlink(path)
+					if e != nil {
+						return e
+					}
+					return target.Symlink(link, path)
+				}
 				if !d.Type().IsRegular() {
 					return errors.New("Only regular files and folders can be duplicated")
 				}
@@ -927,7 +944,7 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (result
 				return errors.Join(e, output.Close())
 			})
 			if e != nil {
-				return nil, e
+				return nil, errors.Join(e, root.RemoveAll(r.Name))
 			}
 			return true, nil
 		}

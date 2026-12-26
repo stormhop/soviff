@@ -39,6 +39,7 @@ function Card({ issue, current, busy, chats, actions, ...drag }: {
   chats: readonly Thread[];
   actions: JiraIssueActions;
 } & Pick<React.ComponentProps<"article">, "draggable" | "onDragStart" | "onDragEnd" | "onPointerDown"> & { "data-before"?: boolean }) {
+  const [showActions, setShowActions] = useState(false);
   const days = daysSince(issue.statusSince);
   return (
     <article
@@ -50,6 +51,8 @@ function Card({ issue, current, busy, chats, actions, ...drag }: {
       aria-current={current || undefined}
       aria-busy={busy || undefined}
       data-busy={busy || undefined}
+      onPointerEnter={() => setShowActions(true)}
+      onFocus={() => setShowActions(true)}
       onClick={() => actions.select(issue)}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
@@ -68,10 +71,12 @@ function Card({ issue, current, busy, chats, actions, ...drag }: {
       >
         {issue.key}
       </button>
-      <span className="jira-card-actions" onClick={(event) => event.stopPropagation()}>
-        <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Start chat")} onClick={() => actions.chat(issue)}><MessageSquare /></Button>
-        <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Log time")} onClick={() => actions.log(issue)}><Clock /></Button>
-      </span>
+      {showActions && (
+        <span className="jira-card-actions" onClick={(event) => event.stopPropagation()}>
+          <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Start chat")} onClick={() => actions.chat(issue)}><MessageSquare /></Button>
+          <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Log time")} onClick={() => actions.log(issue)}><Clock /></Button>
+        </span>
+      )}
       <span className="jira-card-title">{issue.title}</span>
       {issue.epic && <EpicChip epic={issue.epic} />}
       {issue.labels.length > 0 && <span className="jira-card-meta">{issue.labels.join(", ")}</span>}

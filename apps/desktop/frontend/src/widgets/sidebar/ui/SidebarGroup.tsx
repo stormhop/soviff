@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useDroppable } from "@dnd-kit/core";
+import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { ChevronRight, Folders, MoreHorizontal, Pencil, Ungroup } from "lucide-react";
 import { msg } from "../../../shared/i18n/use-translate";
 import {
@@ -9,14 +9,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
-import { groupMembers, moveGroupToSpace, ungroupProjects } from "../model/project-groups";
+import { groupMembers, ungroupProjects } from "../model/project-groups";
 import { ProjectGroupDialog } from "./ProjectGroupDialog";
 import { SidebarDropIndicator } from "./SidebarDropIndicator";
 import { SpaceSubmenu } from "./SpaceSubmenu";
 import { rowMenu } from "./row-menu";
 import { reportError } from "./WorkspaceMenu";
 
-export function SidebarGroup({ rowKey, id, spaceId, name, count, expanded, toggle, dragging, into, before }: {
+export function SidebarGroup({ rowKey, id, spaceId, name, count, expanded, toggle, dragging, into, before, after }: {
   rowKey: string;
   id: string;
   spaceId: string;
@@ -27,18 +27,24 @@ export function SidebarGroup({ rowKey, id, spaceId, name, count, expanded, toggl
   dragging: boolean;
   into: boolean;
   before: boolean;
+  after: boolean;
 }) {
   const title = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const { setNodeRef } = useDroppable({ id: rowKey, disabled: !dragging });
+  const drag = useDraggable({ id: rowKey });
   const members = menu ? groupMembers(id) : [];
   const together = members.every((project) => (project.spaceId ?? "") === spaceId);
   const props = rowMenu(".ws-group", rowKey, menu);
   return (
     <div
       {...props.row}
-      ref={setNodeRef}
+      {...drag.listeners}
+      ref={(node) => {
+        setNodeRef(node);
+        drag.setNodeRef(node);
+      }}
       className="ws-group"
       data-drop-target={into || undefined}
       data-menu-open={menu || undefined}
@@ -48,6 +54,7 @@ export function SidebarGroup({ rowKey, id, spaceId, name, count, expanded, toggl
       }}
     >
       {before && <SidebarDropIndicator edge="top" />}
+      {after && <SidebarDropIndicator edge="bottom" />}
       <button
         ref={title}
         type="button"
@@ -82,7 +89,6 @@ export function SidebarGroup({ rowKey, id, spaceId, name, count, expanded, toggl
           </DropdownMenuItem>
           <SpaceSubmenu
             current={together ? spaceId : undefined}
-            move={(target) => void moveGroupToSpace(id, target).catch(reportError)}
             projectIds={members.map((project) => project.id)}
           />
           <DropdownMenuSeparator />

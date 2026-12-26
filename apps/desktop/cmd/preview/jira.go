@@ -117,8 +117,6 @@ func startFakeJira() error {
 		{key: "APP-9004", title: "Group rows in reports", status: "8", kind: "Story", user: "kim", entered: day(3)},
 	}
 	j.find("APP-9325").worklogs = []map[string]any{{"id": "50", "author": fakeUser("alex"), "started": weekStart(at).Add(9 * time.Hour).Format(jiraTime), "timeSpentSeconds": 1800, "comment": "Daily"}}
-	secrets := &previewSecrets{values: map[string]string{}}
-	tracker.DefaultSecretStore = secrets
 	if err := tracker.SaveJiraStore(context.Background(), tracker.JiraStore{Sites: []tracker.JiraAccount{{ID: "server:demo", SiteURL: j.url, Token: "preview-only", DisplayName: "jira.example.test · Alex Morgan", AccountID: "JIRAUSER1", AuthType: "server"}}}); err != nil {
 		return err
 	}
@@ -238,6 +236,10 @@ func (j *fakeJira) matches(issue *fakeIssue, jql string) bool {
 			}
 		case strings.HasPrefix(clause, "text ~ "):
 			if !strings.Contains(strings.ToLower(issue.key+" "+issue.title), strings.ToLower(strings.Trim(strings.TrimPrefix(clause, "text ~ "), `"`))) {
+				return false
+			}
+		case strings.HasPrefix(clause, "issuekey in ("):
+			if !strings.Contains(clause, `"`+issue.key+`"`) {
 				return false
 			}
 		case strings.HasPrefix(clause, "worklogAuthor"):

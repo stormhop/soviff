@@ -85,10 +85,27 @@ func (h *Harness) creationRoute(route string, r Request) (any, error) {
 		return map[string]any{"hooks": config, "error": message, "trusted": config.Hash != "" && config.Hash == p.TrustedSetupHash, "policy": p.SetupRunPolicy}, nil
 	case "workspace/create/preview":
 		w, err := h.newWorkspace(p, r, true)
+		if errors.Is(err, errGitLabBranchBusy) {
+			rows, listErr := h.db.Workspaces(p.ID)
+			if listErr != nil {
+				return nil, listErr
+			}
+			for _, row := range rows {
+				if row.Branch == r.BranchName && row.HiddenAt == nil && !row.IsArchived && !row.PathUnavailable {
+					return map[string]any{"workspaceId": row.ID, "name": row.DisplayName, "path": row.Path, "existing": true, "branch": row.Branch, "baseRef": row.Branch, "localRevision": row.Head}, nil
+				}
+			}
+		}
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"name": w.DisplayName, "branch": w.Branch, "path": w.Path, "existing": w.PreserveBranchOnDelete, "baseRef": w.BaseRef}, nil
+		result := map[string]any{"name": w.DisplayName, "branch": w.Branch, "path": w.Path, "existing": w.PreserveBranchOnDelete, "baseRef": w.BaseRef}
+		if r.Source.Kind == gitLabWorktree {
+			local, err := commitRef(p.Path, w.BaseRef)
+			result["needsFetch"] = !w.PreserveBranchOnDelete && err != nil
+			result["localRevision"] = local
+		}
+		return result, nil
 	case "workspace/create":
 		return h.newWorkspace(p, r, false)
 	case "workspace/create/cancel":
@@ -174,7 +191,7 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 		}
 	}
 	var linked *model.WorkspaceAttachment
-	if r.Source.Kind == "smart" || slices.Contains([]string{"github", "gitlab", "jira"}, r.Source.Kind) {
+	if r.Source.Kind == "smart" || slices.Contains([]string{"github", "gitlab", "jira", gitLabWorktree}, r.Source.Kind) {
 		linked = workspaces.LinkedSource(r.Source.Value)
 		if linked != nil {
 			name = linked.Identifier
@@ -190,6 +207,12 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 	existing := false
 	switch r.Source.Kind {
 	case "", "smart", "name", "orchestration", "github", "gitlab", "jira":
+	case gitLabWorktree:
+		var err error
+		existing, r.BaseRef, err = gitLabWorktreeSource(p.Path, linked, branch, r.ExpectedSHA)
+		if err != nil {
+			return w, err
+		}
 	case "branch":
 		value := r.Source.Value
 		if value == "" || strings.HasPrefix(value, "-") {
@@ -250,7 +273,11 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 			used[row.Branch] = true
 		}
 	}
-	if existing && used[branch] {
+	fixedBranch := existing || r.Source.Kind == gitLabWorktree
+	if fixedBranch && used[branch] {
+		if r.Source.Kind == gitLabWorktree {
+			return w, errGitLabBranchBusy
+		}
 		return w, fmt.Errorf("Branch %q is already checked out in another workspace", branch)
 	}
 	var path, candidate string
@@ -261,10 +288,10 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 		}
 		path = filepath.Join(parent, slug+suffix)
 		candidate = branch
-		if !existing {
+		if !fixedBranch {
 			candidate += suffix
 		}
-		if reserved[path] || !existing && used[candidate] {
+		if reserved[path] || !fixedBranch && used[candidate] {
 			continue
 		}
 		if _, err := os.Lstat(path); err == nil {
@@ -272,7 +299,7 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 		} else if !os.IsNotExist(err) {
 			return w, err
 		}
-		if !existing {
+		if !fixedBranch {
 			if _, err := git(p.Path, "show-ref", "--verify", "--quiet", "refs/heads/"+candidate); err == nil {
 				continue
 			}
@@ -300,7 +327,7 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 	w.CreationSource = r.Source.Kind
 	w.BranchNameIsUserChosen = r.BranchName != ""
 	w.SetupLog = filepath.Join(h.store.Dir, "setup-logs", w.ID+".log")
-	if !existing {
+	if !fixedBranch {
 		if err := validateWorktreeBase(p.Path, cmp.Or(w.BaseRef, p.WorktreeBaseRef)); err != nil {
 			return w, err
 		}
@@ -365,7 +392,12 @@ func (h *Harness) prepareWorkspace(ctx context.Context, p model.Project, w model
 					head = w.Head
 				}
 			} else {
-				head, err = workspaces.AddWorktree(ctx, p, w, gitWithContext)
+				if w.CreationSource == gitLabWorktree {
+					err = prepareGitLabWorktree(ctx, p.Path, w)
+				}
+				if err == nil {
+					head, err = workspaces.AddWorktree(ctx, p, w, gitWithContext)
+				}
 			}
 			h.gitWrites.Delete(p.Path)
 		}

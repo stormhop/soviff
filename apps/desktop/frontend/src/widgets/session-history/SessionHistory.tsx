@@ -13,7 +13,7 @@ import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { agentKind } from "../../entities/provider/model/types";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { ProjectBadge } from "../../entities/project/ui/ProjectBadge";
-import { useActiveSpace } from "../../entities/space/model/spaces";
+import { spaceName, useActiveSpace } from "../../entities/space/model/spaces";
 import { useThreadsStore } from "../../entities/session/model/threads-store";
 import type { ThreadSnapshot } from "../../entities/session/model/types";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
@@ -518,7 +518,7 @@ export function SessionHistory({ ws }: { ws: string }) {
   const scopes = [
     { id: "workspace", label: msg("Current workspace") },
     { id: "project", label: projects[currentProject ?? ""]?.displayName || msg("Current project") },
-    ...(space ? [{ id: "space", label: space.name }] : []),
+    ...(space ? [{ id: "space", label: spaceName(space) }] : []),
     { id: "all", label: msg("All projects") },
     ...Object.values(projects)
       .filter((project) => project.id !== currentProject)

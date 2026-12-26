@@ -249,9 +249,12 @@ describe("saved Jira presets", () => {
     const matches = findIssueWorkspaces(issue, [
       { id: "w1", branch: "feat/eng-7", isArchived: false },
       { id: "w2", branch: "feat/eng-7-old", isArchived: true },
+      { id: "w4", branch: "11.1/ENG-71", isArchived: false },
+      { id: "w5", branch: "feat/MYENG-7", isArchived: false },
+      { id: "w6", branch: "feat/ENG-7_fix", isArchived: false },
       { id: "w3", linkedItems: [{ identifier: "ENG-7" }], isArchived: false },
     ]);
-    expect(matches.map((w) => w.id)).toEqual(["w1", "w3"]);
+    expect(matches.map((w) => w.id)).toEqual(["w1", "w6", "w3"]);
   });
 });
 

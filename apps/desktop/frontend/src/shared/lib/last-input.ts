@@ -1,4 +1,5 @@
 let last: "keys" | "mouse" | "touch" = "mouse";
+let pointerFocus = false;
 
 if (typeof window !== "undefined") {
   const root = document.documentElement;
@@ -9,6 +10,7 @@ if (typeof window !== "undefined") {
     root.dataset.pointerFocus = "";
   }, options);
   window.addEventListener("keydown", ({ key, metaKey, ctrlKey, altKey }) => {
+    pointerFocus = "pointerFocus" in root.dataset;
     if (metaKey || ctrlKey || altKey) return;
     last = "keys";
     if (key === "Tab" || key.startsWith("Arrow")) delete root.dataset.pointerFocus;
@@ -17,4 +19,5 @@ if (typeof window !== "undefined") {
 }
 
 export const usingKeyboard = () => last === "keys";
+export const focusedByPointer = () => pointerFocus;
 export const usingTouch = () => last === "touch";

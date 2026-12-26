@@ -38,6 +38,7 @@ type acpSession struct {
 	id          acp.SessionId
 	options     []acp.SessionConfigOption
 	modelOption acp.SessionConfigId
+	goal        promptGoal
 	replay      bool
 
 	mu          sync.Mutex
@@ -225,7 +226,11 @@ func (s *acpSession) setConfigOption(ctx context.Context, id acp.SessionConfigId
 	return res.ConfigOptions, err
 }
 
-func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
+func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) (turnErr error) {
+	if in.Goal != nil {
+		s.goal.start(s.sink, in.Goal.Objective)
+		defer func() { s.goal.finish(s.sink, turnErr) }()
+	}
 	modelID, variant := in.Model, false
 	confirmed := true
 	if s.cfg.Antigravity {

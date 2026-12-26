@@ -15,7 +15,7 @@ import { SelectField } from "../../../shared/ui/select";
 import { Switch } from "../../../shared/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../shared/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../shared/ui/tooltip";
-import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
+import { useTaskWorkspaces } from "../use-task-workspaces";
 import { cn } from "@/lib/utils";
 import { msg } from "../../../shared/i18n/use-translate";
 import { jiraApi } from "./api";
@@ -72,7 +72,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
   chatsFor: ReturnType<typeof useIssueChats>;
   actions: JiraIssueActions;
 }) {
-  const workspacesById = useWorkspacesStore((s) => s.byId);
+  const workspaces = useTaskWorkspaces();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [tab, setTab] = useState<JiraTabFilter>(view === "board" ? "all" : "assigned");
   const [favouriteFilterId, setFavouriteFilterId] = useState<string>("");
@@ -113,7 +113,6 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
 
   const favouriteFiltersQuery = useQuery({
     queryKey: ["jira-favourite-filters", siteId],
-    enabled: siteId !== "all",
     staleTime: 120_000,
     queryFn: ({ signal }) => jiraApi.listFavouriteFilters(siteId || undefined, signal),
   });
@@ -165,12 +164,10 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
 
   const statusOrderQuery = useQuery({
     queryKey: ["jira-status-order", siteId, projectKey],
-    enabled: Boolean(projectKey) && siteId !== "all",
+    enabled: Boolean(projectKey),
     staleTime: 300_000,
     queryFn: ({ signal }) => jiraApi.getProjectStatusOrder(projectKey, siteId || undefined, signal),
   });
-
-  const workspaces = useMemo(() => Object.values(workspacesById), [workspacesById]);
 
   const issues = useMemo(() => {
     const raw = loadedIssues;
@@ -246,7 +243,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
     setSelectedStatuses(preset.statuses ?? []);
     setCurrentSprint(Boolean(preset.currentSprint));
     setSearchInput(preset.query ?? "");
-    setFavouriteFilterId(siteId === "all" ? "" : (preset.favouriteFilterId ?? ""));
+    setFavouriteFilterId(preset.favouriteFilterId ?? "");
     setSavedOpen(false);
   }
 
@@ -310,82 +307,80 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                   />
                   <span>{msg("Current sprint")}</span>
                 </label>
-                {siteId !== "all" && (
-                  <Popover open={favouritesOpen} onOpenChange={setFavouritesOpen}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <PopoverTrigger asChild>
-                          <Button
-                            variant={favouriteFilterId ? "secondary" : "outline"}
-                            size="toolbar"
-                            aria-label={
-                              activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")
-                            }
-                            className="max-w-44"
-                          >
-                            <Star
-                              className={cn(
-                                "size-3.5 shrink-0",
-                                favouriteFilterId && "fill-current text-status-warning-text",
-                              )}
-                            />
-                            <span className="truncate @max-[54rem]/rail-page:hidden">
-                              {activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")}
-                            </span>
-                          </Button>
-                        </PopoverTrigger>
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom" sideOffset={6}>
-                        {activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")}
-                      </TooltipContent>
-                    </Tooltip>
-                    <PopoverContent align="end" className="w-[240px] p-1">
-                      {favouriteFilterId ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFavouriteFilterId("");
-                            setFavouritesOpen(false);
-                          }}
-                          className="mb-1 flex w-full items-center gap-1.5 rounded-sm px-2 py-1 text-left text-2xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                <Popover open={favouritesOpen} onOpenChange={setFavouritesOpen}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant={favouriteFilterId ? "secondary" : "outline"}
+                          size="toolbar"
+                          aria-label={
+                            activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")
+                          }
+                          className="max-w-44"
                         >
-                          <X className="size-3" />
-                          {msg("Clear filter")}
-                        </button>
-                      ) : null}
-                      {favouriteFiltersQuery.isLoading ? (
-                        <div className="loading-cue flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
-                          <Loader2 className="size-3.5 animate-spin" />
-                          {msg("Loading…")}
-                        </div>
-                      ) : favouriteFilters.length === 0 ? (
-                        <p className="px-2 py-2 text-xs text-muted-foreground">
-                          {msg("No favourite filters")}
-                        </p>
-                      ) : (
-                        favouriteFilters.map((flt) => {
-                          const active = favouriteFilterId === flt.id;
-                          return (
-                            <button
-                              key={flt.id}
-                              type="button"
-                              onClick={() => {
-                                setFavouriteFilterId(active ? "" : flt.id);
-                                setFavouritesOpen(false);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
-                            >
-                              <Check
-                                className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-0")}
-                              />
-                              <span className="truncate">{flt.name}</span>
-                            </button>
-                          );
-                        })
-                      )}
-                    </PopoverContent>
-                  </Popover>
-                )}
+                          <Star
+                            className={cn(
+                              "size-3.5 shrink-0",
+                              favouriteFilterId && "fill-current text-status-warning-text",
+                            )}
+                          />
+                          <span className="truncate @max-[54rem]/rail-page:hidden">
+                            {activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")}
+                          </span>
+                        </Button>
+                      </PopoverTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      {activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")}
+                    </TooltipContent>
+                  </Tooltip>
+                  <PopoverContent align="end" className="w-[240px] p-1">
+                    {favouriteFilterId ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFavouriteFilterId("");
+                          setFavouritesOpen(false);
+                        }}
+                        className="mb-1 flex w-full items-center gap-1.5 rounded-sm px-2 py-1 text-left text-2xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                      >
+                        <X className="size-3" />
+                        {msg("Clear filter")}
+                      </button>
+                    ) : null}
+                    {favouriteFiltersQuery.isLoading ? (
+                      <div className="loading-cue flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
+                        <Loader2 className="size-3.5 animate-spin" />
+                        {msg("Loading…")}
+                      </div>
+                    ) : favouriteFilters.length === 0 ? (
+                      <p className="px-2 py-2 text-xs text-muted-foreground">
+                        {msg("No favourite filters")}
+                      </p>
+                    ) : (
+                      favouriteFilters.map((flt) => {
+                        const active = favouriteFilterId === flt.id;
+                        return (
+                          <button
+                            key={flt.id}
+                            type="button"
+                            onClick={() => {
+                              setFavouriteFilterId(active ? "" : flt.id);
+                              setFavouritesOpen(false);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
+                          >
+                            <Check
+                              className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-0")}
+                            />
+                            <span className="truncate">{flt.name}</span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </PopoverContent>
+                </Popover>
 
                 <Popover open={savedOpen} onOpenChange={setSavedOpen}>
                   <Tooltip>
@@ -557,6 +552,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
               <RailPageScroll
                 ref={setIssueViewport}
                 data-stale={stale || undefined}
+                inert={stale}
                 className={
                   view === "board"
                     ? "flex min-h-0 flex-1 flex-col overflow-hidden"
@@ -619,7 +615,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                     issues={issues}
                     columns={columns}
                     selected={selected}
-                    movable={siteId !== "all" && !stale}
+                    movable={!stale}
                     move={move}
                     chatsFor={chatsFor}
                     actions={actions}
@@ -638,7 +634,6 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                     chatsFor={chatsFor}
                     getIssueWorkspaces={(issue) => findIssueWorkspaces(issue, workspaces)}
                     statusOrder={statusOrderQuery.data}
-                    showSiteContext={siteId === "all"}
                   />
                 )}
               </RailPageScroll>

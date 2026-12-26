@@ -30,6 +30,7 @@ func (a *FakeAdapter) Capabilities(modelName string) Capabilities {
 		Compact:       true,
 		Images:        true,
 		Rollback:      true,
+		Goal:          true,
 	}
 }
 

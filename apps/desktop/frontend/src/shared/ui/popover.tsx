@@ -15,6 +15,7 @@ const tones = {
 };
 
 export const Popover = Radix.Root;
+export const PopoverAnchor = Radix.Anchor;
 export const PopoverTrigger = Radix.Trigger;
 
 function scrollerAt(target: EventTarget | null, limit: HTMLElement) {

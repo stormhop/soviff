@@ -175,8 +175,14 @@ func (c Client) ListIssuePage(ctx context.Context, projectKey, filter, query str
 	return out, next, nil
 }
 
-func (c Client) search(ctx context.Context, jql string, fields []string, limit int, cursor string) ([]map[string]any, string, error) {
+func (c Client) search(ctx context.Context, jql string, fields []string, limit int, cursor string, expand ...string) ([]map[string]any, string, error) {
 	body := map[string]any{"jql": jql, "maxResults": limit, "fields": fields}
+	if len(expand) > 0 {
+		body["expand"] = strings.Join(expand, ",")
+		if c.AuthType == "server" {
+			body["expand"] = expand
+		}
+	}
 	path := "/rest/api/3/search/jql"
 	start := 0
 	if c.AuthType == "server" {
@@ -226,7 +232,8 @@ func (c Client) GetIssue(ctx context.Context, key, siteID, siteName string) (Iss
 		epic <- res.Fields
 	}()
 	var raw map[string]any
-	path := c.apiPrefix() + "/issue/" + url.PathEscape(key) + "?fields=" + url.QueryEscape(strings.Join(jiraSearchFields, ","))
+	fields := append(append([]string(nil), jiraSearchFields...), "attachment")
+	path := c.apiPrefix() + "/issue/" + url.PathEscape(key) + "?fields=" + url.QueryEscape(strings.Join(fields, ","))
 	if err := c.Request(ctx, "GET", path, nil, &raw); err != nil {
 		return Issue{}, err
 	}

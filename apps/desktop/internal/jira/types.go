@@ -52,6 +52,13 @@ type User struct {
 	AvatarURL   string `json:"avatarUrl,omitempty"`
 }
 
+type Attachment struct {
+	ID       string `json:"id"`
+	Filename string `json:"filename"`
+	MIMEType string `json:"mimeType"`
+	Size     int64  `json:"size"`
+}
+
 type Priority struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
@@ -91,36 +98,37 @@ type ParentRef struct {
 }
 
 type Issue struct {
-	ID                       string     `json:"id"`
-	Key                      string     `json:"key"`
-	SiteID                   string     `json:"siteId,omitempty"`
-	SiteName                 string     `json:"siteName,omitempty"`
-	Title                    string     `json:"title"`
-	Description              string     `json:"description,omitempty"`
-	URL                      string     `json:"url"`
-	Project                  Project    `json:"project"`
-	IssueType                IssueType  `json:"issueType"`
-	Status                   Status     `json:"status"`
-	Labels                   []string   `json:"labels"`
-	Assignee                 *User      `json:"assignee,omitempty"`
-	Reporter                 *User      `json:"reporter,omitempty"`
-	Priority                 *Priority  `json:"priority,omitempty"`
-	Parent                   *ParentRef `json:"parent,omitempty"`
-	Sprint                   string     `json:"sprint,omitempty"`
-	StoryPoints              *float64   `json:"storyPoints,omitempty"`
-	Epic                     *ParentRef `json:"epic,omitempty"`
-	Components               []string   `json:"components,omitempty"`
-	FixVersions              []string   `json:"fixVersions,omitempty"`
-	AffectsVersions          []string   `json:"affectsVersions,omitempty"`
-	Resolution               string     `json:"resolution,omitempty"`
-	Watchers                 int        `json:"watchers,omitempty"`
-	Flagged                  bool       `json:"flagged,omitempty"`
-	StatusSince              string     `json:"statusSince,omitempty"`
-	TimeSpentSeconds         *int       `json:"timeSpentSeconds,omitempty"`
-	OriginalEstimateSeconds  *int       `json:"originalEstimateSeconds,omitempty"`
-	RemainingEstimateSeconds *int       `json:"remainingEstimateSeconds,omitempty"`
-	UpdatedAt                string     `json:"updatedAt"`
-	CreatedAt                string     `json:"createdAt"`
+	ID                       string       `json:"id"`
+	Key                      string       `json:"key"`
+	SiteID                   string       `json:"siteId,omitempty"`
+	SiteName                 string       `json:"siteName,omitempty"`
+	Title                    string       `json:"title"`
+	Description              string       `json:"description,omitempty"`
+	URL                      string       `json:"url"`
+	Project                  Project      `json:"project"`
+	IssueType                IssueType    `json:"issueType"`
+	Status                   Status       `json:"status"`
+	Labels                   []string     `json:"labels"`
+	Assignee                 *User        `json:"assignee,omitempty"`
+	Reporter                 *User        `json:"reporter,omitempty"`
+	Priority                 *Priority    `json:"priority,omitempty"`
+	Parent                   *ParentRef   `json:"parent,omitempty"`
+	Sprint                   string       `json:"sprint,omitempty"`
+	StoryPoints              *float64     `json:"storyPoints,omitempty"`
+	Epic                     *ParentRef   `json:"epic,omitempty"`
+	Components               []string     `json:"components,omitempty"`
+	FixVersions              []string     `json:"fixVersions,omitempty"`
+	AffectsVersions          []string     `json:"affectsVersions,omitempty"`
+	Resolution               string       `json:"resolution,omitempty"`
+	Watchers                 int          `json:"watchers,omitempty"`
+	Flagged                  bool         `json:"flagged,omitempty"`
+	StatusSince              string       `json:"statusSince,omitempty"`
+	TimeSpentSeconds         *int         `json:"timeSpentSeconds,omitempty"`
+	OriginalEstimateSeconds  *int         `json:"originalEstimateSeconds,omitempty"`
+	RemainingEstimateSeconds *int         `json:"remainingEstimateSeconds,omitempty"`
+	UpdatedAt                string       `json:"updatedAt"`
+	CreatedAt                string       `json:"createdAt"`
+	Attachments              []Attachment `json:"attachments,omitempty"`
 }
 
 type Comment struct {
@@ -137,18 +145,24 @@ type LabelOperations struct {
 }
 
 type IssueUpdate struct {
-	Fields            map[string]any   `json:"fields,omitempty"`
-	LabelOperations   *LabelOperations `json:"labelOperations,omitempty"`
-	Title             *string          `json:"title,omitempty"`
-	Description       *string          `json:"description,omitempty"`
-	Labels            *[]string        `json:"labels,omitempty"`
-	AssigneeAccountID *string          `json:"assigneeAccountId,omitempty"`
-	ClearAssignee     bool             `json:"clearAssignee,omitempty"`
-	PriorityID        *string          `json:"priorityId,omitempty"`
-	ClearPriority     bool             `json:"clearPriority,omitempty"`
-	TransitionID      string           `json:"transitionId,omitempty"`
-	TransitionFields  map[string]any   `json:"transitionFields,omitempty"`
-	TransitionComment string           `json:"transitionComment,omitempty"`
+	Fields            map[string]any             `json:"fields,omitempty"`
+	FieldOperations   map[string]FieldOperations `json:"fieldOperations,omitempty"`
+	LabelOperations   *LabelOperations           `json:"labelOperations,omitempty"`
+	Title             *string                    `json:"title,omitempty"`
+	Description       *string                    `json:"description,omitempty"`
+	Labels            *[]string                  `json:"labels,omitempty"`
+	AssigneeAccountID *string                    `json:"assigneeAccountId,omitempty"`
+	ClearAssignee     bool                       `json:"clearAssignee,omitempty"`
+	PriorityID        *string                    `json:"priorityId,omitempty"`
+	ClearPriority     bool                       `json:"clearPriority,omitempty"`
+	TransitionID      string                     `json:"transitionId,omitempty"`
+	TransitionFields  map[string]any             `json:"transitionFields,omitempty"`
+	TransitionComment string                     `json:"transitionComment,omitempty"`
+}
+
+type FieldOperations struct {
+	Add    []any `json:"add,omitempty"`
+	Remove []any `json:"remove,omitempty"`
 }
 
 type CreateIssueArgs struct {

@@ -25,11 +25,22 @@ Type `/` to see what the current agent supports. The most useful ones:
 | --- | --- |
 | `/plan` | Plan first and wait for your approval |
 | `/compact` | Shorten the conversation to free context |
+| `/goal` | Keep working until the goal you describe is met |
 | `/clear` | Open a new conversation |
 | `/fork` | Continue from the last turn in a separate chat |
 | `/btw` | Ask a side question without disturbing the main chat |
 | `/init` | Create an instructions file for the project |
 | `/handoff` | Continue with another agent |
+| `/diff` | Show the changes in the workspace |
+| `/copy` | Copy the latest answer |
+| `/rename` | Rename the chat, for example `/rename Release checks` |
+| `/usage` | Open token usage |
+
+## Set a goal
+
+Type `/goal` and describe the result, for example `/goal all tests pass and the changelog is updated`. Codex, Claude and Antigravity keep working on it without waiting for your next message.
+
+The goal stays above the message field. Pause it to stop the agent, then resume, edit or clear it. `/goal pause`, `/goal resume` and `/goal clear` do the same. A new goal typed during a turn starts after that turn.
 
 ## Choose a model and effort
 

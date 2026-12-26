@@ -111,6 +111,9 @@ func (a *API) admission(ctx context.Context, route string, req Request) (any, er
 			projects = append(projects, p)
 		}
 		imported, err := a.Harness.db.ImportProjects(projects)
+		for i := 0; err == nil && i < len(imported); i++ {
+			imported[i], err = a.placeProject(imported[i])
+		}
 		if err == nil {
 			a.enrichProjectIcons(imported, true)
 		}
@@ -137,7 +140,11 @@ func (a *API) admission(ctx context.Context, route string, req Request) (any, er
 		if err := a.Harness.db.AddProject(project); err != nil {
 			return nil, err
 		}
-		return a.Harness.db.ProjectAtPath(dest)
+		added, err := a.Harness.db.ProjectAtPath(dest)
+		if err != nil {
+			return nil, err
+		}
+		return a.placeProject(added)
 	}
 	spec := pty.Spec{ID: uuid.NewString(), WorkspaceID: "onboarding", Cwd: a.Store.Dir}
 	switch route {

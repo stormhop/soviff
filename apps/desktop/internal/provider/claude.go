@@ -28,11 +28,11 @@ func NewClaudeAdapter() *ClaudeAdapter { return &ClaudeAdapter{} }
 func (*ClaudeAdapter) ID() string { return "claude" }
 
 func (*ClaudeAdapter) Capabilities(string) Capabilities {
-	return Capabilities{Modes: []string{"ask", "accept-edits", "full-access", "own"}, Approvals: true, Interrupt: true, Resume: true, StreamText: true, Usage: true, ContextWindow: true, Cost: true, Plan: true, Compact: true, Images: true}
+	return Capabilities{Modes: []string{"ask", "accept-edits", "full-access", "own"}, Approvals: true, Interrupt: true, Resume: true, StreamText: true, Usage: true, ContextWindow: true, Cost: true, Plan: true, Compact: true, Images: true, Goal: true}
 }
 
 func (*ClaudeAdapter) Open(_ context.Context, cfg SessionConfig, sink Sink) (Session, error) {
-	return &claudeSession{cfg: cfg, sink: sink, remoteID: cfg.RemoteID}, nil
+	return &claudeSession{cfg: cfg, sink: sink, remoteID: cfg.RemoteID, goal: promptGoal{goal: cfg.Goal}}, nil
 }
 
 type claudeSession struct {
@@ -62,6 +62,7 @@ type claudeSession struct {
 	agents       map[string]*claudeAgent
 	detached     map[string]*claudeDetached
 	agentTimer   *time.Timer
+	goal         promptGoal
 }
 
 func (s *claudeSession) ProcessLiveness() string {
@@ -722,6 +723,13 @@ func (s *claudeSession) finishRun(run *claudeRun, err error, closeProc bool) {
 		run.watchdog.Stop()
 	}
 	run.turn.finishOpenItems()
+	if run.turn.worked || err != nil || run.interrupting {
+		goalErr := err
+		if run.interrupting {
+			goalErr = context.Canceled
+		}
+		s.goal.finish(s.sink, goalErr)
+	}
 	s.flushAgents()
 	s.mu.Lock()
 	if s.run == run {

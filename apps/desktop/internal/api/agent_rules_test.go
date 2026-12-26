@@ -147,7 +147,7 @@ func TestJiraCommands(t *testing.T) {
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
-	if _, err := h.cliJira(t.Context(), "comment", orchestration.Flags{"key": "APP-1", "body": "x"}); err == nil {
-		t.Fatal("Jira changes must be off by default")
+	if _, err := h.cliJira(t.Context(), "missing", "comment", orchestration.Flags{"key": "APP-1", "body": "x"}); err == nil {
+		t.Fatal("Jira needs a chat in a project")
 	}
 }

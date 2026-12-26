@@ -9,14 +9,42 @@ import (
 	"strings"
 )
 
+type Person struct {
+	Login     string `json:"login"`
+	Name      string `json:"name"`
+	AvatarURL string `json:"avatar_url"`
+}
+
+func (p Person) AddTo(task *Task) {
+	if p.Login == "" || p.AvatarURL == "" && p.Name == "" {
+		return
+	}
+	if task.Participants == nil {
+		task.Participants = map[string]Participant{}
+	}
+	profile := task.Participants[p.Login]
+	if p.Name != "" {
+		profile.Name = p.Name
+	}
+	if p.AvatarURL != "" {
+		profile.AvatarURL = p.AvatarURL
+	}
+	task.Participants[p.Login] = profile
+}
+
 type IssueFilter struct {
 	State    string `json:"state"`
 	Assignee string `json:"assignee"`
 	Label    string `json:"label"`
+	PerPage  int    `json:"-"`
 }
 
 func Inbox(ctx context.Context, query string, page int, issues bool) ([]Task, error) {
-	q := url.Values{"q": {query}, "per_page": {"30"}, "page": {strconv.Itoa(page)}, "sort": {"updated"}}
+	return SortedInbox(ctx, query, "updated", "desc", page, issues)
+}
+
+func SortedInbox(ctx context.Context, query, sort, order string, page int, issues bool) ([]Task, error) {
+	q := url.Values{"q": {query}, "per_page": {"30"}, "page": {strconv.Itoa(page)}, "sort": {sort}, "order": {order}}
 	data, err := Run(ctx, "", "api", "search/issues?"+q.Encode())
 	if err != nil {
 		return nil, err
@@ -28,9 +56,15 @@ func Inbox(ctx context.Context, query string, page int, issues bool) ([]Task, er
 			Draft              bool
 			URL                string `json:"html_url"`
 			Updated            string `json:"updated_at"`
-			User               struct{ Login string }
-			Labels             []taskLabel
-			Assignees          []struct{ Login string }
+			Created            string `json:"created_at"`
+			Comments           *int
+			Milestone          *struct{ Title string }
+			PR                 *struct {
+				Merged *string `json:"merged_at"`
+			} `json:"pull_request"`
+			User      Person
+			Labels    []taskLabel
+			Assignees []Person
 		}
 	}
 	if err = json.Unmarshal(data, &res); err != nil {
@@ -52,13 +86,21 @@ func Inbox(ctx context.Context, query string, page int, issues bool) ([]Task, er
 			continue
 		}
 		repo := full[:i]
-		row := Task{Provider: "GitHub", Repo: repo, Author: v.User.Login, Number: v.Number, ID: fmt.Sprintf("#%d", v.Number), Title: v.Title, URL: v.URL, Body: v.Body, State: v.State, Updated: v.Updated, Kind: kind}
+		row := Task{Provider: "GitHub", Repo: repo, Author: v.User.Login, Number: v.Number, ID: fmt.Sprintf("#%d", v.Number), Title: v.Title, URL: v.URL, Body: v.Body, State: v.State, Updated: v.Updated, Kind: kind, Created: v.Created, NotesCount: v.Comments}
 		if v.Draft && !issues {
 			row.State = "Draft"
 		}
+		if v.PR != nil && v.PR.Merged != nil {
+			row.State = "merged"
+		}
+		if v.Milestone != nil {
+			row.Milestone = v.Milestone.Title
+		}
+		v.User.AddTo(&row)
 		row.setLabels(v.Labels)
 		for _, user := range v.Assignees {
 			row.Assignees = append(row.Assignees, user.Login)
+			user.AddTo(&row)
 		}
 		rows = append(rows, row)
 	}
