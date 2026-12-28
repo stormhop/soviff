@@ -1,6 +1,6 @@
 ---
 title: "Jira"
-description: "Use boards and sprints, edit issues and start workspaces from them."
+description: "Use boards and sprints, edit issues and start chats from them."
 ---
 
 ## Connect
@@ -22,9 +22,15 @@ Open **Jira** in the sidebar. Choose a project, board and sprint. Filter by assi
 
 Drag a card to change its status. Soviff follows your workflow and asks for required fields. On boards with ranking you can also change the order.
 
+Cards show the summary first. The issue type and key are at the bottom, next to the priority, estimate and assignee. Hover a card or focus it with the keyboard to start a chat or log time.
+
 ## Issues
 
 Select a card to keep the board in view. Click the issue key to open the full page. Use the pencil in the panel or **Edit** on the full page to find a field by name or key. Your Jira permissions and the issue workflow determine what you can change. Some lists only allow adding or removing values. Check the rich formatting warning before replacing a formatted description.
+
+Double-click the description in the preview or full issue, or choose its pencil button. Use the toolbar to format text, lists, quotes, code and links. **Preview** shows the result. Choose **Save** or press `⌘Enter` on macOS or `Ctrl+Enter` on Windows. Press `Esc` to cancel. A failed save keeps the draft open. If someone else changed the description, copy your draft before reopening the editor.
+
+On the full page, collapse sections to keep the information you need beside the discussion. Select the assignee or priority to edit it directly.
 
 Open an image under **Jira attachments** to see it at a larger size. Use **Retry attachment** if loading fails. Image previews are limited to 10 MiB. Open the original issue in Jira for other files.
 

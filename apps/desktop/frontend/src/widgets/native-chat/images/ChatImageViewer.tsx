@@ -5,7 +5,7 @@ import {
   Check, ChevronLeft, ChevronRight, Copy, Download, FileCode2, FileText, Link, Loader2, Maximize, MessageSquarePlus, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { api } from "../../../shared/api/client";
-import { msg } from "../../../shared/i18n/use-translate";
+import { msg, useTranslate } from "../../../shared/i18n/use-translate";
 import { copyText } from "../../../shared/lib/clipboard";
 import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
@@ -24,7 +24,7 @@ export function useChatImage(image: ChatImage, thread?: TranscriptThread | null)
   const request = { workspaceId: thread?.workspaceId, threadId: thread?.id, id: image.itemId, text: image.path };
   const query = useQuery({
     queryKey: ["chat-image", request],
-    enabled: Boolean(image.path && request.workspaceId && !image.video),
+    enabled: Boolean(image.path && request.threadId && !image.video),
     staleTime: 30000,
     gcTime: 5000,
     retry: false,
@@ -33,8 +33,8 @@ export function useChatImage(image: ChatImage, thread?: TranscriptThread | null)
       return `data:${file.mimeType};base64,${file.content}`;
     },
   });
-  const video = image.video && image.path && thread?.workspaceId
-    ? "/api/fs/chat-video?" + new URLSearchParams({ workspaceId: thread.workspaceId, threadId: thread.id, id: image.itemId, text: image.path })
+  const video = image.video && image.path && thread?.id
+    ? "/api/fs/chat-video?" + new URLSearchParams({ workspaceId: thread.workspaceId || "", threadId: thread.id, id: image.itemId, text: image.path })
     : undefined;
   return { src: image.src || video || query.data, loading: query.isLoading };
 }
@@ -106,6 +106,7 @@ function Tool({ label, hint, action, pressed, children }: {
 }
 
 function CopyTools({ image, path, url }: { image?: ImageControls["image"]; path?: string; url?: string }) {
+  const { msg } = useTranslate();
   const destination = path || url;
   const [status, setStatus] = useState<"image" | "link" | "error">();
   useEffect(() => {
@@ -145,6 +146,7 @@ export function ChatImageViewer({ images, start, thread, onAddNotes, onClose }: 
   onAddNotes?: AddNotes;
   onClose: () => void;
 }) {
+  const { msg } = useTranslate();
   const [index, setIndex] = useState(start);
   const [annotating, setAnnotating] = useState(false);
   const [notes, setNotes] = useState<MediaNote[]>([]);

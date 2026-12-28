@@ -223,7 +223,9 @@ async function run() {
     await dialog.getByRole("button", { name: "new ×", exact: true }).click();
     await labels.click();
     await page.getByRole("option", { name: "new", exact: true }).click();
-    await dialog.getByLabel("Keywords", { exact: true }).pressSequentially("exact, final");
+    const keywords = dialog.getByLabel("Keywords", { exact: true });
+    await keywords.pressSequentially("exact, final");
+    assert.equal(await keywords.inputValue(), "exact, final");
     await dialog.getByRole("button", { name: /Save changes/ }).click();
     await dialog.waitFor({ state: "hidden" });
     assert.equal(updates.length, 1);

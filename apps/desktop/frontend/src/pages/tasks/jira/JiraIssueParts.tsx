@@ -1,5 +1,5 @@
-import { Bone, SkeletonRows } from "../../../shared/ui/skeleton";
-import { useEffect, useState } from "react";
+import { SkeletonRows } from "../../../shared/ui/skeleton";
+import { useContext, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, LoaderCircle, PanelRight, Paperclip, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { chatDisplayTitle } from "../../../entities/provider/model/types";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { openTarget, reportError } from "../../../shared/api/activity";
+import { TaskSpace } from "../use-task-workspaces";
 import { showTaskChat } from "../task-chat";
 import { Hint } from "../../../shared/ui/Hint";
 import { useActiveSpace } from "../../../entities/space/model/spaces";
@@ -46,6 +47,7 @@ export function IssueChats({ chats }: { chats: readonly Thread[] }) {
   const workspaces = useWorkspacesStore((state) => state.byId);
   const projects = useProjectsStore((state) => state.byId);
   const space = useActiveSpace();
+  const previewSpace = useContext(TaskSpace);
   return (
     <div className="-mx-2 grid">
       {chats.map((chat) => {
@@ -57,7 +59,7 @@ export function IssueChats({ chats }: { chats: readonly Thread[] }) {
             <span className="min-w-0 flex-1 truncate">{chatDisplayTitle(chat.title)}</span>
             <small>{projects[workspace?.projectId ?? ""]?.displayName}</small>
           </button>
-          {!tasksWindow && workspace && (!space || projects[workspace.projectId]?.spaceId === space.id) && (
+          {!tasksWindow && !previewSpace && workspace && (!space || projects[workspace.projectId]?.spaceId === space.id) && (
             <Hint label={msg("Open beside")}>
               <Button size="icon-xs" variant="ghost-muted" aria-label={msg("Open beside")} onClick={() => void showTaskChat(chat, true).catch(reportError)}>
                 <PanelRight />
@@ -79,14 +81,6 @@ export function IssueLoadError({ error, onRetry }: { error: unknown; onRetry: ()
       <RefreshButton variant="outline" size="xs" onRefresh={onRetry}>{msg("Retry")}</RefreshButton>
     </div>
   );
-}
-
-export function IssueDescription({ issue, loading }: { issue: JiraIssue; loading: boolean }) {
-  if (loading && !issue.description)
-    return <div className="loading-cue grid gap-2" role="status" aria-label={msg("Loading…")}><Bone className="h-3 w-full" /><Bone className="h-3 w-11/12" /><Bone className="h-3 w-3/5" /></div>;
-  return issue.description?.trim()
-    ? <JiraIssueMarkdown content={issue.description} issueKey={issue.key} siteId={issue.siteId} attachments={issue.attachments} className="text-sm leading-relaxed" />
-    : <p className="text-ui text-muted-foreground">{msg("No description provided.")}</p>;
 }
 
 export function IssueAttachments({ issue }: { issue: JiraIssue }) {

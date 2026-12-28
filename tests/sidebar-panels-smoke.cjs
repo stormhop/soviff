@@ -36,13 +36,41 @@ async function smoke() {
 
     assert.equal(await railButton("Chats").count(), 0);
     assert.equal(await railButton("Workspace board").count(), 0);
+    await page.evaluate(() => document.fonts.ready);
+    const space = await side.locator(".ws-space-switcher").evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button.querySelector("span"));
+      const text = range.getBoundingClientRect();
+      const icon = button.querySelector("svg").getBoundingClientRect();
+      const chevron = button.querySelector(".ws-space-chevron").getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      return {
+        left: icon.left - box.left,
+        gap: text.left - icon.right,
+        inset: box.right - chevron.right,
+      };
+    });
+    assert.equal(space.left, 8);
+    assert.ok(Math.abs(space.gap - 6) <= 1, "Space icon and name gap: " + space.gap);
+    assert.equal(space.inset, 8);
     const left = async (locator) => Math.round((await locator.boundingBox()).x);
-    const rows = [side.locator(".ws-search"), railButton("Jira"), railButton("GitLab"), railButton("Activity inbox"), railButton("Settings")];
+    const rows = [side.locator(".ws-search"), railButton("Jira"), railButton("GitLab")];
     for (const row of rows) {
       assert.equal(await left(row.locator("svg")), 16);
       assert.equal(await left(row.locator("span").first()), 38);
       assert.equal((await row.boundingBox()).height, 28);
     }
+    const footer = side.locator(".ws-footer");
+    const bell = await footer.locator(".inbox-signal").boundingBox();
+    const settings = await railButton("Settings").boundingBox();
+    assert.equal((await footer.boundingBox()).height, 33);
+    assert.equal(bell.height, 28);
+    assert.equal(settings.height, 28);
+    assert.equal(bell.y, settings.y);
+    assert.ok(Math.abs(bell.width - settings.width) <= 1);
+    assert.ok(bell.x + bell.width < settings.x);
+    assert.ok(await railButton("Activity inbox").isVisible());
+    assert.ok((await side.locator(".projectless").boundingBox()).y < (await side.locator(".ws-projects-heading").boundingBox()).y);
     const width = async () => (await page.locator(".col-side").boundingBox()).width;
     const catalog = side.locator(".ws-catalog");
     const inbox = side.locator(".ws-heading-title", { hasText: "Activity inbox" });
@@ -52,6 +80,10 @@ async function smoke() {
     await railButton("Jira").click();
     await page.locator(".tasks-page").first().waitFor();
     assert.equal(await railButton("Jira").getAttribute("aria-current"), "page");
+    await railButton("GitLab").hover();
+    const activeService = await railButton("Jira").boundingBox();
+    const nextService = await railButton("GitLab").boundingBox();
+    assert.ok(nextService.y - activeService.y - activeService.height >= 2);
     assert.ok(await projects.isVisible());
     assert.equal(await width(), open);
     assert.equal(await side.locator("[data-worktree-card-active]").count(), 0);

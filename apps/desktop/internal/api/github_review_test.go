@@ -22,6 +22,8 @@ type githubFixture struct {
 	sha      string
 	approved bool
 	author   bool
+	pullData string
+	runData  string
 	queries  []string
 	writes   []string
 }
@@ -58,6 +60,15 @@ func newGitHubFixture(t *testing.T) *githubFixture {
 			fmt.Fprint(w, `{"data":{"r0":{"item":{"headRefName":"fix","baseRefName":"main","mergeable":"CONFLICTING","reviewRequests":{"nodes":[{"requestedReviewer":{"slug":"core"}}]},"latestReviews":{"nodes":[{"author":{"login":"sam"}},{"author":{"login":"kim"}}]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]},"threads":{"nodes":[{"isResolved":false}]}}}}}`)
 		case path == "/api/graphql" && strings.Contains(text, "mutation"):
 			fmt.Fprint(w, `{"data":{}}`)
+		case path == "/api/graphql" && strings.Contains(text, "PullHistory"):
+			if !strings.Contains(text, `"comments":"c1"`) || !strings.Contains(text, `"withThreads":false`) {
+				t.Error("unexpected cursor", text)
+			}
+			fmt.Fprintf(w, `{"data":{"repository":{"pullRequest":{"number":31,"headRefOid":%q,"comments":{"nodes":[{"id":"earlier","body":"First comment","createdAt":"2026-11-01"}]}}}}}`, f.sha)
+		case path == "/api/graphql" && strings.Contains(text, "ThreadReplies"):
+			fmt.Fprint(w, `{"data":{"node":{"id":"thread","comments":{"nodes":[{"id":"second","body":"Final answer","createdAt":"2026-12-03"}]}}}}`)
+		case path == "/api/graphql" && f.pullData != "":
+			fmt.Fprint(w, f.pullData)
 		case path == "/api/graphql":
 			review := "null"
 			if f.approved {
@@ -67,6 +78,20 @@ func newGitHubFixture(t *testing.T) *githubFixture {
 				"latestReviews":{"nodes":[{"state":"APPROVED","author":{"login":"sam"}}]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE","contexts":{"nodes":[{"name":"unit","conclusion":"FAILURE","detailsUrl":"https://github.test/org/app/actions/runs/9/job/90"},{"context":"deploy","state":"SUCCESS","targetUrl":"https://ci.test/1"}]}}}}]},
 				"comments":{"nodes":[{"id":"later","body":"Looks good","createdAt":"2026-12-03","author":{"login":"sam"}}]},"reviews":{"nodes":[{"id":"empty","body":""}]},
 				"reviewThreads":{"nodes":[{"id":"open","path":"a.ts","line":3,"diffSide":"LEFT","comments":{"nodes":[{"id":"c1","body":"Rename","createdAt":"2026-12-01","author":{"login":"sam"}}]}},{"id":"done","isResolved":true,"path":"b.ts","originalLine":5,"comments":{"nodes":[{"id":"c2","body":"Fixed","createdAt":"2026-12-02","author":{"login":"sam"}}]}}]}}}}}`, f.sha, f.author, review)
+		case path == base+"actions/runs" && f.runData != "":
+			fmt.Fprintf(w, `{"workflow_runs":[%s]}`, f.runData)
+		case path == base+"actions/runs/10":
+			fmt.Fprint(w, f.runData)
+		case path == base+"actions/runs/10/approve":
+			w.WriteHeader(http.StatusCreated)
+		case path == base+"pulls/31/merge":
+			fmt.Fprint(w, `{"merged":true,"sha":"abc"}`)
+		case path == base+"pulls/31/files":
+			fmt.Fprint(w, `[{"filename":"lib/main.ts","status":"modified","patch":"@@ -1 +1 @@\n-old\n+new"}]`)
+		case path == base+"pulls/31/commits":
+			fmt.Fprintf(w, `[{"sha":%q,"author":{"login":"kim"},"commit":{"message":"Fix tags","committer":{"date":"2026-12-01"}}}]`, f.sha)
+		case path == base+"issues/31":
+			fmt.Fprint(w, `{"title":"Test issue","body":"Story","html_url":"https://github.test/org/app/issues/31","state":"closed"}`)
 		case path == base+"actions/runs":
 			if r.URL.Query().Get("branch") != "fix" {
 				t.Error(r.URL)
@@ -77,7 +102,7 @@ func newGitHubFixture(t *testing.T) *githubFixture {
 		case path == base+"actions/runs/7":
 			fmt.Fprint(w, run(7, "other", "failure"))
 		case path == base+"actions/runs/9/jobs":
-			fmt.Fprint(w, `{"jobs":[{"id":90,"name":"unit","status":"completed","conclusion":"failure"},{"id":91,"name":"release / build","status":"in_progress"}]}`)
+			fmt.Fprint(w, `{"jobs":[{"id":90,"name":"unit","status":"completed","conclusion":"failure","steps":[{"name":"Run tests","status":"completed","conclusion":"failure"}]},{"id":91,"name":"release / build","status":"in_progress"}]}`)
 		case path == base+"actions/jobs/90":
 			fmt.Fprint(w, `{"run_id":9,"status":"completed"}`)
 		case path == base+"actions/jobs/55":
@@ -182,7 +207,7 @@ func TestGitHubReviewDetails(t *testing.T) {
 
 func TestGitHubReviewChanges(t *testing.T) {
 	f := newGitHubFixture(t)
-	f.must("/approval", func(r *Request) { r.Action, r.ExpectedSHA = "approve", f.sha })
+	f.must("/approval", func(r *Request) { r.Action, r.ExpectedSHA, r.Text = "approve", f.sha, "Checked the tests" })
 	f.approved = true
 	f.must("/approval", func(r *Request) { r.Action, r.ExpectedSHA = "unapprove", f.sha })
 	f.must("/thread", func(r *Request) { r.Action, r.Text = "comment", " Thanks " })
@@ -194,7 +219,7 @@ func TestGitHubReviewChanges(t *testing.T) {
 		t.Fatal(labels)
 	}
 	for i, want := range [][]string{
-		{"POST pulls/31/reviews", `"event":"APPROVE"`, f.sha},
+		{"POST pulls/31/reviews", `"event":"APPROVE"`, f.sha, "Checked the tests"},
 		{"PUT pulls/31/reviews/77/dismissals", "DISMISS"},
 		{"POST issues/31/comments", `"Thanks"`},
 		{"unresolveReviewThread"},
@@ -215,7 +240,7 @@ func TestGitHubReviewChanges(t *testing.T) {
 		t.Fatal("accepted a stale revision")
 	}
 	f.author, f.approved = true, false
-	if _, err := f.call("/approval", func(r *Request) { r.Action, r.ExpectedSHA = "approve", f.sha }); err == nil || len(f.writes) != count {
+	if _, err := f.call("/approval", func(r *Request) { r.Action, r.ExpectedSHA, r.Text = "approve", f.sha, "Checked the tests" }); err == nil || len(f.writes) != count {
 		t.Fatal("authors cannot approve their own pull request", err)
 	}
 }
@@ -230,7 +255,7 @@ func TestGitHubWorkflowRuns(t *testing.T) {
 		return func(r *Request) { r.PipelineID, r.JobID, r.ExpectedSHA = run, job, f.sha }
 	}
 	jobs := f.must("/pipeline/jobs", pick(9, 0)).(gitlab.JobPage).Jobs
-	if len(jobs) != 2 || jobs[0].Stage != "CI" || jobs[1].Stage != "release" || jobs[1].Name != "build" || jobs[1].Status != "running" {
+	if len(jobs) != 2 || jobs[0].Stage != "CI" || len(jobs[0].Steps) != 1 || jobs[0].Steps[0].Status != "failed" || jobs[1].Stage != "release" || jobs[1].Name != "build" || jobs[1].Status != "running" {
 		t.Fatalf("%+v", jobs)
 	}
 	if log := f.must("/pipeline/log", pick(9, 90)).(map[string]any); log["text"] != "FAIL search_test" {
@@ -245,6 +270,110 @@ func TestGitHubWorkflowRuns(t *testing.T) {
 		}
 	}
 	if len(f.writes) != 1 {
+		t.Fatal(f.writes)
+	}
+}
+
+func TestGitHubReviewWorkflow(t *testing.T) {
+	f := newGitHubFixture(t)
+	f.pullData = fmt.Sprintf(`{"data":{"repository":{"viewerPermission":"WRITE","squashMergeAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH","pullRequest":{
+		"id":"PR_1","number":31,"state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"APPROVED",
+		"viewerCanClose":true,"viewerCanUpdate":true,"viewerCanAssign":true,"viewerCanLabel":true,
+		"baseRefName":"main","headRefName":"fix","headRefOid":%q,"headRepository":{"nameWithOwner":"fork/app"},"isCrossRepository":true,
+		"baseRef":{"branchProtectionRule":{"requiredStatusCheckContexts":["tests","browser"]}},
+		"commits":{"totalCount":2,"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS","contexts":{"nodes":[{"name":"tests","isRequired":true,"conclusion":"SUCCESS","detailsUrl":"https://github.test/org/app/actions/runs/10/job/1"}]}}}}]},
+		"timelineItems":{"nodes":[{"__typename":"ReadyForReviewEvent","actor":{"login":"kim"},"createdAt":"2026-12-01"}]},
+		"reviews":{"nodes":[{"id":"bot","author":{"__typename":"Bot","login":"coderabbitai"},"state":"COMMENTED","body":"Review comments","url":"https://github.test/org/app/pull/31#pullrequestreview-1"}]},
+		"reviewThreads":{"nodes":[{"id":"thread","isOutdated":true,"path":"lib/main.ts","line":3,"viewerCanResolve":true,"comments":{"nodes":[{"id":"msg","author":{"login":"kim"},"body":"Please check","url":"https://github.test/org/app/pull/31#discussion_r123"}]}}]}
+	}}}}`, f.sha)
+	f.runData = fmt.Sprintf(`{"id":10,"name":"Build","status":"completed","conclusion":"action_required","head_branch":"fix","head_sha":%q,"event":"pull_request","head_repository":{"full_name":"fork/app"},"pull_requests":[{"number":31}]}`, f.sha)
+	detail := f.must("/detail", nil).(github.Review)
+	if meta := detail.Pull; !meta.CanMerge || meta.DefaultMethod != "squash" || len(meta.Events) != 1 || meta.Commits != 2 || len(meta.Checks) != 2 || !meta.Checks[0].Required || meta.Checks[1].Status != "expected" || !detail.Comments[0].Messages[0].Bot || !detail.Comments[1].Outdated {
+		t.Fatal(meta, detail.Comments)
+	}
+	if files := f.must("/diff", nil).([]reviewFile); len(files) != 1 || files[0].Path != "lib/main.ts" || !strings.Contains(files[0].Patch, "+new") {
+		t.Fatal(files)
+	}
+	if commits := f.must("/commits", nil).(map[string]any)["commits"].([]reviewCommit); len(commits) != 1 || commits[0].Author != "kim" || commits[0].SHA != f.sha {
+		t.Fatal(commits)
+	}
+	if issue := f.must("/issue", nil).(github.Task); issue.ID != "#31" || issue.Body != "Story" || issue.Kind != "Issue" {
+		t.Fatal(issue)
+	}
+	pipeline := f.must("/pipelines", nil).(gitlab.PipelinePage).Pipelines[0]
+	if !pipeline.NeedsApproval || !pipeline.CanApprove || pipeline.CanRetry {
+		t.Fatal(pipeline)
+	}
+	write := func(r *Request) { r.ExpectedSHA, r.TargetBranch, r.Action, r.PipelineID = f.sha, "main", "squash", 10 }
+	reject := func(op string, modify func(*Request)) {
+		t.Helper()
+		count := len(f.writes)
+		if _, err := f.call(op, func(r *Request) { write(r); modify(r) }); err == nil || len(f.writes) != count {
+			t.Fatal("unexpected write", op, f.writes, err)
+		}
+	}
+	for _, op := range []string{"/pipeline/approve", "/merge"} {
+		reject(op, func(r *Request) { r.ExpectedSHA = "stale" })
+		reject(op, func(r *Request) { r.TargetBranch = "release" })
+		reject(op, func(r *Request) { r.SpaceID = "other" })
+		reject(op, func(r *Request) { r.Account.SiteID = "other" })
+		original := f.pullData
+		f.pullData = strings.Replace(original, `"WRITE"`, `"READ"`, 1)
+		reject(op, func(r *Request) {})
+		f.pullData = original
+	}
+	for _, part := range [][2]string{{"action_required", "success"}, {"fork/app", "different/app"}, {"pull_request\"", "push\""}, {"\"number\":31", "\"number\":99"}} {
+		original := f.runData
+		f.runData = strings.Replace(original, part[0], part[1], 1)
+		reject("/pipeline/approve", func(r *Request) {})
+		f.runData = original
+	}
+	reject("/merge", func(r *Request) { r.Action = "merge" })
+	f.pullData = strings.Replace(f.pullData, `"CLEAN"`, `"BLOCKED"`, 1)
+	reject("/merge", func(r *Request) {})
+	f.must("/pipeline/approve", write)
+	f.pullData = strings.Replace(f.pullData, `"BLOCKED"`, `"CLEAN"`, 1)
+	f.must("/pull", func(r *Request) {
+		write(r)
+		r.Action, r.Text, r.Path, r.ReviewLine = "inline", "Check this", "lib/main.ts", -3
+	})
+	f.must("/pull", func(r *Request) { write(r); r.Action, r.Text = "changes", "Please fix" })
+	f.must("/pull", func(r *Request) { write(r); r.Action, r.Text, r.ID = "react", "EYES", "msg" })
+	f.must("/merge", write)
+	if len(f.writes) != 5 || !strings.HasPrefix(f.writes[0], "POST actions/runs/10/approve") || !strings.Contains(f.writes[1], `"side":"LEFT"`) || !strings.Contains(f.writes[2], "REQUEST_CHANGES") || !strings.Contains(f.writes[3], "addReaction") || !strings.Contains(f.writes[4], `"merge_method":"squash"`) || !strings.Contains(f.writes[4], f.sha) {
+		t.Fatal(f.writes)
+	}
+}
+
+func TestGitHubLoadsEarlierCommentsAndLaterReplies(t *testing.T) {
+	f := newGitHubFixture(t)
+	f.pullData = fmt.Sprintf(`{"data":{"repository":{"viewerPermission":"READ","pullRequest":{
+		"number":31,"headRefOid":%q,
+		"comments":{"totalCount":2,"pageInfo":{"hasPreviousPage":true,"startCursor":"c1"},"nodes":[{"id":"recent","body":"Current comment","createdAt":"2026-12-01"}]},
+		"reviewThreads":{"nodes":[{"id":"thread","path":"lib/main.ts","line":3,"comments":{"totalCount":2,"pageInfo":{"hasNextPage":true,"endCursor":"r1"},"nodes":[{"id":"first","body":"Question","createdAt":"2026-12-02"}]}}]}
+	}}}}`, f.sha)
+	preview := f.must("/detail", nil).(github.Review)
+	if !preview.Pull.Truncated || len(preview.Comments) != 2 {
+		t.Fatal(preview.Comments)
+	}
+	full := f.must("/detail", func(r *Request) { r.FullDiscussion = true }).(github.Review)
+	if full.Pull.Truncated || len(full.Comments) != 3 || full.Comments[0].ID != "earlier" || len(full.Comments[2].Messages) != 2 || full.Comments[2].Messages[1].Body != "Final answer" || len(f.writes) != 0 {
+		t.Fatal(full.Comments, f.writes)
+	}
+}
+
+func TestIssueFiltersScopeAndOrder(t *testing.T) {
+	f := newGitHubFixture(t)
+	f.must("/issues", func(r *Request) {
+		r.Action = "all"
+		r.IssueFilter = github.IssueFilter{State: "closed", Author: "kim", Label: "bug, ui", Milestone: "3", OrderBy: "created_at", Sort: "desc"}
+	})
+	want := `is:issue is:closed label:"bug" label:"ui" author:"kim" milestone:"3" repo:org/app|created|desc`
+	if len(f.queries) != 1 || f.queries[0] != want {
+		t.Fatal(f.queries)
+	}
+	f.must("/issue/comment", func(r *Request) { r.Text = "Following up" })
+	if len(f.writes) != 1 || !strings.Contains(f.writes[0], "POST issues/31/comments") {
 		t.Fatal(f.writes)
 	}
 }

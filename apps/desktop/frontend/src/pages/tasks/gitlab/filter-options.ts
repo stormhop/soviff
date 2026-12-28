@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../shared/api/client";
-import { msg } from "../../../shared/i18n/use-translate";
+import { msg } from "../../../shared/i18n/english";
 import type { Entry } from "../ReviewInbox";
 import { isUserField, username, type MergeFilters, type TextFilters } from "./filters";
 import { userOptions, useUserSearch, type Suggestion, type UserScope } from "./user-search";

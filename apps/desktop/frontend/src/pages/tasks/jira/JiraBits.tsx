@@ -1,4 +1,4 @@
-import { Bookmark, Bug, Check, ChevronsUp, CircleHelp, GitFork, Zap } from "lucide-react";
+import { Bookmark, Bug, Check, ChevronsDown, ChevronsUp, Equal, Minus, CircleHelp, GitFork, Zap } from "lucide-react";
 import { AvatarImage } from "../TaskImage";
 import { cn } from "@/lib/utils";
 import { msg } from "../../../shared/i18n/use-translate";
@@ -20,7 +20,9 @@ export function IssueTypeIcon({ name = "", subtask }: { name?: string; subtask?:
 
 export function PriorityIcon({ name }: { name?: string }) {
   if (!name) return null;
-  return <ChevronsUp role="img" aria-label={name} className={cn("size-3.5 shrink-0", jiraPriorityTone(name))} />;
+  const tone = jiraPriorityTone(name);
+  const Icon = tone.endsWith("-low") ? ChevronsDown : tone.endsWith("-medium") ? Equal : tone.endsWith("-high") ? ChevronsUp : Minus;
+  return <Icon role="img" aria-label={name} className={cn("size-3.5 shrink-0", tone)} />;
 }
 
 export function initials(name = "") {

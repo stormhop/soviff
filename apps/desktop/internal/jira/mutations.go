@@ -158,6 +158,15 @@ func mapStatus(raw any) Status {
 	}
 }
 
+func userAvatarURL(avatars map[string]any) string {
+	for _, size := range []string{"48x48", "32x32", "24x24", "16x16"} {
+		if address := asStr(avatars[size]); address != "" {
+			return address
+		}
+	}
+	return ""
+}
+
 func mapUser(raw any) *User {
 	m := asMap(raw)
 	if len(m) == 0 {
@@ -174,22 +183,11 @@ func mapUser(raw any) *User {
 	if id == "" && displayName == "" {
 		return nil
 	}
-	avatars := asMap(m["avatarUrls"])
-	avatar := asStr(avatars["48x48"])
-	if avatar == "" {
-		avatar = asStr(avatars["32x32"])
-	}
-	if avatar == "" {
-		avatar = asStr(avatars["24x24"])
-	}
-	if avatar == "" {
-		avatar = asStr(avatars["16x16"])
-	}
 	return &User{
 		AccountID:   id,
 		DisplayName: displayName,
 		Email:       asStr(m["emailAddress"]),
-		AvatarURL:   avatar,
+		AvatarURL:   userAvatarURL(asMap(m["avatarUrls"])),
 	}
 }
 
@@ -324,7 +322,8 @@ func (c Client) UpdateIssue(ctx context.Context, key string, updates IssueUpdate
 	fields := map[string]any{}
 	fieldUpdates := map[string]any{}
 	if len(updates.Fields) > 0 || len(updates.FieldOperations) > 0 {
-		editable, err := c.EditFields(ctx, key)
+		var original any
+		editable, err := c.editFields(ctx, key, &original)
 		if err != nil {
 			return err
 		}
@@ -340,7 +339,24 @@ func (c Client) UpdateIssue(ctx context.Context, key string, updates IssueUpdate
 			if !containsOperation(operations, "set") {
 				return errors.New("Field does not support replacing its value: " + name)
 			}
-			if text, ok := v.(string); ok && meta["multiline"] == true {
+			if name == "description" && updates.ExpectedDescription != nil {
+				if *updates.ExpectedDescription != asStr(meta["current"]) {
+					return errors.New("The description changed in Jira. Reload it before saving.")
+				}
+				if v != nil {
+					if _, ok := v.(string); !ok {
+						return errors.New("Invalid description")
+					}
+				}
+				if strings.TrimSpace(asStr(v)) == "" {
+					if meta["required"] == true {
+						return errors.New("Description is required")
+					}
+					v = nil
+				} else if c.AuthType != "server" {
+					v = descriptionDocument(asStr(v), original)
+				}
+			} else if text, ok := v.(string); ok && meta["multiline"] == true {
 				v = c.toBodyValue(text)
 			}
 			if c.AuthType == "server" {

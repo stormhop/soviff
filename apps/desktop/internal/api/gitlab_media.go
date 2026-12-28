@@ -12,7 +12,7 @@ import (
 	"sync"
 )
 
-func (a *API) gitLabImage(ctx context.Context, r Request, host, path string) ([]byte, string, error) {
+func (a *API) gitLabImage(ctx context.Context, r Request, host, path, jiraSite string) ([]byte, string, error) {
 	hostedMu.RLock()
 	all, err := loadHosted(ctx)
 	hostedMu.RUnlock()
@@ -33,41 +33,39 @@ func (a *API) gitLabImage(ctx context.Context, r Request, host, path string) ([]
 			return nil, "", errHostedHost
 		}
 	}
-	data, kind, err := gitlab.Image(ctx, r.Name, path)
-	if err == nil || r.Name != "" {
-		return data, kind, err
+	if path != "" {
+		data, kind, err := gitlab.Image(ctx, r.Name, path)
+		if err == nil || r.Name != "" || errors.Is(err, gitlab.ErrInvalidMediaPath) {
+			return data, kind, err
+		}
+		if _, known := avatarFailures.LoadOrStore(host, true); !known {
+			log.Printf("GitLab avatars on %s: %v", host, err)
+		}
 	}
-	if _, known := avatarFailures.LoadOrStore(host, true); !known {
-		log.Printf("GitLab avatars on %s: %v", host, err)
+	site := accounts.selected["Jira"]
+	if jiraSite != "" && site != jiraSite {
+		return nil, "", errHostedHost
 	}
-	return a.jiraUserAvatar(ctx, r)
+	return jiraUserAvatar(ctx, site, r.Username)
 }
 
 var avatarFailures sync.Map
 
-func (a *API) jiraUserAvatar(ctx context.Context, r Request) ([]byte, string, error) {
+func jiraUserAvatar(ctx context.Context, site, username string) ([]byte, string, error) {
 	missing := errors.New("Avatar is unavailable")
-	settings, err := a.GetSettings()
-	if err != nil {
-		return nil, "", err
-	}
-	site := settings.Space(r.SpaceID).Accounts["Jira"]
-	if site == "" || r.Username == "" {
+	if site == "" || username == "" {
 		return nil, "", missing
 	}
 	clients, err := jiraClientsForSite(ctx, site)
 	if err != nil {
 		return nil, "", err
 	}
-	if clients[0].account.AuthType != "server" {
-		return nil, "", missing
-	}
-	var user struct{ AvatarUrls map[string]string }
-	if err := clients[0].client.Request(ctx, "GET", "/rest/api/2/user?username="+url.QueryEscape(r.Username), nil, &user); err != nil {
+	raw, err := clients[0].client.AvatarForLogin(ctx, username)
+	if err != nil {
 		return nil, "", err
 	}
-	avatar, err := url.Parse(user.AvatarUrls["48x48"])
-	if err != nil || !avatar.Query().Has("ownerId") && !publicAvatar(avatar) {
+	avatar, err := url.Parse(raw)
+	if err != nil || avatar.Query().Get("ownerId") == "" && !publicAvatar(avatar) {
 		return nil, "", missing
 	}
 	return loadJiraAvatar(ctx, clients[0].account, avatar.String())
@@ -75,7 +73,9 @@ func (a *API) jiraUserAvatar(ctx context.Context, r Request) ([]byte, string, er
 
 func (a *API) serveGitLabImage(w http.ResponseWriter, req *http.Request) {
 	q := req.URL.Query()
-	if !q.Has("siteId") || q.Get("host") == "" || q.Get("path") == "" {
+	path, jiraSite := q.Get("path"), q.Get("jiraSiteId")
+	jiraOnly := jiraSite != "" && q.Get("user") != "" && q.Get("spaceId") != "" && q.Get("repo") == "" && q.Get("projectId") == ""
+	if !q.Has("siteId") || q.Get("host") == "" || path == "" && !jiraOnly {
 		http.NotFound(w, req)
 		return
 	}
@@ -87,7 +87,7 @@ func (a *API) serveGitLabImage(w http.ResponseWriter, req *http.Request) {
 		Username:  q.Get("user"),
 		Account:   tracker.Account{SiteID: q.Get("siteId")},
 	}
-	data, kind, err := a.gitLabImage(req.Context(), r, q.Get("host"), q.Get("path"))
+	data, kind, err := a.gitLabImage(req.Context(), r, q.Get("host"), path, jiraSite)
 	if err != nil {
 		w.Header().Set("Cache-Control", map[bool]string{true: "private, max-age=600", false: "no-store"}[r.Name == ""])
 		http.NotFound(w, req)

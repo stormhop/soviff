@@ -2,6 +2,42 @@
 
 ## [Unreleased]
 
+### Added
+
+- Start a chat without adding a project. Search the same chat history in every space and continue a conversation in a project by copying its messages and selected files.
+- Review GitHub pull requests in Conversation, Commits, Checks and Files changed. Follow CodeRabbit findings to the code, comment on a line, request changes, approve workflows from forks and merge the reviewed revision.
+- Edit GitLab merge requests, switch between draft and ready, comment on individual lines and confirm a merge when GitLab allows it.
+- Double-click a Jira description in the issue preview or full page to edit and preview it in place.
+- Receive desktop notifications for new Jira, GitLab and GitHub events. Open an event over your current chat without changing spaces.
+
+### Changed
+
+- Inbox and Settings share a compact row at the bottom of the sidebar. Colored counts next to Inbox show unread events and chats waiting for your input.
+- Browse 20 events at a time in the sidebar or expand the inbox to see related activity alongside the list. New arrivals stay behind a button while you read.
+- GitLab and GitHub use English in every app language. Issues and reviews share search, filters, loading feedback and one refresh control.
+- Select a commit title to inspect its message, author, revision and parents. Use Chat on an issue or review to prepare a draft.
+- Choose an agent from the plus button beside Without a project. Use the arrow beside an agent to select a model, effort and speed before opening the chat.
+- Text fields follow the current theme. Sidebar entries and settings sections have space between their selection highlights.
+- Jira board cards put the summary first. The full issue keeps discussion beside collapsible fields, people and time tracking.
+- Stats & Usage puts the estimated cost and each agent's share next to a daily chart, adds a 24-hour view and switches between cost and tokens. One table breaks usage down by model, project, chat or day.
+
+### Fixed
+
+- Usage costs include current GPT-6.3, Gemini 4 and Claude models, Codex Fast mode and requests with a long context. Prices also apply to past chats, and Soviff looks up a public price list once a day when it meets a model it does not know.
+- Usage includes Codex subagents under the model they ran on, for past chats as well.
+- Usage days follow your time zone.
+- Chat actions appear in place of the timestamp when you hover over a chat without a project. Closing the chat returns to Home and keeps your draft.
+- Jira keeps your selection and scroll position when you format a description or switch back from a preview. The review links and external link share the same alignment.
+- Clicking a review comment leaves the text free of focus borders. Keyboard navigation still shows the focused discussion.
+- Nested CodeRabbit findings stay collapsed until opened. Severity labels follow the current theme and workflow approvals have their own row above the check controls.
+- Large diffs keep syntax highlighting while scrolling through supported files, without flashing plain text between sections.
+- A diff block that covers several files hides the file headers after the first file.
+- Reviews with many discussions refresh in the background with shorter pauses.
+- The list of chats without a project stays where you scrolled it when another chat updates.
+- The inbox shows agents by name.
+- GitLab merge requests can show a Jira profile photo when GitLab hides the image and the Jira login includes a domain.
+- The space switcher keeps the icon and name together at the left edge and highlights on hover and while open. The inbox counter stays yellow on hover, and the scrollbar keeps its size as you read.
+
 ## [0.1.3] - 2026-12-28
 
 ### Added

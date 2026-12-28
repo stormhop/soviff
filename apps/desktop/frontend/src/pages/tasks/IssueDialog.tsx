@@ -1,3 +1,5 @@
+import { EnglishUI } from "../../shared/i18n/use-translate";
+import { IssueChat } from "./gitlab/ReviewAgent";
 import { GitLabPerson } from "./gitlab/GitLabBits";
 import { SkeletonRows } from "../../shared/ui/skeleton";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -9,7 +11,6 @@ import {
   ExternalLink,
   Github,
   Gitlab,
-  GitBranch,
   List,
   Maximize2,
   MessageSquare,
@@ -19,16 +20,17 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { msg } from "../../shared/i18n/use-translate";
+import { msg } from "../../shared/i18n/english";
 import { api } from "../../shared/api/client";
 import { formatHostedError } from "./hosted-error";
 import { Button } from "../../shared/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
 import { Hint } from "../../shared/ui/Hint";
-import { browse, issueStateLabel, startTaskWorkspace, useTaskDialog, type Task } from "./data";
+import { browse, issueStateLabel, openItem, useTaskDialog, type Task } from "./data";
 import { formatRelativeDate } from "./jira/helpers";
 import { TaskCopyButton, TaskIconButton, TaskMarkdown } from "./TaskMarkdown";
-import type { AttachedWorkspaceInfo } from "./GitHubTaskList";
+import { ReviewEditor } from "./ReviewComment";
+import type { AttachedWorkspaceInfo } from "./use-task-workspaces";
 
 type IssueComment = {
   id?: number | string;
@@ -104,7 +106,7 @@ function IssueProperties({ item }: { item: Task }) {
   );
 }
 
-function IssueOutline({ scroll, count }: { scroll: RefObject<HTMLDivElement | null>; count?: number }) {
+function IssueOutline({ scroll, count, body }: { scroll: RefObject<HTMLDivElement | null>; count?: number; body: string }) {
   const [sections, setSections] = useState<HTMLElement[]>([]);
   const [current, setCurrent] = useState(0);
   useLayoutEffect(() => {
@@ -128,7 +130,7 @@ function IssueOutline({ scroll, count }: { scroll: RefObject<HTMLDivElement | nu
       pane.removeEventListener("scroll", update);
       resize.disconnect();
     };
-  }, [scroll]);
+  }, [scroll, body]);
   if (sections.length <= 1) return null;
   const labels = [msg("Description"), ...sections.slice(0, -1).map((el) => el.textContent), msg("Comments")];
   return (
@@ -159,23 +161,38 @@ function IssueOutline({ scroll, count }: { scroll: RefObject<HTMLDivElement | nu
 }
 
 export function IssueDialog({
-  item,
+  item: initial,
   accountId,
   spaceId,
   workspace,
-  openWorkspace,
+  onClose,
+  loadDetails = false,
+  inline = false,
 }: {
   item: Task;
   accountId: string;
   spaceId: string;
   workspace: AttachedWorkspaceInfo | null;
-  openWorkspace: (id: string) => void;
+  onClose?: () => void;
+  loadDetails?: boolean;
+  inline?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const discussion = useRef<HTMLElement>(null);
+  const details = useQuery({
+    queryKey: ["task-issue", spaceId, accountId, initial.url],
+    enabled: loadDetails,
+    queryFn: ({ signal }) => api<Task>("hosted/inbox/issue", {
+      spaceId, account: { siteId: accountId }, projectId: initial.projectId, name: initial.repo,
+      provider: initial.provider, offset: initial.number,
+    }, signal),
+    refetchInterval: 60_000,
+  });
+  const item = loadDetails && details.data ? details.data : initial;
   const comments = useQuery({
     queryKey: ["task-comments", spaceId, accountId, item.url],
+    refetchInterval: 60_000,
     queryFn: ({ signal }) =>
       api<IssueComment[]>(
         item.repo ? "hosted/inbox/comments" : "hosted/comments",
@@ -199,30 +216,12 @@ export function IssueDialog({
   const Provider = item.provider === "GitLab" ? Gitlab : item.provider === "GitHub" ? Github : CircleDot;
   const open = /^(open|opened)$/i.test(item.state);
   const closed = /^closed$/i.test(item.state);
-  const close = () => useTaskDialog.setState({ item: null });
+  const close = onClose ?? (() => useTaskDialog.setState({ item: null }));
   const rows = comments.data ?? [];
   const count = comments.isSuccess ? rows.length : undefined;
-  return (
-    <Dialog
-      open
-      onOpenChange={(value) => {
-        if (!value) close();
-      }}
-    >
-      <DialogContent
-        surface="panel"
-        className={
-          expanded
-            ? "task-issue flex h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-[calc(100vw-2rem)]"
-            : "task-issue flex h-[min(86dvh,820px)] flex-col overflow-hidden sm:max-w-[min(1000px,calc(100vw-3rem))]"
-        }
-        showCloseButton={false}
-        aria-describedby={undefined}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          scroll.current?.focus({ preventScroll: true });
-        }}
-      >
+  const Title = inline ? "h2" : DialogTitle;
+  const content = (
+    <>
         <header className="task-issue-header flex h-11 shrink-0 items-center gap-2 border-b px-4 text-ui">
           <Provider aria-label={item.provider} className="size-4 shrink-0" />
           <Hint label={item.repo}>
@@ -251,13 +250,11 @@ export function IssueDialog({
             <TaskCopyButton link text={item.url} />
             <TaskIconButton
               label={expanded ? msg("Collapse") : msg("Expand")}
-              onClick={() => setExpanded(!expanded)}
+              onClick={() => inline ? openItem(item) : setExpanded(!expanded)}
             >
               {expanded ? <Minimize2 /> : <Maximize2 />}
             </TaskIconButton>
-            <TaskIconButton label={msg("Close")} onClick={close}>
-              <X />
-            </TaskIconButton>
+            {!inline && <TaskIconButton label={msg("Close")} onClick={close}><X /></TaskIconButton>}
           </div>
         </header>
         <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_218px] lg:grid-cols-[minmax(0,1fr)_236px]">
@@ -267,16 +264,16 @@ export function IssueDialog({
             className="task-issue-scroll scrollbar-sleek min-w-0 overflow-y-auto overscroll-none outline-none"
           >
             <div className="mx-auto max-w-[860px] px-4 py-4 md:px-6">
-              <DialogTitle className="select-text text-base leading-snug [overflow-wrap:anywhere]">
+              <Title className="select-text font-semibold text-base leading-snug [overflow-wrap:anywhere]">
                 {item.title}
-              </DialogTitle>
+              </Title>
               <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                 {item.author && <GitLabPerson user={item.author} item={item} showName />}
                 {item.updated && (
-                  <Hint label={new Date(item.updated).toLocaleString()}>
+                  <Hint label={new Date(item.updated).toLocaleString("en")}>
                     <time className="flex items-center gap-1.5" dateTime={item.updated}>
                       <Clock3 className="size-3.5" />
-                      {msg("Updated")} {formatRelativeDate(item.updated)}
+                      {msg("Updated")} {formatRelativeDate(item.updated, "en")}
                     </time>
                   </Hint>
                 )}
@@ -293,7 +290,14 @@ export function IssueDialog({
                 <IssueProperties item={item} />
               </div>
               <article className="task-issue-description mt-5 border-t pt-5">
-                {item.body?.trim() ? (
+                {loadDetails && details.isPending ? (
+                  <SkeletonRows rows={3} />
+                ) : details.error ? (
+                  <div role="alert">
+                    {formatHostedError(item.provider, details.error)}
+                    <Button variant="outline" size="sm" onClick={() => void details.refetch()}>{msg("Retry")}</Button>
+                  </div>
+                ) : item.body?.trim() ? (
                   <TaskMarkdown content={item.body} url={item.url} />
                 ) : (
                   <p className="text-sm text-muted-foreground">{msg("No description provided.")}</p>
@@ -329,9 +333,9 @@ export function IssueDialog({
                     <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2.5 text-xs">
                       <User login={comment.user?.login || msg("Unknown")} />
                       {comment.created_at && (
-                        <Hint label={new Date(comment.created_at).toLocaleString()}>
+                        <Hint label={new Date(comment.created_at).toLocaleString("en")}>
                           <time dateTime={comment.created_at} className="text-muted-foreground">
-                            {formatRelativeDate(comment.created_at)}
+                            {formatRelativeDate(comment.created_at, "en")}
                           </time>
                         </Hint>
                       )}
@@ -341,12 +345,24 @@ export function IssueDialog({
                     </div>
                   </article>
                 ))}
+                {item.repo && item.number > 0 && (
+                  <div className="gl-new-comment">
+                    <ReviewEditor
+                      issue
+                      url={item.url}
+                      request={{
+                        provider: item.provider, account: { siteId: accountId }, spaceId,
+                        name: item.repo, offset: item.number, projectId: item.projectId,
+                      }}
+                    />
+                  </div>
+                )}
               </section>
             </div>
           </div>
           <aside className="scrollbar-sleek hidden overflow-y-auto overscroll-none border-l bg-muted/35 px-5 py-6 md:block">
             <IssueProperties item={item} />
-            <IssueOutline scroll={scroll} count={count} />
+            <IssueOutline scroll={scroll} count={count} body={item.body} />
           </aside>
         </div>
         <footer className="task-issue-footer flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
@@ -358,21 +374,34 @@ export function IssueDialog({
           >
             <ExternalLink /> <span className="hidden sm:inline">{msg("Open in browser")}</span>
           </Button>
-          <Button
-            className="ml-auto h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-ui"
-            title={workspace?.label}
-            onClick={() => {
-              if (workspace) {
-                close();
-                openWorkspace(workspace.id);
-              } else startTaskWorkspace(item);
-            }}
-          >
-            <GitBranch />
-            {workspace ? msg("Open workspace") : msg("Start workspace")}
-          </Button>
+          <IssueChat task={item} workspace={workspace} onOpen={inline ? undefined : close} />
         </footer>
+    </>
+  );
+  if (inline) return <section className="task-issue issue-inline">{content}</section>;
+  return (
+    <EnglishUI value><Dialog
+      open
+      onOpenChange={(value) => {
+        if (!value) close();
+      }}
+    >
+      <DialogContent
+        surface="panel"
+        className={
+          expanded
+            ? "task-issue flex h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-[calc(100vw-2rem)]"
+            : "task-issue flex h-[min(86dvh,820px)] flex-col overflow-hidden sm:max-w-[min(1000px,calc(100vw-3rem))]"
+        }
+        showCloseButton={false}
+        aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          scroll.current?.focus({ preventScroll: true });
+        }}
+      >
+        {content}
       </DialogContent>
-    </Dialog>
+    </Dialog></EnglishUI>
   );
 }

@@ -149,7 +149,11 @@ function ManagedSignIn({ provider }: Props) {
 }
 
 function antigravityChatSignInError(error?: string) {
-  if (error && /keychain|keyring|Antigravity account file/i.test(error)) {
+  if (error && (
+    /keychain|keyring|Antigravity account file/i.test(error) ||
+    error === msg("The macOS Antigravity Keychain entry is invalid") ||
+    error === msg("The Antigravity login is too large for the macOS Keychain command")
+  )) {
     return msg("Sign-in failed. Try again.");
   }
   return error;

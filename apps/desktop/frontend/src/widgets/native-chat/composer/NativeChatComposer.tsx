@@ -229,8 +229,8 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
         hasHandoffTarget,
         teamSelected,
         !!currentProvider?.capabilities?.goal,
-      ),
-    [currentProvider, canCompact, hasMessages, running, hasHandoffTarget, teamSelected],
+      ).filter((command) => repo || command.cmd !== "/diff"),
+    [repo, currentProvider, canCompact, hasMessages, running, hasHandoffTarget, teamSelected],
   );
 
   const skillAgent = currentProvider?.kind;
@@ -902,7 +902,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
               }}
             >
               <NativeChatPromptEditor
-                placeholder={props.hasMessages === false ? msg("Describe a task or add a file with @") : undefined}
+                placeholder={!repo ? msg("Ask a question or attach a file") : props.hasMessages === false ? msg("Describe a task or add a file with @") : undefined}
                 value={value.slice(legacyPlanPrefix.length)}
                 inputRef={taRef}
                 insertTextRef={insertDictatedText}

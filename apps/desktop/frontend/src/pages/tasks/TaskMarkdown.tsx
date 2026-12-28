@@ -6,13 +6,13 @@ import { toast } from "sonner";
 import { Button } from "../../shared/ui/button";
 import { Checkbox } from "../../shared/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/ui/tooltip";
-import { msg } from "../../shared/i18n/use-translate";
+import { msg } from "../../shared/i18n/english";
 import { useLanguage } from "../../shared/i18n/language";
-import { readableMarkdown } from "../../shared/lib/markdown-text";
+import { reviewMarkdown, reviewPlugins } from "./review-markdown";
 import { copyText } from "../../shared/lib/clipboard";
 import { normalizeLanguage, useHighlightedLines } from "../../shared/highlight/client";
 import { renderHighlightTokens } from "../../shared/highlight/render";
-import { browse } from "./data";
+import { useTaskLink } from "./review/review-links";
 import { gitLabUpload, GitLabMedia } from "./gitlab/media";
 import { useImageViewer } from "./image-viewer";
 import { SuggestionBlock } from "./SuggestionBlock";
@@ -128,6 +128,7 @@ function shortReviewLink(href: string) {
 }
 
 function TaskLink({ href, children, compact }: { href?: string; children?: ReactNode; compact?: boolean }) {
+  const follow = useTaskLink();
   if (!href) return <>{children}</>;
   const label = compact && children === href && shortReviewLink(href);
   const link = (
@@ -135,7 +136,7 @@ function TaskLink({ href, children, compact }: { href?: string; children?: React
       href={href}
       onClick={(event) => {
         event.preventDefault();
-        void browse(href).catch((err) => toast.error(String(err)));
+        follow(href);
       }}
     >
       {label || children}
@@ -154,6 +155,7 @@ const components: Components = {
   pre({ children }) {
     if (!isValidElement<{ children?: string; className?: string }>(children)) return <pre>{children}</pre>;
     if (!children.props.children) return null;
+    if (typeof children.props.children !== "string") return <pre>{children}</pre>;
     const language = /language-(\S+)/.exec(children.props.className ?? "")?.[1] ?? "";
     if (language.startsWith("suggestion")) return <SuggestionBlock code={children.props.children} />;
     return <CodeBlock code={children.props.children.replace(/\n$/, "")} language={language} />;
@@ -179,8 +181,8 @@ const components: Components = {
   a({ href, children }) {
     return <TaskLink href={href}>{children}</TaskLink>;
   },
-  img({ src, alt }) {
-    return typeof src === "string" && src ? <TaskImage src={src} alt={alt ?? ""} /> : <>{alt}</>;
+  img({ src, alt, width, height }) {
+    return typeof src === "string" && src ? <TaskImage src={src} alt={alt ?? ""} width={Number(width)} height={Number(height)} /> : <>{alt}</>;
   },
 };
 
@@ -200,10 +202,12 @@ export const TaskMarkdown = memo(function TaskMarkdown({
   content,
   url,
   compactLinks,
+  collapseDetails,
 }: {
   content: string;
   url?: string;
   compactLinks?: boolean;
+  collapseDetails?: boolean;
 }) {
   useLanguage();
   const scope = useContext(GitLabMedia);
@@ -216,7 +220,7 @@ export const TaskMarkdown = memo(function TaskMarkdown({
     >
       {viewer}
       <Markdown
-        skipHtml
+        rehypePlugins={reviewPlugins}
         remarkPlugins={plugins}
         components={compactLinks ? reviewComponents : components}
         urlTransform={(value, key) => {
@@ -230,7 +234,7 @@ export const TaskMarkdown = memo(function TaskMarkdown({
           return link.protocol === "https:" || link.protocol === "http:" ? link.href : "";
         }}
       >
-        {readableMarkdown(content)}
+        {reviewMarkdown(content, collapseDetails)}
       </Markdown>
     </div>
   );

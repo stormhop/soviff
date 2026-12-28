@@ -1,3 +1,4 @@
+import { useListTransition } from "../TaskResults";
 import { Input } from "../../../shared/ui/input";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -63,7 +64,8 @@ interface JiraTasksViewProps {
   activeSite?: string;
 }
 
-export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, chatsFor, actions }: {
+export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, chatsFor, actions, refreshing }: {
+  refreshing?: boolean;
   siteId: string;
   projectKey: string;
   view: "list" | "board";
@@ -122,8 +124,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
 
   const apiFilter: JiraIssueFilter = tab === "has-workspace" ? "all" : tab;
 
-  const issuesQuery = useInfiniteQuery({
-    queryKey: [
+  const issueKey = [
       "jira-issues",
       siteId,
       projectKey,
@@ -132,7 +133,9 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
       debouncedQuery,
       selectedStatuses.join(","),
       currentSprint,
-    ],
+    ];
+  const issuesQuery = useInfiniteQuery({
+    queryKey: issueKey,
     staleTime: 15_000,
     initialPageParam: {} as Record<string, string>,
     queryFn: ({ signal, pageParam }) =>
@@ -260,7 +263,9 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
     Boolean(favouriteFilterId) ||
     tab !== "all";
 
-  const stale = issuesQuery.isPlaceholderData;
+  const transition = useListTransition(JSON.stringify(issueKey), issuesQuery.isFetching && !issuesQuery.isFetchingNextPage);
+  const busy = !!refreshing || issuesQuery.isLoading || issuesQuery.isPlaceholderData || transition || searchInput.trim() !== debouncedQuery;
+  const stale = busy && !!issuesQuery.data;
   const activeView: JiraTabFilter | null = favouriteFilterId ? null : tab;
 
   return (
@@ -546,9 +551,9 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
             <div
               style={jiraListGridStyle(visibleColumnDefs)}
               className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
-              aria-busy={stale || undefined}
+              aria-busy={busy || undefined}
             >
-              <JiraProgress active={stale} />
+              <JiraProgress active={busy} />
               <RailPageScroll
                 ref={setIssueViewport}
                 data-stale={stale || undefined}
@@ -599,9 +604,8 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                         ? msg("Try adjusting your search or filters.")
                         : msg("No matching Jira issues")
                     }
-                    action={hasActiveFilters ? msg("Reset filters") : msg("Refresh")}
+                    action={hasActiveFilters ? msg("Reset filters") : undefined}
                     onAction={() => {
-                      if (!hasActiveFilters) return void refresh();
                       setSearchInput("");
                       setDebouncedQuery("");
                       setSelectedStatuses([]);

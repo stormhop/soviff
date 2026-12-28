@@ -1,3 +1,5 @@
+import { createContext, useContext } from "react";
+import * as english from "./english";
 import messages from "./ru.json";
 import { currentLanguage, useLanguage } from "./language";
 
@@ -13,15 +15,16 @@ export const t: Translate = (key, defaultValue, values) => {
     const form = typeof count === "number" ? plural.select(count) : "";
     template = (form && russian.get(key + "_" + form)) || russian.get(key) || russian.get(template) || template;
   }
-  return values ? template.replace(/{{\s*(\w+)\s*}}/g, (original, name) =>
-    Object.hasOwn(values, name) ? String(values[name]) : original) : template;
+  return english.formatMessage(template, values);
 };
 
 export function msg(source: string, values?: Record<string, unknown>) {
   return t(source, source, values);
 }
 
+export const EnglishUI = createContext(false);
+
 export function useTranslate() {
   useLanguage();
-  return { t };
+  return useContext(EnglishUI) ? english : { t, msg };
 }

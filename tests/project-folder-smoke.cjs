@@ -48,9 +48,13 @@ async function smoke() {
       await page.getByRole("menuitem", { name: "Выбрать папку…", exact: true }).click();
     };
     await page.goto(preview.url);
-    await page.getByText("Добавьте проект, чтобы начать.").waitFor();
+    const welcome = page.locator("section").filter({ has: page.getByRole("heading", { name: "Soviff", exact: true }) }).last();
+    await welcome.getByText("Начните чат или добавьте проект.", { exact: true }).waitFor();
+    await welcome.getByRole("button", { name: "Новый чат без проекта", exact: true }).waitFor();
     assert.equal(await button("Создать рабочее дерево").count(), 0);
-    assert.equal(await page.locator(".shell-history, .shell-status, .workspace-limits").count(), 0);
+    await page.locator(".shell-history").waitFor();
+    await page.locator(".shell-status").waitFor();
+    assert.equal(await page.locator(".shell-header .workspace-limits").count(), 0);
     if (process.env.REVIEW_SCREENSHOTS) {
       await fs.mkdir(process.env.REVIEW_SCREENSHOTS, { recursive: true });
       for (const theme of ["light", "dark"]) {
@@ -59,7 +63,7 @@ async function smoke() {
         await page.screenshot({ path: path.join(process.env.REVIEW_SCREENSHOTS, "welcome-ru-" + theme + ".png") });
       }
     }
-    await button("Добавить проект").click();
+    await welcome.getByRole("button", { name: "Добавить проект", exact: true }).click();
     await button("Существующий проект или папка").click();
     const project = page.locator(".ws-project[data-current]");
     await project.filter({ hasText: "Example project" }).waitFor();

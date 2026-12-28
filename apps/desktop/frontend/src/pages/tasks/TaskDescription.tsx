@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { msg } from "../../shared/i18n/use-translate";
+import { useTranslate } from "../../shared/i18n/use-translate";
 import { Button } from "../../shared/ui/button";
 import { FieldLabel } from "../../shared/ui/field";
 import { Textarea } from "../../shared/ui/input";
 import { TaskMarkdown } from "./TaskMarkdown";
 
 export function TaskDescription({ value, change, placeholder }: { value: string; change: (value: string) => void; placeholder?: string }) {
+  const { msg } = useTranslate();
   const [preview, show] = useState(false);
   return (
     <div className="grid min-w-0 grid-cols-1 gap-1.5">

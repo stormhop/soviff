@@ -19,24 +19,115 @@ import (
 
 const pullPerson = `login avatar_url:avatarUrl ... on User{name}`
 
-const pullQuery = `query PullRequest($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){viewerPermission pullRequest(number:$number){
-number title body url state isDraft mergeable headRefName baseRefName headRefOid baseRefOid isCrossRepository viewerDidAuthor createdAt updatedAt
+const pullScope = `query PullRequest($owner:String!,$name:String!,$number:Int!){
+repository(owner:$owner,name:$name){
+viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod
+pullRequest(number:$number){
+id number state isDraft mergeable mergeStateStatus reviewDecision headRefName baseRefName headRefOid baseRefOid isCrossRepository viewerDidAuthor
+viewerCanClose viewerCanReopen viewerCanUpdate viewerCanAssign viewerCanLabel isMergeQueueEnabled isInMergeQueue
+viewerLatestReview{fullDatabaseId state}
+headRepository{nameWithOwner}
+`
+const pullReactions = `reactionGroups{content viewerHasReacted reactors{totalCount}}`
+const pullMessage = `id body url createdAt lastEditedAt authorAssociation author{__typename ` + pullPerson + `} ` + pullReactions
+const pullPage = `pageInfo{startCursor hasPreviousPage} totalCount`
+const pullThread = `id isResolved isOutdated viewerCanReply viewerCanResolve viewerCanUnresolve path line startLine originalLine diffSide comments(first:50){totalCount pageInfo{endCursor hasNextPage} nodes{diffHunk ` + pullMessage + `}}`
+const pullQuery = pullScope + `
+title body url createdAt updatedAt authorAssociation additions deletions changedFiles totalCommentsCount
+headRepositoryOwner{login}
+baseRef{branchProtectionRule{requiredStatusCheckContexts}}
 milestone{title} author{` + pullPerson + `} assignees(first:20){nodes{` + pullPerson + `}} labels(first:50){nodes{name color}}
 reviewRequests(first:30){nodes{requestedReviewer{... on User{login name avatar_url:avatarUrl} ... on Team{slug}}}}
 latestReviews(first:50){nodes{state author{` + pullPerson + `}}}
-viewerLatestReview{fullDatabaseId state}
-headRepository{nameWithOwner}
-commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{... on CheckRun{name conclusion detailsUrl} ... on StatusContext{context state targetUrl}}}}}}}
-comments(first:100){nodes{id body createdAt author{` + pullPerson + `}}}
-reviews(first:50){nodes{id body createdAt author{` + pullPerson + `}}}
-reviewThreads(first:100){nodes{id isResolved path line originalLine diffSide comments(first:50){nodes{id body diffHunk createdAt author{` + pullPerson + `}}}}}}}}`
+participants(first:30){nodes{` + pullPerson + `}}
+closingIssuesReferences(first:30){nodes{number title url state}}
+` + pullReactions + `
+commits(last:1){totalCount nodes{commit{statusCheckRollup{state contexts(first:100){nodes{
+... on CheckRun{name status conclusion detailsUrl isRequired(pullRequestNumber:$number)}
+... on StatusContext{context state targetUrl isRequired(pullRequestNumber:$number)}
+}}}}}}
+timelineItems(last:100,itemTypes:[PULL_REQUEST_COMMIT,READY_FOR_REVIEW_EVENT,CONVERT_TO_DRAFT_EVENT,MERGED_EVENT,CLOSED_EVENT,REOPENED_EVENT,LABELED_EVENT,UNLABELED_EVENT]){
+nodes{__typename
+... on PullRequestCommit{commit{oid messageHeadline committedDate author{name user{login}}}}
+... on ReadyForReviewEvent{createdAt actor{login}}
+... on ConvertToDraftEvent{createdAt actor{login}}
+... on MergedEvent{createdAt actor{login}}
+... on ClosedEvent{createdAt actor{login}}
+... on ReopenedEvent{createdAt actor{login}}
+... on LabeledEvent{createdAt actor{login} label{name}}
+... on UnlabeledEvent{createdAt actor{login} label{name}}
+}}
+comments(last:100){` + pullPage + ` nodes{` + pullMessage + `}}
+reviews(last:100){` + pullPage + ` nodes{state ` + pullMessage + `}}
+reviewThreads(last:100){` + pullPage + ` nodes{` + pullThread + `}}
+}}}`
+
+type pullReaction struct {
+	Content          string
+	ViewerHasReacted bool
+	Reactors         struct{ TotalCount int }
+}
+
+func mapReactions(groups []pullReaction) []github.Reaction {
+	var result []github.Reaction
+	for _, group := range groups {
+		if group.Reactors.TotalCount > 0 {
+			result = append(result, github.Reaction{Content: group.Content, Mine: group.ViewerHasReacted, Count: group.Reactors.TotalCount})
+		}
+	}
+	return result
+}
 
 type pullNote struct {
-	ID, Body, DiffHunk, CreatedAt string
-	Author                        github.Person
+	ID, Body, URL, DiffHunk, CreatedAt, LastEditedAt, AuthorAssociation, State string
+	Author                                                                     struct {
+		github.Person
+		Type string `json:"__typename"`
+	}
+	ReactionGroups []pullReaction
+}
+
+type pullNotes struct {
+	PageInfo   pullPageInfo
+	Nodes      []pullNote
+	TotalCount int
+}
+
+type pullRepo struct {
+	ViewerPermission, ViewerDefaultMergeMethod                 string
+	MergeCommitAllowed, SquashMergeAllowed, RebaseMergeAllowed bool
+	PullRequest                                                *pullRequest
+}
+
+type pullEvent struct {
+	Type      string `json:"__typename"`
+	Actor     github.Person
+	CreatedAt string
+	Label     struct{ Name string }
+	Commit    struct {
+		OID, MessageHeadline, CommittedDate string
+		Author                              struct {
+			Name string
+			User github.Person
+		}
+	}
 }
 
 type pullRequest struct {
+	ID, MergeStateStatus, ReviewDecision, AuthorAssociation                           string
+	Additions, Deletions, ChangedFiles, TotalCommentsCount                            int
+	ViewerCanClose, ViewerCanReopen, ViewerCanUpdate, ViewerCanAssign, ViewerCanLabel bool
+	IsMergeQueueEnabled, IsInMergeQueue                                               bool
+	BaseRef                                                                           struct {
+		BranchProtectionRule struct{ RequiredStatusCheckContexts []string }
+	}
+	HeadRepositoryOwner                                                    github.Person
+	Participants                                                           struct{ Nodes []github.Person }
+	ClosingIssuesReferences                                                struct{ Nodes []github.LinkedIssue }
+	ReactionGroups                                                         []pullReaction
+	TimelineItems                                                          struct{ Nodes []pullEvent }
+	mergeMethods                                                           []string
+	defaultMethod                                                          string
 	Number                                                                 int
 	Title, Body, URL, State, Mergeable                                     string
 	HeadRefName, BaseRefName, HeadRefOid, BaseRefOid, CreatedAt, UpdatedAt string
@@ -61,44 +152,62 @@ type pullRequest struct {
 			Author github.Person
 		}
 	}
-	ViewerLatestReview *struct{ FullDatabaseID, State string }
-	HeadRepository     *struct{ NameWithOwner string }
-	Commits            struct {
-		Nodes []struct {
+	ViewerLatestReview *struct {
+		FullDatabaseID json.Number
+		State          string
+	}
+	HeadRepository *struct{ NameWithOwner string }
+	Commits        struct {
+		TotalCount int
+		Nodes      []struct {
 			Commit struct {
 				StatusCheckRollup *struct {
 					State    string
 					Contexts struct {
-						Nodes []struct{ Name, Conclusion, DetailsURL, Context, State, TargetURL string }
+						Nodes []struct {
+							Name, Status, Conclusion, DetailsURL, Context, State, TargetURL string
+							IsRequired                                                      bool
+						}
 					}
 				}
 			}
 		}
 	}
-	Comments, Reviews struct{ Nodes []pullNote }
+	Comments, Reviews pullNotes
 	ReviewThreads     struct {
-		Nodes []struct {
-			ID, Path, DiffSide string
-			Line, OriginalLine int
-			IsResolved         bool
-			Comments           struct{ Nodes []pullNote }
+		PageInfo   pullPageInfo
+		TotalCount int
+		Nodes      []struct {
+			ID, Path, DiffSide                                   string
+			Line, StartLine, OriginalLine                        int
+			IsResolved, IsOutdated                               bool
+			ViewerCanReply, ViewerCanResolve, ViewerCanUnresolve *bool
+			Comments                                             pullNotes
 		}
 	}
 	canWrite bool
 }
 
 func loadPull(ctx context.Context, repo string, number int) (pullRequest, error) {
+	return fetchPull(ctx, repo, number, pullQuery)
+}
+
+func pullState(ctx context.Context, repo string, number int) (pullRequest, error) {
+	return fetchPull(ctx, repo, number, pullScope+"}}}")
+}
+
+func fetchPull(ctx context.Context, repo string, number int, query string) (pullRequest, error) {
 	owner, name, _ := strings.Cut(repo, "/")
-	data, err := github.Run(ctx, "", "api", "graphql", "-f", "owner="+owner, "-f", "name="+name, "-F", "number="+strconv.Itoa(number), "-f", "query="+pullQuery)
+	if owner == "" || name == "" || strings.Contains(name, "/") || number < 1 {
+		return pullRequest{}, errors.New("Invalid pull request")
+	}
+	data, err := github.Run(ctx, "", "api", "graphql", "-f", "owner="+owner, "-f", "name="+name, "-F", "number="+strconv.Itoa(number), "-f", "query="+query)
 	if err != nil {
 		return pullRequest{}, err
 	}
 	var payload struct {
 		Data struct {
-			Repository *struct {
-				ViewerPermission string
-				PullRequest      *pullRequest
-			}
+			Repository *pullRepo
 		}
 		Errors []struct{ Message string }
 	}
@@ -113,6 +222,21 @@ func loadPull(ctx context.Context, repo string, number int) (pullRequest, error)
 	}
 	pull := *payload.Data.Repository.PullRequest
 	pull.canWrite = slices.Contains([]string{"ADMIN", "MAINTAIN", "WRITE"}, payload.Data.Repository.ViewerPermission)
+	repository := payload.Data.Repository
+	pull.defaultMethod = strings.ToLower(repository.ViewerDefaultMergeMethod)
+	if pull.IsMergeQueueEnabled {
+		pull.mergeMethods = []string{"queue"}
+	} else {
+		if repository.MergeCommitAllowed {
+			pull.mergeMethods = append(pull.mergeMethods, "merge")
+		}
+		if repository.SquashMergeAllowed {
+			pull.mergeMethods = append(pull.mergeMethods, "squash")
+		}
+		if repository.RebaseMergeAllowed {
+			pull.mergeMethods = append(pull.mergeMethods, "rebase")
+		}
+	}
 	return pull, nil
 }
 
@@ -122,7 +246,11 @@ func (p pullRequest) approval() *github.ReviewApproval {
 }
 
 func (n pullNote) message() github.CommentMessage {
-	return github.CommentMessage{Author: n.Author.Login, Name: n.Author.Name, AvatarURL: n.Author.AvatarURL, Body: n.Body, CreatedAt: n.CreatedAt}
+	return github.CommentMessage{
+		ID: n.ID, URL: n.URL, Author: n.Author.Login, Name: n.Author.Name, AvatarURL: n.Author.AvatarURL,
+		Body: n.Body, CreatedAt: n.CreatedAt, Association: n.AuthorAssociation, Bot: n.Author.Type == "Bot",
+		Edited: n.LastEditedAt != "", Reactions: mapReactions(n.ReactionGroups),
+	}
 }
 
 func (p pullRequest) task(repo string) github.Task {
@@ -156,9 +284,62 @@ func (p pullRequest) task(repo string) github.Task {
 	return item
 }
 
+func (p pullRequest) canMerge() bool {
+	if !p.canWrite || p.IsDraft || p.State != "OPEN" || p.IsInMergeQueue || p.Mergeable != "MERGEABLE" ||
+		p.ReviewDecision == "CHANGES_REQUESTED" || p.ReviewDecision == "REVIEW_REQUIRED" {
+		return false
+	}
+	switch p.MergeStateStatus {
+	case "CLEAN", "HAS_HOOKS", "UNSTABLE":
+		return true
+	}
+	return false
+}
+
+func (p pullRequest) detail(item *github.Task) *github.PullDetail {
+	meta := &github.PullDetail{
+		Owner: p.HeadRepositoryOwner.Login, AuthorAssociation: p.AuthorAssociation,
+		Commits: p.Commits.TotalCount, ChangedFiles: p.ChangedFiles, Additions: p.Additions, Deletions: p.Deletions,
+		ConversationCount: p.TotalCommentsCount, MergeState: p.MergeStateStatus, Decision: p.ReviewDecision,
+		MergeMethods: p.mergeMethods, DefaultMethod: p.defaultMethod, CanMerge: p.canMerge(), InQueue: p.IsInMergeQueue,
+		CanWrite: p.canWrite, CanClose: p.ViewerCanClose, CanReopen: p.ViewerCanReopen, CanUpdate: p.ViewerCanUpdate,
+		CanAssign: p.ViewerCanAssign, CanLabel: p.ViewerCanLabel, IsAuthor: p.ViewerDidAuthor, ReviewStates: map[string]string{},
+		Issues: p.ClosingIssuesReferences.Nodes, Reactions: mapReactions(p.ReactionGroups),
+		Truncated: p.Comments.TotalCount > len(p.Comments.Nodes) || p.Reviews.TotalCount > len(p.Reviews.Nodes) || p.ReviewThreads.TotalCount > len(p.ReviewThreads.Nodes),
+	}
+	if p.HeadRepository != nil {
+		meta.HeadRepo = p.HeadRepository.NameWithOwner
+	}
+	for _, request := range p.ReviewRequests.Nodes {
+		if name := request.RequestedReviewer.Login; name != "" {
+			meta.Requested = append(meta.Requested, name)
+		}
+	}
+	for _, person := range p.Participants.Nodes {
+		person.AddTo(item)
+		meta.Participants = append(meta.Participants, person.Login)
+	}
+	for _, review := range p.LatestReviews.Nodes {
+		meta.ReviewStates[review.Author.Login] = review.State
+	}
+	for _, ev := range p.TimelineItems.Nodes {
+		entry := github.PullEvent{Kind: ev.Type, Actor: ev.Actor.Login, At: ev.CreatedAt, Text: ev.Label.Name}
+		if ev.Type == "PullRequestCommit" {
+			entry.Ref, entry.Text, entry.At = ev.Commit.OID, ev.Commit.MessageHeadline, ev.Commit.CommittedDate
+			entry.Actor = ev.Commit.Author.User.Login
+			if entry.Actor == "" {
+				entry.Actor = ev.Commit.Author.Name
+			}
+		}
+		meta.Events = append(meta.Events, entry)
+	}
+	return meta
+}
+
 func (p pullRequest) review(repo string) github.Review {
 	item := p.task(repo)
 	review := github.Review{
+		Pull:   p.detail(&item),
 		Number: p.Number, State: item.State, IsDraft: p.IsDraft, Title: p.Title, URL: p.URL, Branch: p.HeadRefName,
 		Reviewers: item.Reviewers, Checks: []github.Check{}, Comments: []github.Comment{}, Approval: p.approval(),
 	}
@@ -179,10 +360,22 @@ func (p pullRequest) review(repo string) github.Review {
 			if name == "" {
 				name, link, status = check.Context, check.TargetURL, check.State
 			}
-			if strings.Contains(link, "/actions/runs/") {
-				continue
+			phase := check.Status
+			if phase == "" {
+				phase = "completed"
 			}
-			review.Checks = append(review.Checks, github.Check{ID: strconv.Itoa(i), Name: name, Status: actionStatus("completed", status), URL: link})
+			row := github.Check{ID: strconv.Itoa(i), Name: name, Status: actionStatus(phase, status), URL: link, Required: check.IsRequired}
+			review.Pull.Checks = append(review.Pull.Checks, row)
+			if !strings.Contains(link, "/actions/runs/") {
+				review.Checks = append(review.Checks, row)
+			}
+		}
+	}
+	if p.State == "OPEN" {
+		for _, name := range p.BaseRef.BranchProtectionRule.RequiredStatusCheckContexts {
+			if name != "" && !slices.ContainsFunc(review.Pull.Checks, func(check github.Check) bool { return check.Name == name }) {
+				review.Pull.Checks = append(review.Pull.Checks, github.Check{ID: "expected:" + name, Name: name, Required: true, Status: "expected"})
+			}
 		}
 	}
 	at := map[string]string{}
@@ -191,8 +384,8 @@ func (p pullRequest) review(repo string) github.Review {
 		review.Comments = append(review.Comments, comment)
 	}
 	for _, note := range slices.Concat(p.Comments.Nodes, p.Reviews.Nodes) {
-		if strings.TrimSpace(note.Body) != "" {
-			add(github.Comment{ID: note.ID, Individual: true, Text: note.Body, Reactions: []string{}, Messages: []github.CommentMessage{note.message()}})
+		if strings.TrimSpace(note.Body) != "" || note.State == "APPROVED" || note.State == "CHANGES_REQUESTED" {
+			add(github.Comment{ID: note.ID, ReviewState: note.State, Individual: true, Text: note.Body, Reactions: []string{}, Messages: []github.CommentMessage{note.message()}})
 		}
 	}
 	for _, thread := range p.ReviewThreads.Nodes {
@@ -207,7 +400,14 @@ func (p pullRequest) review(repo string) github.Review {
 		if thread.DiffSide == "LEFT" {
 			line = -line
 		}
-		comment := github.Comment{ID: thread.ID, CommentID: first.ID, Path: thread.Path, Line: line, Context: first.DiffHunk, Resolved: thread.IsResolved, Reactions: []string{}}
+		if thread.Comments.TotalCount > len(thread.Comments.Nodes) {
+			review.Pull.Truncated = true
+		}
+		allowed := thread.ViewerCanResolve
+		if thread.IsResolved {
+			allowed = thread.ViewerCanUnresolve
+		}
+		comment := github.Comment{ID: thread.ID, StartLine: thread.StartLine, CanReply: thread.ViewerCanReply, CanResolve: allowed, Outdated: thread.IsOutdated, CommentID: first.ID, Path: thread.Path, Line: line, Context: first.DiffHunk, Resolved: thread.IsResolved, Reactions: []string{}}
 		text := []string{}
 		for _, note := range thread.Comments.Nodes {
 			comment.Messages = append(comment.Messages, note.message())
@@ -221,8 +421,8 @@ func (p pullRequest) review(repo string) github.Review {
 	return review
 }
 
-func changeGitHubApproval(ctx context.Context, repo string, number int, action, sha string) error {
-	pull, err := loadPull(ctx, repo, number)
+func changeGitHubApproval(ctx context.Context, repo string, number int, action, sha, body string) error {
+	pull, err := pullState(ctx, repo, number)
 	if err != nil {
 		return err
 	}
@@ -235,13 +435,17 @@ func changeGitHubApproval(ctx context.Context, repo string, number int, action, 
 	}
 	path := fmt.Sprintf("repos/%s/pulls/%d/reviews", repo, number)
 	if action == "approve" {
-		_, err = github.Send(ctx, "POST", path, map[string]any{"event": "APPROVE", "commit_id": sha})
+		fields := map[string]any{"event": "APPROVE", "commit_id": sha}
+		if text := strings.TrimSpace(body); text != "" {
+			fields["body"] = text
+		}
+		_, err = github.Send(ctx, "POST", path, fields)
 		return err
 	}
-	if _, err := strconv.ParseUint(pull.ViewerLatestReview.FullDatabaseID, 10, 64); err != nil {
+	if _, err := strconv.ParseUint(pull.ViewerLatestReview.FullDatabaseID.String(), 10, 64); err != nil {
 		return errors.New("Review unavailable")
 	}
-	_, err = github.Send(ctx, "PUT", path+"/"+pull.ViewerLatestReview.FullDatabaseID+"/dismissals", map[string]any{"message": "Approval revoked", "event": "DISMISS"})
+	_, err = github.Send(ctx, "PUT", path+"/"+pull.ViewerLatestReview.FullDatabaseID.String()+"/dismissals", map[string]any{"message": "Approval revoked", "event": "DISMISS"})
 	return err
 }
 
@@ -358,6 +562,9 @@ func githubHost(ctx context.Context) string {
 }
 
 func actionStatus(status, conclusion string) string {
+	if strings.EqualFold(status, "action_required") || strings.EqualFold(conclusion, "action_required") {
+		return "manual"
+	}
 	if strings.ToLower(status) != "completed" {
 		if strings.EqualFold(status, "in_progress") {
 			return "running"
@@ -371,8 +578,6 @@ func actionStatus(status, conclusion string) string {
 		return "skipped"
 	case "cancelled":
 		return "canceled"
-	case "action_required":
-		return "manual"
 	case "", "pending", "expected":
 		return "pending"
 	}
@@ -391,6 +596,7 @@ type actionRun struct {
 	UpdatedAt  string `json:"updated_at"`
 	StartedAt  string `json:"run_started_at"`
 	Event      string
+	Pulls      []struct{ Number int } `json:"pull_requests"`
 	Actor      struct{ Login string }
 	Head       struct {
 		FullName string `json:"full_name"`
@@ -417,7 +623,17 @@ func elapsed(from, to, status string) *float64 {
 }
 
 func (p pullRequest) owns(run actionRun) bool {
-	return p.HeadRepository != nil && run.HeadBranch == p.HeadRefName && strings.EqualFold(run.Head.FullName, p.HeadRepository.NameWithOwner)
+	return p.HeadRepository != nil && p.HeadRepository.NameWithOwner != "" && run.HeadBranch == p.HeadRefName &&
+		strings.EqualFold(run.Head.FullName, p.HeadRepository.NameWithOwner) &&
+		(len(run.Pulls) == 0 || slices.ContainsFunc(run.Pulls, func(pr struct{ Number int }) bool { return pr.Number == p.Number }))
+}
+
+func (p pullRequest) workflow(run actionRun) gitlab.Pipeline {
+	result := run.pipeline(p.canWrite)
+	result.NeedsApproval = p.State == "OPEN" && p.IsCrossRepository && run.Event == "pull_request" &&
+		result.Status == "manual" && run.HeadSHA == p.HeadRefOid && p.owns(run)
+	result.CanApprove = result.NeedsApproval && p.canWrite
+	return result
 }
 
 func githubRun(ctx context.Context, repo string, pull pullRequest, id int64, sha string) (actionRun, error) {
@@ -435,8 +651,22 @@ func githubRun(ctx context.Context, repo string, pull pullRequest, id int64, sha
 	return run, nil
 }
 
+func actionRuns(ctx context.Context, repo string, query url.Values) ([]actionRun, error) {
+	data, err := github.Run(ctx, "", "api", "repos/"+repo+"/actions/runs?"+query.Encode())
+	if err != nil {
+		return nil, err
+	}
+	var found struct {
+		Runs []actionRun `json:"workflow_runs"`
+	}
+	if err = json.Unmarshal(data, &found); err != nil {
+		return nil, err
+	}
+	return found.Runs, nil
+}
+
 func githubPipelineOperation(ctx context.Context, route string, r Request, repo string) (any, error) {
-	pull, err := loadPull(ctx, repo, r.Offset)
+	pull, err := pullState(ctx, repo, r.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -446,20 +676,27 @@ func githubPipelineOperation(ctx context.Context, route string, r Request, repo 
 	}
 	if route == "hosted/inbox/pipelines" {
 		query := url.Values{"branch": {pull.HeadRefName}, "per_page": {"20"}, "page": {strconv.Itoa(page)}}
-		data, err := github.Run(ctx, "", "api", "repos/"+repo+"/actions/runs?"+query.Encode())
+		runs, err := actionRuns(ctx, repo, query)
 		if err != nil {
 			return nil, err
 		}
-		var found struct {
-			Runs []actionRun `json:"workflow_runs"`
+		result := gitlab.PipelinePage{Pipelines: []gitlab.Pipeline{}, HasMore: len(runs) == 20 && page < 50, HeadSHA: pull.HeadRefOid, SourceBranch: pull.HeadRefName, Fork: pull.IsCrossRepository}
+		if page == 1 && pull.IsCrossRepository && pull.State == "OPEN" && pull.HeadRefOid != "" && len(runs) >= 20 {
+			pending, err := actionRuns(ctx, repo, url.Values{"head_sha": {pull.HeadRefOid}, "status": {"action_required"}, "event": {"pull_request"}, "per_page": {"100"}})
+			if err != nil && ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			for _, run := range pending {
+				if pull.workflow(run).NeedsApproval {
+					runs = append(runs, run)
+				}
+			}
 		}
-		if err := json.Unmarshal(data, &found); err != nil {
-			return nil, err
-		}
-		result := gitlab.PipelinePage{Pipelines: []gitlab.Pipeline{}, HasMore: len(found.Runs) == 20 && page < 50, HeadSHA: pull.HeadRefOid, SourceBranch: pull.HeadRefName, Fork: pull.IsCrossRepository}
-		for _, run := range found.Runs {
-			if pull.owns(run) {
-				result.Pipelines = append(result.Pipelines, run.pipeline(pull.canWrite))
+		seen := map[int64]bool{}
+		for _, run := range runs {
+			if !seen[run.ID] && pull.owns(run) {
+				seen[run.ID] = true
+				result.Pipelines = append(result.Pipelines, pull.workflow(run))
 			}
 		}
 		return result, nil
@@ -473,9 +710,19 @@ func githubPipelineOperation(ctx context.Context, route string, r Request, repo 
 	}
 	switch route {
 	case "hosted/inbox/pipeline/jobs":
-		return githubJobs(ctx, repo, run, page, pull.canWrite)
+		return githubJobs(ctx, repo, run, page, pull)
 	case "hosted/inbox/pipeline/log":
 		return githubJobLog(ctx, repo, run, r.JobID)
+	case "hosted/inbox/pipeline/approve":
+		current := pull.workflow(run)
+		if !current.CanApprove || r.TargetBranch == "" || r.TargetBranch != pull.BaseRefName {
+			return nil, errors.New("Workflow approval is unavailable for this revision")
+		}
+		if _, err := github.Send(ctx, "POST", fmt.Sprintf("repos/%s/actions/runs/%d/approve", repo, run.ID), nil); err != nil {
+			return nil, err
+		}
+		current.Status, current.CanApprove, current.NeedsApproval = "pending", false, false
+		return current, nil
 	case "hosted/inbox/pipeline/retry":
 		current := run.pipeline(pull.canWrite)
 		if !current.CanRetry {
@@ -490,8 +737,8 @@ func githubPipelineOperation(ctx context.Context, route string, r Request, repo 
 	return nil, withErrorCode("invalid_argument", errors.New("Start new runs in GitHub"))
 }
 
-func githubJobs(ctx context.Context, repo string, run actionRun, page int, canWrite bool) (gitlab.JobPage, error) {
-	result := gitlab.JobPage{Jobs: []gitlab.Job{}, Pipeline: run.pipeline(canWrite)}
+func githubJobs(ctx context.Context, repo string, run actionRun, page int, pull pullRequest) (gitlab.JobPage, error) {
+	result := gitlab.JobPage{Jobs: []gitlab.Job{}, Pipeline: pull.workflow(run)}
 	data, err := github.Run(ctx, "", "api", fmt.Sprintf("repos/%s/actions/runs/%d/jobs?per_page=100&page=%d", repo, run.ID, page))
 	if err != nil {
 		return result, err
@@ -505,6 +752,11 @@ func githubJobs(ctx context.Context, repo string, run actionRun, page int, canWr
 			WebURL     string `json:"html_url"`
 			Started    string `json:"started_at"`
 			Completed  string `json:"completed_at"`
+			Steps      []struct {
+				Name, Status, Conclusion string
+				Started                  string `json:"started_at"`
+				Completed                string `json:"completed_at"`
+			}
 		}
 	}
 	if err := json.Unmarshal(data, &found); err != nil {
@@ -515,10 +767,16 @@ func githubJobs(ctx context.Context, repo string, run actionRun, page int, canWr
 		if !nested {
 			stage, name = run.Name, job.Name
 		}
-		result.Jobs = append(result.Jobs, gitlab.Job{
+		row := gitlab.Job{
 			ID: job.ID, Stage: stage, Name: name, Status: actionStatus(job.Status, job.Conclusion), WebURL: job.WebURL,
 			StartedAt: job.Started, FinishedAt: job.Completed, Duration: elapsed(job.Started, job.Completed, job.Status),
-		})
+		}
+		for _, step := range job.Steps {
+			row.Steps = append(row.Steps, gitlab.JobStep{
+				Name: step.Name, Status: actionStatus(step.Status, step.Conclusion), Duration: elapsed(step.Started, step.Completed, step.Status),
+			})
+		}
+		result.Jobs = append(result.Jobs, row)
 	}
 	result.HasMore = len(found.Jobs) == 100
 	return result, nil

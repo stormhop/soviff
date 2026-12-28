@@ -76,6 +76,7 @@ async function run() {
     await until(async () => (await issue("APP-5448")).status.name === "In development", "undo");
 
     const order = () => page.locator('.jira-cell[aria-label="Atlas App · To do"] .jira-card').evaluateAll((cards) => cards.map((item) => item.dataset.issue));
+    await until(async () => !(await order()).includes("APP-5448"), "board after undo");
     assert.deepEqual(await order(), ["APP-3424", "APP-3743", "APP-8483"]);
     const from = await card("APP-8483").boundingBox();
     const above = await card("APP-3424").boundingBox();
@@ -133,6 +134,8 @@ async function run() {
     await fields.getByRole("button", { name: /Save changes/ }).click();
     await full.getByRole("heading", { name: "table-data | Replace withState", exact: true }).waitFor();
 
+    const initialTime = await page.getByRole("button", { name: /Today .* of 8h/ }).innerText();
+    assert.match(initialTime.trim(), /^Today (30m|0h) of 8h$/);
     await full.getByRole("button", { name: "Log time", exact: true }).first().click();
     const work = page.getByRole("dialog", { name: "Work" });
     assert.match(await work.getByRole("combobox", { name: "Issue" }).inputValue(), /^APP-4120/);
@@ -144,7 +147,7 @@ async function run() {
     await work.waitFor({ state: "detached" });
     await until(async () => (await issue("APP-4120")).remainingEstimateSeconds === 52200, "estimate in Jira");
     await full.getByText("1d 6h 30m").waitFor();
-    await page.getByRole("button", { name: /Today 1h 30m of 8h/ }).waitFor();
+    await page.getByRole("button", { name: initialTime.includes("30m") ? "Today 2h of 8h" : "Today 1h 30m of 8h", exact: true }).waitFor();
 
     await full.getByRole("button", { name: "Start chat", exact: true }).click();
     const start = page.getByRole("dialog", { name: "New chat for APP-4120" });

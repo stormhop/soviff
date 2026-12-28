@@ -19,10 +19,13 @@ export type Pipeline = {
   source?: string;
   username?: string;
   canRetry: boolean;
+  needsApproval?: boolean;
+  canApprove?: boolean;
   external: boolean;
 };
 
 export type Job = {
+  steps?: { name: string; status: string; duration?: number }[];
   id: number;
   name: string;
   stage: string;

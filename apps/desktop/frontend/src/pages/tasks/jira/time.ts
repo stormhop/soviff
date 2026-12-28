@@ -1,7 +1,7 @@
 import { currentLanguage } from "../../../shared/i18n/language";
 
-export function formatDuration(seconds: number, hoursPerDay = 0) {
-  const [d, h, m] = currentLanguage() === "ru" ? ["д", "ч", "м"] : ["d", "h", "m"];
+export function formatDuration(seconds: number, hoursPerDay = 0, language = currentLanguage()) {
+  const [d, h, m] = language === "ru" ? ["д", "ч", "м"] : ["d", "h", "m"];
   let minutes = Math.max(0, Math.round(seconds / 60));
   const parts: string[] = [];
   const day = Math.round(hoursPerDay * 60);

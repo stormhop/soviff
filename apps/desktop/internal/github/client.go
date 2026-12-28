@@ -18,30 +18,42 @@ import (
 
 type Client struct{ cache tracker.ReviewCache }
 type Check struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	URL    string `json:"url"`
-	Run    string `json:"run"`
+	Required bool   `json:"required,omitempty"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Status   string `json:"status"`
+	URL      string `json:"url"`
+	Run      string `json:"run"`
 }
 type Comment struct {
-	Individual bool             `json:"individual,omitempty"`
-	Resolved   bool             `json:"resolved,omitempty"`
-	ID         string           `json:"id"`
-	CommentID  string           `json:"commentId"`
-	Path       string           `json:"path"`
-	Context    string           `json:"context"`
-	Text       string           `json:"text"`
-	Reactions  []string         `json:"reactions"`
-	Messages   []CommentMessage `json:"messages,omitempty"`
-	Line       int              `json:"line,omitempty"`
+	ReviewState string           `json:"reviewState,omitempty"`
+	Outdated    bool             `json:"outdated,omitempty"`
+	CanReply    *bool            `json:"canReply,omitempty"`
+	CanResolve  *bool            `json:"canResolve,omitempty"`
+	StartLine   int              `json:"startLine,omitempty"`
+	Individual  bool             `json:"individual,omitempty"`
+	Resolved    bool             `json:"resolved,omitempty"`
+	ID          string           `json:"id"`
+	CommentID   string           `json:"commentId"`
+	Path        string           `json:"path"`
+	Context     string           `json:"context"`
+	Text        string           `json:"text"`
+	Reactions   []string         `json:"reactions"`
+	Messages    []CommentMessage `json:"messages,omitempty"`
+	Line        int              `json:"line,omitempty"`
 }
 type CommentMessage struct {
-	Name      string `json:"name,omitempty"`
-	AvatarURL string `json:"avatarUrl,omitempty"`
-	Author    string `json:"author"`
-	Body      string `json:"body"`
-	CreatedAt string `json:"createdAt,omitempty"`
+	ID          string     `json:"id,omitempty"`
+	URL         string     `json:"url,omitempty"`
+	Association string     `json:"association,omitempty"`
+	Bot         bool       `json:"bot,omitempty"`
+	Edited      bool       `json:"edited,omitempty"`
+	Reactions   []Reaction `json:"reactions,omitempty"`
+	Name        string     `json:"name,omitempty"`
+	AvatarURL   string     `json:"avatarUrl,omitempty"`
+	Author      string     `json:"author"`
+	Body        string     `json:"body"`
+	CreatedAt   string     `json:"createdAt,omitempty"`
 
 	Suggestions []Suggestion `json:"suggestions,omitempty"`
 }
@@ -62,6 +74,7 @@ type ReviewApproval struct {
 }
 
 type Review struct {
+	Pull       *PullDetail     `json:"pull,omitempty"`
 	Item       *Task           `json:"item,omitempty"`
 	Approval   *ReviewApproval `json:"approval,omitempty"`
 	ApprovedBy []string        `json:"approvedBy,omitempty"`
@@ -220,7 +233,7 @@ func (n node) normalized() Review {
 			if m := runPath.FindStringSubmatch(url); m != nil {
 				run = m[1]
 			}
-			r.Checks = append(r.Checks, Check{strconv.Itoa(i), name, status, url, run})
+			r.Checks = append(r.Checks, Check{ID: strconv.Itoa(i), Name: name, Status: status, URL: url, Run: run})
 		}
 	}
 	for _, t := range n.ReviewThreads.Nodes {

@@ -228,6 +228,7 @@ export type JiraSortColumn =
 export type JiraSortDirection = "asc" | "desc";
 
 export type JiraIssueUpdate = {
+  expectedDescription?: string;
   fields?: Record<string, unknown>;
   fieldOperations?: Record<string, { add?: unknown[]; remove?: unknown[] }>;
   labelOperations?: { add?: string[]; remove?: string[] };

@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -57,8 +59,35 @@ func (a *API) WarmSessions(ctx context.Context) {
 		}
 		if scanner, err := a.sessionScanner(); err == nil {
 			scanner.SearchContext(ctx, "")
+			a.recoverAgentUsage(ctx, scanner)
 		}
 	}()
+}
+
+func (a *API) recoverAgentUsage(ctx context.Context, scanner *agentsessions.Scanner) {
+	if a.Harness == nil || a.Harness.db == nil {
+		return
+	}
+	db := a.Harness.db
+	agents, err := db.AgentsWithoutUsage(ctx)
+	if err != nil || len(agents) == 0 {
+		return
+	}
+	found := scanner.AgentUsage(ctx, slices.Collect(maps.Keys(agents)))
+	if ctx.Err() != nil {
+		return
+	}
+	for agent, thread := range agents {
+		usage := found[agent]
+		if len(usage) == 0 {
+			usage = []model.AgentUsage{{AgentID: agent}}
+		}
+		for _, turn := range usage {
+			if db.RecordAgentUsage(thread, turn) != nil {
+				return
+			}
+		}
+	}
 }
 
 func (a *API) agentSessions(ctx context.Context, w model.Workspace, scope, query string) ([]agentsessions.Session, error) {

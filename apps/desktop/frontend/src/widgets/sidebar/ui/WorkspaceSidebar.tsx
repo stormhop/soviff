@@ -1,3 +1,4 @@
+import { ProjectlessHistory } from "./ProjectlessHistory";
 import { createChat } from "../../../entities/session/model/create-chat";
 import { SkeletonRows } from "../../../shared/ui/skeleton";
 import { useShallow } from "zustand/react/shallow";
@@ -44,7 +45,6 @@ import {
   Search,
   X,
   Check as CheckIcon,
-  CheckCheck,
   X as FailedIcon,
   Clock3,
   GitBranch,
@@ -63,8 +63,8 @@ import { workspaceStatusDefinitions, workspaceStatusLabel } from "../../../entit
 import { ShellTitlebar } from "../../app-shell/ui/ShellChrome";
 import { relativeTime } from "../../../shared/lib/relative-time";
 import { reorderProjects, reviewFoundWorktrees, updateProject, updateWorkspace, wakeWorkspaces } from "../../../shared/api/workspaces";
-import { routedThreadId, useRouterStore } from "../../../shared/router/hash-router";
-import { changeActivity, useActivity, useUnread } from "../../../shared/api/activity";
+import { routedThreadId, underlyingRoute, useRouterStore } from "../../../shared/router/hash-router";
+import { useActivitySummary } from "../../../shared/api/activity";
 import { SidebarActivityInbox } from "./SidebarActivityInbox";
 import { Hint } from "../../../shared/ui/Hint";
 import { openCleanup } from "../../../features/workspace-cleanup/cleanup";
@@ -285,8 +285,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
   const { data: agents } = useProvidersQuery();
   const cacheTtl = useSettingsStore((s) => (s.settings.promptCacheTimerEnabled ? s.settings.promptCacheTtlMs : 0));
   const defaultProvider = useSettingsStore((s) => s.settings.provider);
-  const unread = useUnread();
-  const { data: activity } = useActivity();
+  const { data: summary } = useActivitySummary();
+  const inboxPage = useRouterStore((s) => underlyingRoute(s).screen === "inbox");
   const workerIds = useMemo(() => new Set(workers.data), [workers.data]);
   const catalogLoaded = useProjectsStore((s) => s.loaded);
   const projectMap = useProjectsStore((s) => s.byId);
@@ -1324,7 +1324,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
     filters.hiddenProjects.length +
     Number(!!filters.query.trim()) +
     Number(!!(compact && filters.onlyOpen));
-  const activityOpen = sidebarBody === "activity";
+  const activityOpen = !inboxPage && sidebarBody === "activity";
   const expanded = rows.some(row =>
     (row.type === "project" && row.count > 0 && !collapse[row.key]) ||
     (row.type === "project-agents" && !row.threads.length) ||
@@ -1351,33 +1351,15 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
     >
       <div className="ws-catalog">
         {groupForm && <ProjectGroupDialog spaceId={activeSpace?.id ?? ""} close={() => setGroupForm(false)} />}
-        <SpaceSwitcher chats={spaceChats} now={now} />
-        {draggingProject && spaces.length > 1 && <SpaceDropTargets spaces={spaces.filter((space) => space.id !== activeSpace?.id)} />}
-        <SidebarSearch />
-        <SidebarNav />
         {activityOpen ? (
-          <>
-            <header className="ws-heading">
-              <span className="ws-heading-title">{msg("Activity inbox")}</span>
-              <Hint label={msg("Mark all read")}>
-                <button
-                  aria-label={msg("Mark all read")}
-                  disabled={unread === 0}
-                  onClick={() => void changeActivity("read-all")}
-                >
-                  <CheckCheck size={14} />
-                </button>
-              </Hint>
-              <Hint label={msg("Close")}>
-                <button type="button" aria-label={msg("Close")} onClick={toggleActivity}>
-                  <X size={14} />
-                </button>
-              </Hint>
-            </header>
-            <SidebarActivityInbox projects={projectMap} />
-          </>
+          <SidebarActivityInbox />
         ) : (
           <>
+            <SpaceSwitcher chats={spaceChats} now={now} />
+            {draggingProject && spaces.length > 1 && <SpaceDropTargets spaces={spaces.filter((space) => space.id !== activeSpace?.id)} />}
+            <SidebarSearch />
+            <SidebarNav />
+            <ProjectlessHistory threads={threads} now={now} />
             <header className="ws-heading ws-projects-heading">
               <h2 className="ws-heading-title">{msg("Projects")}</h2>
               <WorkspaceFilters
@@ -1468,7 +1450,12 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
             </>}
           </>
         )}
-        <SidebarFooter unread={unread} waiting={waiting} activityOpen={activityOpen} toggleActivity={toggleActivity} />
+        <SidebarFooter
+          unread={summary?.unread ?? 0}
+          waiting={waiting}
+          activityOpen={activityOpen || inboxPage}
+          toggleActivity={toggleActivity}
+        />
       </div>
     </DndContext>
   );

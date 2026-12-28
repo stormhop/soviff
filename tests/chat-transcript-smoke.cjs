@@ -189,7 +189,7 @@ async function smoke() {
     );
     await open("Archive", Array.from({ length: 390 }, (_, i) => [
       user(i === 154 ? old : "Request " + i),
-      agent(i === 152 ? "В".repeat(215) + "ЁлочкаПроект" : "Answer " + i),
+      agent(i === 152 ? "В".repeat(215) + "ЁлочкаПроект" : i === 240 ? "Long answer ".repeat(48000) : "Answer " + i),
     ]));
     await composer.focus();
     await page.keyboard.press("Control+f");
@@ -208,7 +208,7 @@ async function smoke() {
     await open("Layout", [[user("A long message to check the available width. ".repeat(5)), agent("Ready")]]);
     for (const width of [420, 720, 1024]) {
       await feed.evaluate((el, size) => { el.closest("[data-chat-thread]").style.width = size + "px"; }, width);
-      await page.waitForFunction((size) => Array.from(document.querySelectorAll("[data-native-chat-scroll]")).some((el) => el.clientWidth === size), width);
+      await page.waitForFunction((size) => Array.from(document.querySelectorAll("[data-native-chat-scroll]")).some((el) => el.offsetWidth === size), width);
       await page.mouse.move(10, 10);
       await page.waitForTimeout(300);
       const geometry = await feed.evaluate((el) => {
@@ -217,6 +217,8 @@ async function smoke() {
         const bubble = user.querySelector("[data-native-chat-user-message]").getBoundingClientRect();
         const actions = (row) => row.querySelector(".native-chat-row-actions");
         return {
+          viewport: el.offsetWidth,
+          gutter: el.offsetWidth - el.firstElementChild.clientWidth,
           overflow: el.scrollWidth - el.clientWidth,
           top: bubble.top - el.getBoundingClientRect().top,
           contentWidth: user.getBoundingClientRect().width,
@@ -229,7 +231,10 @@ async function smoke() {
           ]),
         };
       });
-      const expected = Math.min(736, width - (width >= 512 ? 72 : 32)) - 10;
+      assert.equal(geometry.viewport, width);
+      assert.ok(geometry.gutter >= 0 && geometry.gutter <= 22);
+      const available = width - geometry.gutter;
+      const expected = Math.min(736, available - (available >= 512 ? 72 : 32)) - 10;
       assert.equal(geometry.overflow, 0);
       assert.equal(geometry.top, 40);
       assert.equal(geometry.contentWidth, expected);

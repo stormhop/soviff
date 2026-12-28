@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle, Pencil, Search, X } from "lucide-react";
 import { api } from "../../../shared/api/client";
-import { msg } from "../../../shared/i18n/use-translate";
+import { msg } from "../../../shared/i18n/english";
 import { Button } from "../../../shared/ui/button";
 import { Checkbox } from "../../../shared/ui/checkbox";
 import { Input } from "../../../shared/ui/input";
@@ -90,6 +90,7 @@ function EditLabels({ item, request, close }: Props & { close: () => void }) {
       client.setQueriesData<Entry[]>(queues, (entries) =>
         entries?.map((row) => (row.repo === name && row.number === offset ? patch(row) : row)),
       );
+      void client.invalidateQueries(details);
       void client.invalidateQueries(queues);
       void client.invalidateQueries({ queryKey: ["hosted-reviews"] });
       close();
@@ -181,7 +182,7 @@ function EditLabels({ item, request, close }: Props & { close: () => void }) {
         {(catalog.isPending || waiting) && !labels.length && <SkeletonRows rows={3} icon />}
         {!waiting && catalog.error && (
           <div role="alert" className="grid gap-2 p-2 text-xs text-destructive">
-            {formatHostedError("GitLab", catalog.error)}
+            {formatHostedError(request.provider, catalog.error)}
             <Button
               size="xs"
               variant="outline"
@@ -210,7 +211,7 @@ function EditLabels({ item, request, close }: Props & { close: () => void }) {
       </div>
       {save.error && (
         <p role="alert" className="px-3 py-2 text-xs text-destructive">
-          {formatHostedError("GitLab", save.error)}
+          {formatHostedError(request.provider, save.error)}
         </p>
       )}
       <div className="flex items-center justify-end gap-2 border-t p-2">

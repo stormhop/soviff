@@ -8,7 +8,7 @@ description: "Find projects, chats, files and limits, and learn what each part o
 | Part | What is there |
 | --- | --- |
 | Title bar, left | Show or hide the sidebar, Go back and Go forward |
-| Sidebar | Search, Tasks and Activity inbox at the top, your projects below, Settings at the bottom. `⌘B` hides it |
+| Sidebar | The space switcher, search, connected services, **Without a project** and **Projects**. **Inbox** and **Settings** share the bottom row. `⌘B` hides it |
 | Middle | Tabs of the current workspace: chats, files, diffs and terminals, in up to six panes |
 | Right panel | **Files**, **Git** and chat **History**. `⌘⌥B` hides it |
 | Status bar | Usage limits on the left. Ports, resources, agent activity and updates on the right |
@@ -21,7 +21,9 @@ The house icon opens Home. Pick a project and a branch, write a task and send it
 
 ## Activity
 
-**Activity inbox**, the row with a bell above your projects, is an inbox of events: finished turns, failed checks, questions and approvals. Answer a question or a permission request right in the list. Unanswered ones stay visible after you read them. The number on the row counts chats that are asking for you, or unread events when there are none.
+Open **Inbox** next to **Settings** to see finished turns, failed checks, questions and approvals. The two counters show chats waiting for your input and unread events. Click either count to filter the list. Answer questions and permission requests in the list. They stay visible until you respond.
+
+The yellow count shows unread events. A Jira issue, GitHub pull request or GitLab merge request opens over the current screen, even if it belongs to another space. Press Escape to return. Expand **Inbox** to browse the event history or search across spaces.
 
 ![Activity inbox with questions, approvals and finished turns](../../../../assets/screenshots/activity.png)
 

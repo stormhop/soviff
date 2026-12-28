@@ -43,6 +43,9 @@ export function SelectContent({ className, children, portalContainer, ...props }
         {...useMenuBounds()}
         data-slot="select-content"
         className={cn(floating, "menu-list-bounds z-[70] w-(--radix-select-trigger-width) overflow-hidden [--menu-min-width:8rem]", popIn, className)}
+        onCloseAutoFocus={(event) => {
+          if (document.activeElement?.matches("input, textarea, [contenteditable=true]")) event.preventDefault();
+        }}
         {...props}
       >
         <Radix.Viewport className="select-viewport scrollbar-sleek w-full overscroll-none p-1">{children}</Radix.Viewport>

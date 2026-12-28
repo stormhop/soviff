@@ -182,3 +182,71 @@ func TestSessionNotificationOverrides(t *testing.T) {
 	approval("enabled", "one")
 	expect("enabled")
 }
+
+func TestActivityPageHTTPAcceptsSourceAndQuery(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	if _, err := h.DB().AddServiceEvents([]store.Activity{{ID: "jira:one", SpaceID: "s", Service: "Jira", AccountID: "a", ProjectID: "p", Kind: "service.status", Context: "КОД", Item: "APP-1", Title: "Заголовок", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}}); err != nil {
+		t.Fatal(err)
+	}
+	a := &API{Harness: h, Store: h.store}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/activity/page", strings.NewReader(`{"page":1,"limit":20,"source":"Jira","status":"All","unreadsOnly":false,"query":"код"}`))
+	req.Header.Set("Content-Type", "application/json")
+	a.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"total":1`) || !strings.Contains(w.Body.String(), `"id":"jira:one"`) {
+		t.Fatalf("got %d %s", w.Code, w.Body)
+	}
+}
+
+func TestProjectlessChatNotificationsHaveIndependentFocus(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Harness: h, Store: h.store}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	notices := make(chan store.Activity, 4)
+	a.DeliverActivity = func(row store.Activity, _ AppSettings) error { notices <- row; return nil }
+	postJSON(t, a, "settings/set", map[string]any{"patch": map[string]any{"notificationsEnabled": true, "suppressWhileFocused": true, "notifyApproval": true}})
+	a.WatchActivity(ctx, func() bool { return true })
+	postJSON(t, a, "activity/presence", map[string]any{"threadId": "first", "always": true})
+	for _, id := range []string{"first", "second"} {
+		if _, _, err := h.db.CreateThread(model.Thread{ID: id, Title: id}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.db.RequestApproval(model.Approval{ID: id, ThreadID: id, Kind: "command", Summary: "Confirm"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case notice := <-notices:
+		if notice.ThreadID != "second" || notice.WorkspaceID != "" || notice.SpaceID != "" {
+			t.Fatal(notice)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("missing global chat notification")
+	}
+}
+
+func TestServiceNotificationPreferences(t *testing.T) {
+	s := model.DefaultAppSettings()
+	s.Spaces = []model.Space{{ID: "work", Notifications: "attention"}, {ID: "muted", Notifications: "off"}}
+	if !shouldNotify(s, "service.mention", false, false) || shouldNotify(s, "service.comment", false, true) ||
+		shouldNotify(s.ForSpace("work"), "service.review", false, false) || shouldNotify(s.ForSpace("muted"), "service.status", false, false) {
+		t.Fatal("notification policy must honor focus and space preferences")
+	}
+	s.SuppressWhileFocused = false
+	s.NotifyChecks = false
+	if !shouldNotify(s, "service.comment", false, true) || shouldNotify(s, "service.checks.failed", false, false) {
+		t.Fatal("CI and inbox settings should be respected independently")
+	}
+	s.NotifyServices = false
+	if shouldNotify(s, "service.status", false, false) || !shouldNotify(s, "completed", false, false) {
+		t.Fatal("inbox toggle must not affect chats")
+	}
+	s.NotificationsEnabled = false
+	s.NotifyServices = true
+	if shouldNotify(s, "service.comment", false, false) {
+		t.Fatal("master switch must override inbox setting")
+	}
+}

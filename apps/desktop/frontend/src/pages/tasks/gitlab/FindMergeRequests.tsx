@@ -1,6 +1,8 @@
+import { useContext } from "react";
+import { TaskSpace } from "../use-task-workspaces";
 import { useQueryClient } from "@tanstack/react-query";
 import { spaceAccount, spaceConnected, useActiveSpace } from "../../../entities/space/model/spaces";
-import { msg } from "../../../shared/i18n/use-translate";
+import { msg } from "../../../shared/i18n/english";
 import { underlyingRoute, useRouterStore } from "../../../shared/router/hash-router";
 import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
@@ -13,7 +15,8 @@ export function FindMergeRequests({ issue }: { issue: JiraIssueTarget }) {
   const route = useRouterStore(underlyingRoute);
   const space = useActiveSpace();
   const client = useQueryClient();
-  if (route.screen !== "tasks" || route.source !== "Jira") return null;
+  const previewSpace = useContext(TaskSpace);
+  if (previewSpace || route.screen !== "tasks" || route.source !== "Jira") return null;
   return (["GitLab", "GitHub"] as const).filter((provider) => spaceConnected(space, provider)).map((provider) => {
     const Icon = serviceIcons[provider];
     const lab = provider === "GitLab";

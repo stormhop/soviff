@@ -66,7 +66,7 @@ export function JiraMyWork({ siteId, onEntry }: { siteId: string; onEntry: (entr
         {week.error && !week.data ? (
           <TaskEmpty kind="error" title={msg("Could not load logged time")} description={errorText(week.error)} action={msg("Retry")} onAction={() => void week.refetch()} />
         ) : (
-          <div className="jira-week scrollbar-sleek scrollbar-sleek-persistent">
+          <div className="jira-week scrollbar-sleek scrollbar-sleek-persistent" inert={!!week.data && week.isFetching} data-stale={!!week.data && week.isFetching || undefined}>
             <div className="jira-week-grid">
               {dates.map((date) => {
                 const entries = worklogs.filter((entry) => entry.date === date);

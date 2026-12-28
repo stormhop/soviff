@@ -2,7 +2,7 @@ import { useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock3, GitBranch, List, MessageSquare, Play, RotateCw, Workflow, X } from "lucide-react";
 import { api } from "../../../shared/api/client";
-import { msg } from "../../../shared/i18n/use-translate";
+import { msg } from "../../../shared/i18n/english";
 import { Button } from "../../../shared/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle } from "../../../shared/ui/dialog";
 import { Hint } from "../../../shared/ui/Hint";
@@ -15,6 +15,7 @@ import { formatHostedError } from "../hosted-error";
 import { formatRelativeDate } from "../jira/helpers";
 import { syncVerifiedPipeline, type usePipelineHistory } from "./use-pipeline-history";
 import { TaskCopyButton, TaskIconButton } from "../TaskMarkdown";
+import { WorkflowApproval } from "../review/ReviewOperations";
 import { JobTrace } from "./JobTrace";
 import { PipelineStatus, runStatus } from "./GitLabBits";
 import { reviewWords } from "./words";
@@ -139,6 +140,17 @@ function JobLog({
           <X />
         </TaskIconButton>
       </div>
+      {!!job.steps?.length && (
+        <ol className="workflow-steps">
+          {job.steps.map((step, index) => (
+            <li key={index} data-status={step.status}>
+              <PipelineStatus status={step.status} compact />
+              <span>{step.name}</span>
+              <time>{pipelineDuration(step.duration)}</time>
+            </li>
+          ))}
+        </ol>
+      )}
       {query.error ? (
         <Failure provider={request.provider} error={query.error} retry={() => void query.refetch()} />
       ) : query.isPending ? (
@@ -156,6 +168,7 @@ function JobLog({
 }
 
 function PipelineJobs({
+  initialJob,
   active,
   positions,
   request,
@@ -163,14 +176,16 @@ function PipelineJobs({
   ask,
 }: {
   active: boolean;
+  initialJob?: number;
   positions: Map<number, number>;
   request: PipelineRequest;
   pipeline: Pipeline;
   ask: Ask;
 }) {
   const client = useQueryClient();
-  const [picked, pick] = useState<number>();
-  const [display, setDisplay] = useState("stages");
+  const [picked, pick] = useState<number | undefined>(initialJob);
+  const github = request.provider === "GitHub";
+  const [display, setDisplay] = useState(github ? "list" : "stages");
   const jobs = useInfiniteQuery({
     queryKey: ["review-inbox", "jobs", request, pipeline.id, pipeline.sha],
     queryFn: ({ pageParam, signal }) =>
@@ -249,14 +264,14 @@ function PipelineJobs({
             {pipelineDuration(current.duration)}
           </span>
         )}
-        {current.createdAt && <time dateTime={current.createdAt}>{formatRelativeDate(current.createdAt)}</time>}
+        {current.createdAt && <time dateTime={current.createdAt}>{formatRelativeDate(current.createdAt, "en")}</time>}
         <span className="flex-1" />
         <ToggleGroup
           type="single"
           variant="outline"
           size="toolbar-compact"
           value={display}
-          aria-label={msg("Pipeline view")}
+          aria-label={github ? msg("Workflow view") : msg("Pipeline view")}
           onValueChange={(v) => {
             if (!v) return;
             if (v === "stages" && job && !latest.has(job.id)) pick(undefined);
@@ -271,6 +286,8 @@ function PipelineJobs({
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
+      <div className="review-jobs" data-side={github && !!job && display === "list" || undefined}>
+      <div className="min-w-0">
       {!!groups.length && (
         <div className="gl-stages scrollbar-sleek" data-layout={display}>
           {groups.map(([name, members]) => (
@@ -293,6 +310,7 @@ function PipelineJobs({
           {msg("Load more jobs")}
         </Button>
       )}
+      </div>
       {job && (
         <JobLog
           key={job.id}
@@ -305,6 +323,7 @@ function PipelineJobs({
           close={() => pick(0)}
         />
       )}
+      </div>
     </>
   );
 }
@@ -316,7 +335,11 @@ export function GitLabPipelines({
   item,
   ask,
   checks,
+  headRepo,
+  initialRun,
 }: {
+  initialRun?: { run: number; job?: number };
+  headRepo?: string;
   checks: NonNullable<Detail["checks"]>;
   active: boolean;
   history: ReturnType<typeof usePipelineHistory>;
@@ -328,12 +351,13 @@ export function GitLabPipelines({
   const words = reviewWords(request.provider);
   const lab = request.provider === "GitLab";
   const [positions] = useState(() => new Map<number, number>());
-  const [selection, select] = useState<number>();
+  const [selection, select] = useState<number | undefined>(initialRun?.run);
   const [operation, confirm] = useState<Operation>();
   const [notice, setNotice] = useState("");
   const first = history.latest.data;
   const rows = history.rows;
-  const current = rows.find((p) => p.id === selection) ?? rows[0];
+  const current = rows.find((p) => p.id === selection) ??
+    (lab ? undefined : rows.find((p) => p.sha === item.headSha)) ?? rows[0];
   const key = ["review-inbox", "pipeline-action", request];
   const busy = useIsMutating({ mutationKey: key }) > 0;
   const pending = useRef(false);
@@ -390,6 +414,7 @@ export function GitLabPipelines({
   return (
     <div className="review-scroll scrollbar-sleek gl-ci-scroll" hidden={!active} inert={!active}>
       <div className="gl-pipelines">
+        {!lab && <WorkflowApproval runs={rows} request={request} task={item} repo={headRepo} />}
         <div className="gl-pipeline-bar">
           {!!rows.length && (
             <SelectField
@@ -491,9 +516,12 @@ export function GitLabPipelines({
               </Button>
             )}
           </div>
+        ) : current?.needsApproval ? (
+          <p className="py-4 text-muted-foreground">{msg("Waiting for a maintainer to approve this workflow.")}</p>
         ) : current ? (
           <PipelineJobs
             key={current.id}
+            initialJob={initialRun?.run === current.id ? initialRun.job : undefined}
             active={active}
             positions={positions}
             request={request}
@@ -507,7 +535,7 @@ export function GitLabPipelines({
           <section className="gl-other-checks" aria-label={msg("Other checks")}>
             <h4>{msg("Other checks")}</h4>
             {checks.map((check) => (
-              <button key={check.id ?? check.name} type="button" className="gl-job" disabled={!check.url} onClick={() => void browse(check.url)}>
+              <button key={check.id ?? check.name} type="button" className="gl-job" disabled={!check.url} onClick={() => check.url && void browse(check.url)}>
                 <PipelineStatus status={check.status} compact />
                 <span className="gl-job-name">{check.name}</span>
               </button>

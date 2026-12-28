@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { msg } from "../i18n/use-translate";
+import { useTranslate } from "../i18n/use-translate";
 
 const widths = ["w-3/5", "w-2/5", "w-1/2", "w-2/3", "w-1/3", "w-1/2"];
 
@@ -9,6 +9,7 @@ export const Bone = ({ className }: { className: string }) => (
 );
 
 export function Skeleton({ label, className, children }: { label?: string; className?: string; children: ReactNode }) {
+  const { msg } = useTranslate();
   return (
     <div role="status" aria-label={label ?? msg("Loading…")} className={cn("loading-cue w-full min-w-0", className)}>
       {children}

@@ -1,4 +1,4 @@
-import { msg } from "../../shared/i18n/use-translate";
+import { msg } from "../../shared/i18n/english";
 
 export function formatHostedError(provider: string, error: unknown): string {
   const code = (error as { code?: string } | null)?.code;
@@ -26,6 +26,12 @@ export function formatHostedError(provider: string, error: unknown): string {
   if (status === 403 || /forbidden|did not allow access/i.test(text)) {
     return msg("{{provider}} denied access. Check your permissions.", { provider });
   }
+  if (provider === "GitHub" && (status === 409 || text === "The pull request changed. Refresh and check the new revision.")) {
+    return msg("The pull request changed. Refresh and check the new revision.");
+  }
+  if (text === "Workflow approval is unavailable for this revision") return msg("Workflow approval is unavailable for this revision");
+  if (text === "Merge blocked") return msg("Merge blocked");
+  if (text === "Review unavailable") return msg("Review unavailable");
   if (provider === "GitLab" && text.startsWith("Merge request label does not exist: ")) {
     return msg("This label no longer exists. Reopen the label picker to refresh the list.");
   }

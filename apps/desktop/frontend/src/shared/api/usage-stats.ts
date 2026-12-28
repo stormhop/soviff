@@ -1,26 +1,29 @@
 import { api } from "./client";
 
-export type Cost = {
+export type UsageTotals = {
+  input: number;
+  cached: number;
+  output: number;
   turns: number;
-  reported: number;
-  inferred: number;
-  reportedTurns: number;
-  inferredTurns: number;
+  unpriced: number;
+  cost: number;
+  inputCost: number;
+  cachedCost: number;
+  outputCost: number;
+  savings: number;
 };
-export type UsageBucket = Cost & {
-  day: string;
+export type UsageBucket = UsageTotals & {
+  period: string;
   provider: string;
   model: string;
   project: string;
-  tokens: number;
 };
-export type UsageSession = Cost & {
+export type UsageSession = UsageTotals & {
   id: string;
   title: string;
   workspace: string;
-  workspaceId: string;
-  model: string;
-  tokens: number;
+  provider: string;
+  models: string[];
 };
 export type UsageWindow = {
   label?: string;
@@ -30,12 +33,14 @@ export type UsageWindow = {
   observed?: string;
 };
 export type Stats = {
-  start: string;
+  periods: string[];
   chats: number;
-  daily: UsageBucket[];
+  providerChats: Record<string, number>;
+  buckets: UsageBucket[];
   sessions: UsageSession[];
+  pricesUpdating: boolean;
   account?: string;
-  windows?: UsageWindow[] | null;
+  windows?: UsageWindow[];
   history?: UsageWindow[];
 };
 export const readStats = (

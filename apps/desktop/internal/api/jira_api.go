@@ -113,7 +113,7 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 	}
 
 	switch route {
-	case "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields", "jira/board/config", "jira/board/issues", "jira/board/totals", "jira/board/times", "jira/myself", "jira/pick", "jira/worklogs", "jira/issue-worklogs", "jira/worklog/save", "jira/worklog/delete":
+	case "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields", "jira/preview", "jira/board/config", "jira/board/issues", "jira/board/totals", "jira/board/times", "jira/myself", "jira/pick", "jira/worklogs", "jira/issue-worklogs", "jira/worklog/save", "jira/worklog/delete":
 		entries, err := jiraClientsForSite(ctx, body.SiteID)
 		if err != nil {
 			return nil, err
@@ -143,6 +143,8 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 			return true, client.DeleteWorklog(ctx, body.Worklog.Key, body.Worklog.ID)
 		case "jira/rank":
 			return true, client.Rank(ctx, body.Key, body.Before, body.After, body.Rank)
+		case "jira/preview":
+			return client.PreviewDescription(body.Body), nil
 		case "jira/edit-fields":
 			return client.EditFields(ctx, body.Key)
 		}

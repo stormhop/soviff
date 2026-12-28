@@ -8,6 +8,7 @@ describe("formatHostedError", () => {
   });
 
   it("explains stale revisions and inaccessible GitLab resources", () => {
+    expect(formatHostedError("GitHub", new Error("GitHub (example.test): 409 Conflict"))).toContain("new revision");
     expect(formatHostedError("GitLab", new Error("GitLab (example.test): 409 Conflict"))).toContain("new revision");
     expect(formatHostedError("GitLab", new Error("GitLab (example.test): 404 Not Found"))).toContain("cannot access");
   });

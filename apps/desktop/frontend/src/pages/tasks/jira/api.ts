@@ -56,6 +56,7 @@ export function jiraAttachmentSource(name: string, siteId: string | undefined, k
 
 type Option = { id: number; name: string; type?: string; state?: string };
 export const jiraApi = {
+  preview: (siteId: string | undefined, body: string, signal?: AbortSignal) => jiraCall<string>("jira/preview", { siteId, body }, signal),
   editFields: (issue: JiraIssue, signal?: AbortSignal) =>
     jiraCall<Record<string, import("./JiraFields").Field>>(
       "jira/edit-fields",

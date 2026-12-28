@@ -143,13 +143,14 @@ async function smoke() {
       .getByRole("button", { name: "Skip", exact: true })
       .click();
     await heading("Soviff");
-    await page.getByText("Add a project to get started.", { exact: true }).waitFor();
+    await page.getByText("Start a chat or add a project.", { exact: true }).waitFor();
+    await page.locator(".projectless").getByRole("button", { name: "New chat without a project" }).waitFor();
     assert.equal(
       await page.getByRole("link", { name: "Star on GitHub" }).getAttribute("href"),
       "https://github.com/stormhop/soviff",
     );
     assert.equal(await btn("New workspace").count(), 0);
-    await btn("Add project").click();
+    await page.locator(".col-main").getByRole("button", { name: "Add project", exact: true }).click();
     await heading("Add project");
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });

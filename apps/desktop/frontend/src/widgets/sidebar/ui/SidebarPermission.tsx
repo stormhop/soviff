@@ -5,7 +5,7 @@ import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import type { ThreadSnapshot } from "../../../entities/session/model/types";
 import { useLayout } from "../../../entities/workspace-layout/model/tabs-store";
 import { ApprovalButtons } from "./ApprovalButtons";
-import { useActivity, type Activity } from "../../../shared/api/activity";
+import { useActivitySummary, type Activity } from "../../../shared/api/activity";
 import { api } from "../../../shared/api/client";
 import { useTeamApprovalVisibilityStore } from "../../../shared/api/orchestration";
 import { msg } from "../../../shared/i18n/use-translate";
@@ -22,12 +22,12 @@ export function collectVisibleTeamApprovalIds(
   );
 }
 
+const noRequests: Activity[] = [];
+
 export function useSidebarPermissions(workspaceId: string) {
-  const { data } = useActivity();
+  const { data } = useActivitySummary();
   const visibleByCoordinator = useTeamApprovalVisibilityStore((state) => state.visibleByCoordinator);
-  const requests = useMemo(() => data?.filter((item) =>
-    (item.kind === "approval" || item.kind === "question") && !item.resolvedAt,
-  ) ?? [], [data]);
+  const requests = data?.waiting ?? noRequests;
   const layout = useLayout(!requests.length ? "" : workspaceId);
   const visible = useMemo(() => {
     const ids = new Set(layout?.groups.map((group) => group.activeTabId));

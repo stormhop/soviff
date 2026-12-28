@@ -99,6 +99,10 @@ func (c Client) Rank(ctx context.Context, key, before, after string, field int) 
 	return c.Request(ctx, "PUT", "/rest/agile/1.0/issue/rank", payload, nil)
 }
 func (c Client) EditFields(ctx context.Context, key string) (map[string]any, error) {
+	return c.editFields(ctx, key, nil)
+}
+
+func (c Client) editFields(ctx context.Context, key string, original *any) (map[string]any, error) {
 	if !validID.MatchString(key) {
 		return nil, errors.New("Invalid issue key")
 	}
@@ -114,6 +118,9 @@ func (c Client) EditFields(ctx context.Context, key string) (map[string]any, err
 		if err := c.Request(ctx, "GET", path+"/editmeta", nil, &res.Editmeta); err != nil {
 			return nil, err
 		}
+	}
+	if original != nil {
+		*original = res.Fields["description"]
 	}
 	out := map[string]any{}
 	for k, meta := range res.Editmeta.Fields {
@@ -138,8 +145,13 @@ func (c Client) EditFields(ctx context.Context, key string) (map[string]any, err
 		}
 		value := res.Fields[k]
 		if k == "description" || k == "environment" || strings.HasSuffix(asStr(asMap(meta["schema"])["custom"]), ":textarea") {
-			value = parseDescription(value)
+			if _, plain := value.(string); !plain {
+				value = parseDescription(value)
+			}
 			meta["multiline"] = true
+			if k == "description" {
+				meta["wiki"] = c.AuthType == "server"
+			}
 		}
 		meta["current"] = value
 		out[k] = meta

@@ -160,13 +160,13 @@ export function SpaceSwitcher({ chats, now }: { chats: SpaceChats; now: number }
     );
   };
   return (
-    <div ref={ref} className="ws-spaces" data-single={spaces.length === 1 || undefined}>
+    <div ref={ref} className="ws-spaces">
       <DropdownMenu modal={false}>
         <Hint label={msg("Space: {{space}}", { space: name })} keys={getCommandShortcut("next-space")?.join(",")} side="right">
           <DropdownMenuTrigger asChild>
             <button type="button" className="ws-space-switcher" aria-label={msg("Space: {{space}}", { space: name })}>
               <SpaceIcon space={active} className="size-4" />
-              <span className="min-w-0 flex-1 truncate text-left">{name}</span>
+              <span className="truncate">{name}</span>
               <ChevronsUpDown className="ws-space-chevron" size={13} />
             </button>
           </DropdownMenuTrigger>

@@ -184,7 +184,7 @@ func main() {
 	activityCtx, stopActivity := context.WithCancel(context.Background())
 	defer stopActivity()
 	srv.WatchActivity(activityCtx, window.IsFocused)
-	srv.WatchServices(activityCtx)
+	srv.WatchServices(activityCtx, window.IsFocused)
 	srv.WarmSessions(activityCtx)
 	harness.WatchUsage()
 	app.Event.OnApplicationEvent(events.Common.SystemDidWake, func(*application.ApplicationEvent) {

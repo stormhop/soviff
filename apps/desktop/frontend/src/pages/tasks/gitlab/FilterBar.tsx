@@ -15,7 +15,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { msg } from "../../../shared/i18n/use-translate";
+import { msg } from "../../../shared/i18n/english";
 import { Button } from "../../../shared/ui/button";
 import { Input } from "../../../shared/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "../../../shared/ui/popover";
@@ -55,7 +55,8 @@ function fieldNames(provider: string): Record<FilterField, string> {
 const labelsOf = (filters: MergeFilters) => filters.labels.split(",").map((label) => label.trim()).filter(Boolean);
 const isPerson = (field: FilterField) => field in emptyFilters && isUserField(field as keyof TextFilters);
 
-export function FilterBar({ input, scope, rows, value, change, text, search, label, placeholder, children }: {
+export function FilterBar({ input, scope, rows, value, change, text, search, label, placeholder, children, issues }: {
+  issues?: boolean;
   input: RefObject<HTMLInputElement | null>;
   scope: FilterScope;
   rows: Entry[];
@@ -75,7 +76,7 @@ export function FilterBar({ input, scope, rows, value, change, text, search, lab
   const [typed, type] = useState("");
   const [active, setActive] = useState(-1);
   const names = fieldNames(scope.provider);
-  const all = Object.keys(emptyFilters) as FilterField[];
+  const all: FilterField[] = issues ? ["author", "assignee", "labels", "milestone"] : Object.keys(emptyFilters) as FilterField[];
   const found = useFilterOptions(scope, rows, expanded ? field : null, typed, field === "labels" ? labelsOf(value) : []);
   const query = text.trim().toLowerCase();
   const fields = all.filter((key) => (key === "labels" || !value[key]) && (!query || names[key].toLowerCase().startsWith(query)));

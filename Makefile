@@ -1,4 +1,4 @@
-.PHONY: help dev types frontend package-dev build build-frontend test test-race test-perf run preview clean windows-icon smoke smoke-vite-dev \
+.PHONY: help dev types frontend package-dev build build-frontend check test test-ui test-go test-runner test-race test-perf run preview clean windows-icon smoke smoke-all smoke-vite-dev \
         install web-install web-dev web-build web-preview web-check web-scenes web-assets web-screenshots web-check-docs web-clean
 
 DESKTOP_DIR := apps/desktop
@@ -14,7 +14,14 @@ help:
 	@printf '  %-24s %s\n' 'make build' 'Build production Soviff.app signed ad hoc'
 	@printf '  %-24s %s\n' 'make run' 'Open built Soviff.app'
 	@printf '  %-24s %s\n' 'make preview' 'Run API without Wails on http://127.0.0.1:7421'
-	@printf '  %-24s %s\n' 'make test' 'Run Go race tests, style checks, Vitest, tsc and Vite build'
+	@printf '  %-24s %s\n' 'make check AREA=...' 'Run focused checks, e.g. AREA=projectless. Add PLAN=1 to list steps'
+	@printf '  %-24s %s\n' 'make test-ui FILE=...' 'Run selected Vitest files under frontend/src'
+	@printf '  %-24s %s\n' 'make test-go PKG=...' 'Run a Go package, optionally with TESTS="TestFoo TestBar"'
+	@printf '  %-24s %s\n' 'make test-runner' 'Check selection, resource limits, locking and asset caching'
+	@printf '  %-24s %s\n' 'make smoke SPEC=...' 'Run selected browser scenarios, one at a time'
+	@printf '  %-24s %s\n' 'make smoke-vite-dev' 'Check the Vite development server in Chromium'
+	@printf '  %-24s %s\n' 'make smoke-all' 'Run the browser suite serially, excluding benchmarks and Windows native'
+	@printf '  %-24s %s\n' 'make test' 'Run the full core checks serially before committing'
 	@printf '  %-24s %s\n' 'make test-perf' 'Run startup, navigation, checkout, stream and memory checks'
 	@printf '  %-24s %s\n' 'make test-race' 'Run Go tests with the race detector'
 	@printf '  %-24s %s\n' 'make windows-icon' 'Regenerate icon.ico and Windows resources from icon.png'
@@ -65,17 +72,8 @@ build: build-frontend
 	mv "$(APP_BUNDLE).staging" "$(APP_BUNDLE)"
 	touch "$(APP_BUNDLE)"
 
-test:
-	cd $(DESKTOP_DIR)/frontend && npm run check:styles && npm run test && npm run build
-	cd $(DESKTOP_DIR) && go test -race ./...
-
-test-perf:
-	cd $(DESKTOP_DIR)/frontend && npm run build
-	node tests/performance-smoke.cjs
-	node tests/navigation-performance-smoke.cjs
-
-test-race:
-	cd $(DESKTOP_DIR) && go test -race ./...
+check test test-ui test-go test-runner test-perf test-race smoke smoke-all smoke-vite-dev:
+	@exec "$$(node -p process.execPath)" scripts/test.mjs $@
 
 run:
 	open "$(APP_BUNDLE)"
@@ -87,13 +85,6 @@ clean:
 	rm -rf $(DESKTOP_DIR)/build \
 	       $(DESKTOP_DIR)/frontend/dist/assets \
 	       $(DESKTOP_DIR)/frontend/dist/index.html
-
-smoke:
-	node tests/sse-transport-smoke.cjs
-	node tests/windows-platform-smoke.cjs
-
-smoke-vite-dev:
-	node tests/vite-dev-smoke.cjs
 
 windows-icon:
 	node scripts/gen-windows-icon.mjs

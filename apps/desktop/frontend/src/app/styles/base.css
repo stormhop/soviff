@@ -1,6 +1,15 @@
 @reference "./main.css";
 
 @layer base {
+  :where(input:not([type]), input:is([type=text], [type=search], [type=email], [type=url], [type=tel], [type=password]), textarea):not(:where(.inputarea, .xterm-helper-textarea)) {
+    appearance: none;
+    -webkit-appearance: none;
+    caret-color: var(--workspace-accent);
+  }
+  :where(input, textarea, [contenteditable=true])::selection {
+    color: inherit;
+    background: color-mix(in srgb, var(--workspace-accent) 28%, transparent);
+  }
   :where(textarea, .scrollbar-sleek, .overflow-auto, .overflow-scroll) {
     overscroll-behavior: none;
   }
@@ -9,6 +18,21 @@
   }
   :where(.overflow-y-auto, .overflow-y-scroll) {
     overscroll-behavior-y: none;
+  }
+}
+
+:where(textarea:not(.inputarea, .xterm-helper-textarea), .field-scroll) {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+  overscroll-behavior: none;
+  overflow-anchor: none;
+  scroll-behavior: auto;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  textarea::-webkit-scrollbar-corner { background: transparent; }
+  textarea::-webkit-resizer {
+    background: linear-gradient(135deg, transparent 42%, var(--workspace-hint) 42% 52%, transparent 52% 67%, var(--workspace-hint) 67% 77%, transparent 77%) center / 8px 8px no-repeat;
   }
 }
 

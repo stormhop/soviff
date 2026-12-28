@@ -257,7 +257,7 @@ async function run() {
               }
             : op.endsWith("card")
               ? emptyMergeCard
-              : true;
+              : op.endsWith("pipelines") ? { pipelines: [], hasMore: false } : true;
       if (op.endsWith("thread")) {
         assert.equal(body.account.siteId, "work");
         if (body.action === "resolve") {
@@ -377,7 +377,7 @@ async function run() {
     await page.locator('[data-task-source="gitlab"]').click();
     await taskError.waitFor();
     await shot("gitlab-offline");
-    assert.match(await taskError.innerText(), language === "ru" ? /GitLab недоступен/ : /Could not connect to GitLab/);
+    assert.match(await taskError.innerText(), /Could not connect to GitLab/);
     assert.doesNotMatch(await taskError.innerText(), /Error:|dial tcp|example.test|private/);
     await taskError.getByRole("button").click();
     await splitReviews(page);
@@ -408,7 +408,7 @@ async function run() {
     const reply = general.getByRole("textbox");
     await reply.fill("Спасибо, проверил.");
     const views = page.locator(".review-tabs [data-slot=toggle-group-item]");
-    assert.equal(await views.count(), 2);
+    assert.equal(await views.count(), 4);
     assert.equal(await reply.inputValue(), "Спасибо, проверил.");
     await reply.press("Control+Enter");
     await general.locator(".review-message").getByText("Спасибо, проверил.").waitFor();
@@ -416,7 +416,7 @@ async function run() {
     assert.equal(messages.length, 4);
     await pickFilter(page, /^(Open threads|С замечаниями)/);
     assert.equal(await page.locator(".review-row").count(), 1);
-    await page.getByRole("button", { name: /^(Remove filter: Open threads|Убрать фильтр: С замечаниями|.*: С замечаниями)$/ }).click();
+    await page.getByRole("button", { name: /^(Remove filter: Open threads|Снять фильтр «С замечаниями»)$/ }).click();
     await page.keyboard.press("Escape");
     assert.equal(await page.locator(".review-row").count(), 4);
     await page.locator(".review-row").first().focus();
@@ -462,7 +462,7 @@ async function run() {
     await refresh.click();
     await taskError.waitFor();
     await shot("github-timeout");
-    assert.match(await taskError.innerText(), language === "ru" ? /GitHub не ответил вовремя/ : /GitHub did not respond in time/);
+    assert.match(await taskError.innerText(), /GitHub did not respond in time/);
     assert.doesNotMatch(await taskError.innerText(), /Error:|deadline exceeded/);
     await taskError.getByRole("button").click();
     await page.locator(".review-row").first().waitFor();
@@ -485,7 +485,7 @@ async function run() {
     assert.equal(requests.at(-1).action, "author");
     const checkIssueList = async (provider) => {
       const list = page.locator('[data-task-list-scroll="' + provider + '"]');
-      await list.getByText(language === "ru" ? "Открыта" : "Open", { exact: true }).waitFor();
+      await list.getByText("Open", { exact: true }).filter({ visible: true }).waitFor();
       for (const width of [1440, 1100, 940, 700]) {
         await page.setViewportSize({ width, height: 720 });
         const geometry = await list.evaluate((el) => {
@@ -508,23 +508,27 @@ async function run() {
       assert.deepEqual(await header.locator("[data-slot=toggle-group-item]").allTextContents(), [type, "Issues"]);
       await header.getByText("Issues", { exact: true }).click();
       await page.getByText(/Issue all$/).first().waitFor();
-      assert.equal(await search.getAttribute("placeholder"), language === "ru" ? "Поиск issues…" : "Search Issues…");
+      assert.equal(await search.getAttribute("placeholder"), "Search Issues…");
     };
-    const mine = toolbar.getByRole("button", { name: /^(Assigned to me|Назначено мне)$/ });
+    const roleFilter = toolbar.locator('.gl-state-tabs [role="combobox"]');
+    const mine = async () => {
+      await roleFilter.click();
+      await page.getByRole("option", { name: /^(Assigned to me|Назначено мне)$/ }).click();
+    };
     const checkAssigned = async (provider) => {
       const assigned = page.waitForRequest((req) => req.url().endsWith("/hosted/inbox/issues") &&
         req.postDataJSON().provider === provider && req.postDataJSON().action === "assigned");
-      await mine.click();
+      await mine();
       const request = (await assigned).postDataJSON();
       assert.equal(request.issueFilter.assignee, "");
       assert.equal(request.offset, 1);
-      assert.equal(await mine.getAttribute("aria-pressed"), "true");
+      assert.match(await roleFilter.innerText(), /Assigned to me|Назначено мне/);
       await empty.waitFor();
       assert.match(await empty.innerText(), /No issues assigned to you|Нет назначенных вам issues/);
       if (provider === "GitLab") await shot("assigned");
       await empty.getByRole("button").click();
       await page.getByText(/Issue all$/).first().waitFor();
-      assert.equal(await mine.getAttribute("aria-pressed"), "false");
+      assert.match(await roleFilter.innerText(), /All roles|Все роли/);
     };
     await viewsFor("PR");
     emptyAssigned = true;
@@ -536,11 +540,11 @@ async function run() {
     await refresh.click();
     const banner = page.locator('[data-task-list-scroll="github"] [role="alert"]');
     await banner.waitFor();
-    assert.match(await banner.innerText(), language === "ru" ? /GitHub временно недоступен/ : /GitHub is temporarily unavailable/);
+    assert.match(await banner.innerText(), /GitHub is temporarily unavailable/);
     assert.ok(await page.getByText("Issue all", { exact: true }).isVisible());
     await refresh.click();
     await banner.waitFor({ state: "hidden" });
-    await header.getByRole("button", { name: /New issue|Создать issue/i }).click();
+    await toolbar.getByRole("button", { name: /New issue|Создать issue/i }).click();
     const newIssue = page.getByRole("dialog");
     await newIssue.getByRole("heading", { name: /New issue|Создать issue/i }).waitFor();
     await newIssue.getByRole("button", { name: /Create issue|Создать issue/i }).waitFor();
@@ -556,10 +560,9 @@ async function run() {
     await newIssue.getByRole("button", { name: /^(Cancel|Отмена)$/ }).click();
     await newIssue.waitFor({ state: "hidden" });
     await checkLongList();
-    await toolbar.locator("[data-rail-page-filter]").click();
-    await page.getByRole("button", { name: /^Open$|^Открытые$/ }).waitFor();
-    await page.getByRole("button", { name: /^Closed$|^Закрытые$/ }).click();
-    await page.keyboard.press("Escape");
+    const statesBar = toolbar.locator(".gl-state-tabs");
+    await statesBar.getByText(/^Open$|^Открытые$/).waitFor();
+    await statesBar.getByText(/^Closed$|^Закрытые$/).click();
     await page.getByText("Issue closed", { exact: true }).click();
     await page.getByText("Issue discussion").waitFor();
     await page.keyboard.press("Escape");
@@ -600,7 +603,7 @@ async function run() {
     emptyAssigned = true;
     await checkAssigned("GitLab");
     emptyAssigned = false;
-    await mine.click();
+    await mine();
     await refresh.click();
     await page.getByText(/Issue all$/).first().waitFor();
     await shot("gitlab-issues");

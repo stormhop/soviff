@@ -1,9 +1,10 @@
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
-import { msg } from "../../shared/i18n/use-translate";
+import { useTranslate } from "../../shared/i18n/use-translate";
 import type { ChatImage } from "../../widgets/native-chat/images/chat-images";
 import { ChatImageViewer } from "../../widgets/native-chat/images/ChatImageViewer";
 
 export function useImageViewer() {
+  const { msg } = useTranslate();
   const [shown, show] = useState<{ images: ChatImage[]; start: number }>();
   function open({ target, currentTarget }: { target: EventTarget; currentTarget: HTMLElement }) {
     if (!(target instanceof HTMLImageElement) || !currentTarget.contains(target) || target.closest("a, button")) return false;

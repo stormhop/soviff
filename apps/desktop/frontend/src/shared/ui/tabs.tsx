@@ -5,7 +5,7 @@ import { focusRing, icons } from "./overlay";
 
 type Look = "boxed" | "line" | "header";
 const Style = createContext<Look>("boxed");
-const lists = { boxed: "h-9 rounded-lg bg-muted p-[3px]", line: "h-7 gap-1", header: "h-full gap-4" };
+const lists = { boxed: "h-9 gap-(--navigation-gap) rounded-lg bg-muted p-[3px]", line: "h-7 gap-1", header: "h-full gap-4" };
 const tabs = {
   boxed: "h-full flex-1 px-2 text-sm font-medium data-[state=active]:bg-background data-[state=active]:shadow-sm",
   line: "h-full flex-1 px-2 text-xs font-medium",

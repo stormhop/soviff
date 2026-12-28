@@ -98,7 +98,7 @@ export function JumpPalette({ close }: { close: () => void }) {
   }, [language, projects, workspaces, threads, tabs, commands, space, sessions.data]);
   const filtered = useMemo(
     () =>
-      targets.filter((t) => !scope || !t.project || scope.includes(t.project)),
+      targets.filter((t) => !scope || (t.project ? scope.includes(t.project) : t.kind !== "agent-session")),
     [scope, targets],
   );
   const [frozen] = useState(() => freezeRecent(catalog()));

@@ -1,18 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { MessageSquare, MessagesSquare } from "lucide-react";
-import { msg, t } from "../../../shared/i18n/use-translate";
+import { msg, t } from "../../../shared/i18n/english";
 import { Bone, Skeleton } from "../../../shared/ui/skeleton";
-import { JiraProgress } from "../jira/JiraLoading";
+import { TaskResults, useListTransition } from "../TaskResults";
 import { VirtualizedList, type ListHandle, type ListPosition } from "../../../shared/ui/virtualized-list";
 import { formatRelativeDate } from "../jira/helpers";
 import { cliAccount } from "../../../entities/space/model/spaces";
 import { reportAccount, useConnections, type Service } from "../../../features/spaces/connections";
 import { PaginationBar } from "../PaginationBar";
-import { ReviewInbox, ReviewPanel, useReviewQueue, type Entry, type ReviewProps } from "../ReviewInbox";
+import { ReviewInbox, ReviewPanel, useReviewMedia, useReviewQueue, type Entry, type ReviewProps } from "../ReviewInbox";
 import { GitLabLabels, GitLabPeople, GitLabPerson, MergeState, PipelineStatus } from "./GitLabBits";
 import { GitLabMedia } from "./media";
-import { GitLabFilters } from "./GitLabFilters";
+import { HostedFilters } from "./GitLabFilters";
 import {
   defaultMergeQuery,
   emptyFilters,
@@ -170,7 +170,7 @@ function MergeTable({
                       <PipelineStatus status={row.checks} compact />
                     </button>
                   </div>
-                  <time dateTime={row.updated}>{formatRelativeDate(row.updated)}</time>
+                  <time dateTime={row.updated}>{formatRelativeDate(row.updated, "en")}</time>
                 </div>
               </div>
             )}
@@ -185,15 +185,18 @@ export function GitLabMergeRequests({
   projectId,
   projectIds,
   createProjects,
+  refreshing,
   ...context
 }: ReviewProps & {
   projectId: string;
   projectIds?: string[];
   createProjects: string[];
+  refreshing: boolean;
 }) {
   const [split, setSplit] = useState(() => localStorage.getItem(layoutKey) === "split");
   const client = useQueryClient();
   const { provider } = context;
+  const media = useReviewMedia(context);
   const words = reviewWords(provider);
   const connection = useConnections().all.find((item) => item.service === provider && item.id === context.accountId);
   const scope = mergeScope(provider, context.spaceId, context.accountId, projectId);
@@ -232,11 +235,17 @@ export function GitLabMergeRequests({
     if (!reviews.isPending) reportAccount(provider as Service, context.accountId, reviews.error, reviews.error ? reviews.errorUpdatedAt : reviews.dataUpdatedAt);
   }, [reviews.isPending, reviews.error, reviews.errorUpdatedAt, reviews.dataUpdatedAt, provider, context.accountId]);
   const rows = useMemo(() => (reviews.data ?? []).filter((row) => matchesPage(row, filters)), [reviews.data, filters]);
-  const active = selection && reviews.data?.find((row) => row.url === selection.url);
+  const current = useRef<Entry | undefined>(undefined);
+  const match = selection && reviews.data?.find((row) => row.url === selection.url);
+  const active = match || (current.current?.url === selection?.url ? current.current : undefined);
+  useLayoutEffect(() => {
+    current.current = active;
+  }, [active]);
   const partial = !!filters.ci || filters.openThreads;
   const filtered = !!query || state !== "opened" || page > 1 || Object.values(filters).some(Boolean);
   const hasNext = (reviews.data?.length ?? 0) >= 30;
-  const pending = reviews.isPlaceholderData || query !== text.trim();
+  const transition = useListTransition(JSON.stringify([scope, role, page, filter, query, projectIds]), reviews.isFetching);
+  const pending = reviews.isPlaceholderData || query !== text.trim() || transition || refreshing;
   useEffect(() => {
     if (query === text.trim()) return;
     const timer = setTimeout(() => {
@@ -285,9 +294,9 @@ export function GitLabMergeRequests({
   const splitOrEmpty = split || reviews.isError || (!reviews.isPending && !rows.length);
   const isComplete = !hasNext && page === 1 && !pending && !reviews.isError && !reviews.isPending;
   return (
-    <GitLabMedia value={{ accountId: context.accountId, spaceId: context.spaceId }}>
+    <GitLabMedia value={media}>
       <div className="gl-browser">
-        <GitLabFilters
+        <HostedFilters
           value={options}
           origin={origin}
           update={update}
@@ -323,8 +332,7 @@ export function GitLabMergeRequests({
         {partial && !isComplete && (
           <div className="gl-page-note">{msg("CI and discussion filters apply to this page.")}</div>
         )}
-        <JiraProgress active={!reviews.isPending && (pending || reviews.isFetching)} />
-        <div className="gl-body" aria-busy={pending || reviews.isFetching} inert={pending} data-stale={pending || undefined}>
+        <TaskResults busy={pending || reviews.isPending} stale={pending && !reviews.isPending}>
           {splitOrEmpty ? (
             <ReviewInbox
               key={JSON.stringify([role, query, page, filter, filters.ci, filters.openThreads])}
@@ -352,11 +360,11 @@ export function GitLabMergeRequests({
               restore={restore.current}
             />
           )}
-        </div>
+        </TaskResults>
         <PaginationBar
           page={page}
           hasNext={hasNext}
-          disabled={pending || reviews.isFetching}
+          disabled={pending || reviews.isPending}
           onPageChange={(next) => {
             restore.current = { scroll: 0, url: "" };
             paginate(next);

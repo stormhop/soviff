@@ -13,7 +13,7 @@ const Cell = memo(function Cell({ row, index, render }: { row: unknown; index: n
 
 export function VirtualizedList<Row>({
   rows, getRowKey, renderRow, scrollElement, estimateRowHeightPx = 24, estimateRowHeight, overscan = 10,
-  activeRowKey, activeRowAlign = "auto", revealOnce, minimumRows = 50, ref, initialPosition,
+  activeRowKey, activeRowAlign = "auto", onVisibleIndex, revealOnce, minimumRows = 50, ref, initialPosition,
 }: {
   ref?: Ref<ListHandle>;
   initialPosition?: ListPosition;
@@ -25,6 +25,7 @@ export function VirtualizedList<Row>({
   estimateRowHeight?: (row: Row, index: number) => number;
   overscan?: number;
   activeRowKey?: string;
+  onVisibleIndex?: (index: number) => void;
   activeRowAlign?: "auto" | "center";
   revealOnce?: boolean;
   minimumRows?: number;
@@ -87,11 +88,14 @@ export function VirtualizedList<Row>({
     list.scrollToIndex(active, { align: activeRowAlign });
   }, [windowed, scrollElement, active, activeRowKey, activeRowAlign, revealOnce, list]);
 
+  const items = windowed ? list.getVirtualItems() : [];
+  const first = windowed ? list.range?.startIndex ?? 0 : 0;
+  useLayoutEffect(() => onVisibleIndex?.(first), [first, onVisibleIndex]);
   const render = renderRow as Render<never>;
   if (!windowed) return rows.map((row, i) => <Cell key={getRowKey(row, i)} row={row} index={i} render={render} />);
   return (
     <div ref={host} data-testid="virtualized-list" className="virtualized-list relative w-full" style={{ height: list.getTotalSize() }}>
-      {list.getVirtualItems().map(({ key, index, start }) => index < rows.length && (
+      {items.map(({ key, index, start }) => index < rows.length && (
         <div key={key} ref={list.measureElement} data-index={index} className="absolute inset-x-0 top-0" style={{ transform: `translateY(${start - offset}px)` }}>
           <Cell row={rows[index]} index={index} render={render} />
         </div>

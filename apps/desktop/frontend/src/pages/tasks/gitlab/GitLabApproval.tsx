@@ -2,16 +2,18 @@ import { useState } from "react";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ExternalLink, Undo2, UserRoundCheck } from "lucide-react";
 import { api } from "../../../shared/api/client";
-import { msg, t } from "../../../shared/i18n/use-translate";
+import { msg, t } from "../../../shared/i18n/english";
 import { Button } from "../../../shared/ui/button";
+import { Textarea } from "../../../shared/ui/input";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle } from "../../../shared/ui/dialog";
 import { browse, type Task } from "../data";
 import { formatHostedError } from "../hosted-error";
 import type { Detail, ReviewRequest } from "../ReviewInbox";
+import { refreshReview } from "../review/review-actions";
 import { reviewWords } from "./words";
 import { GitLabPeople } from "./GitLabBits";
 
-type Change = { action: "approve" | "unapprove"; expectedSha: string };
+type Change = { action: "approve" | "unapprove"; expectedSha: string; text?: string };
 
 export function GitLabApproval({
   review,
@@ -35,11 +37,7 @@ export function GitLabApproval({
     retry: false,
     mutationFn: (command: Change) => api("hosted/inbox/approval", { ...request, ...command }),
     onSettled: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ["review-inbox", "detail", request] }),
-        client.invalidateQueries({ queryKey: ["review-inbox", "card", request] }),
-        client.invalidateQueries({ queryKey: ["hosted-reviews"] }),
-      ]);
+      await refreshReview(client, request);
     },
   });
   const revoke = change?.action === "unapprove";
@@ -112,12 +110,21 @@ export function GitLabApproval({
           <DialogContent size="confirm" initialFocus="cancel" aria-describedby={undefined}>
             <DialogTitle>{revoke ? msg("Revoke your approval?") : msg("Approve this revision?")}</DialogTitle>
             <DialogBody className="grid gap-2">
-              <strong className="break-all font-medium">
+              <strong className="font-medium [overflow-wrap:anywhere]">
                 {task.repo} {task.id} · {task.title}
               </strong>
               <code className="break-all">
                 {task.branch} → {task.targetBranch} · {change.expectedSha.slice(0, 12)}
               </code>
+              {!revoke && request.provider === "GitHub" && (
+                <Textarea
+                  rows={3}
+                  value={change.text ?? ""}
+                  placeholder={msg("Review summary (optional)")}
+                  aria-label={msg("Review summary")}
+                  onChange={(event) => setChange({ ...change, text: event.target.value })}
+                />
+              )}
               {!revoke && open > 0 && (
                 <p>
                   {msg("Unresolved threads")} · {open}

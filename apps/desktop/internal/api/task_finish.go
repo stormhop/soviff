@@ -57,6 +57,9 @@ func (h *Harness) lockThreadGitLocked(threadID string, thread model.Thread, verb
 		}
 	}
 	workspaces := slices.Compact([]string{thread.Repo, threadWorkspace(thread)})
+	if thread.IsProjectless() {
+		workspaces = []string{h.chatDirectory(thread)}
+	}
 	for activeID, workspace := range h.activeWorkspaces {
 		if slices.Contains(workspaces, workspace) {
 			return nil, fmt.Errorf("Wait for thread %s to finish before %s this thread", activeID, verb)

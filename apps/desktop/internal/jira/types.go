@@ -145,19 +145,20 @@ type LabelOperations struct {
 }
 
 type IssueUpdate struct {
-	Fields            map[string]any             `json:"fields,omitempty"`
-	FieldOperations   map[string]FieldOperations `json:"fieldOperations,omitempty"`
-	LabelOperations   *LabelOperations           `json:"labelOperations,omitempty"`
-	Title             *string                    `json:"title,omitempty"`
-	Description       *string                    `json:"description,omitempty"`
-	Labels            *[]string                  `json:"labels,omitempty"`
-	AssigneeAccountID *string                    `json:"assigneeAccountId,omitempty"`
-	ClearAssignee     bool                       `json:"clearAssignee,omitempty"`
-	PriorityID        *string                    `json:"priorityId,omitempty"`
-	ClearPriority     bool                       `json:"clearPriority,omitempty"`
-	TransitionID      string                     `json:"transitionId,omitempty"`
-	TransitionFields  map[string]any             `json:"transitionFields,omitempty"`
-	TransitionComment string                     `json:"transitionComment,omitempty"`
+	ExpectedDescription *string                    `json:"expectedDescription,omitempty"`
+	Fields              map[string]any             `json:"fields,omitempty"`
+	FieldOperations     map[string]FieldOperations `json:"fieldOperations,omitempty"`
+	LabelOperations     *LabelOperations           `json:"labelOperations,omitempty"`
+	Title               *string                    `json:"title,omitempty"`
+	Description         *string                    `json:"description,omitempty"`
+	Labels              *[]string                  `json:"labels,omitempty"`
+	AssigneeAccountID   *string                    `json:"assigneeAccountId,omitempty"`
+	ClearAssignee       bool                       `json:"clearAssignee,omitempty"`
+	PriorityID          *string                    `json:"priorityId,omitempty"`
+	ClearPriority       bool                       `json:"clearPriority,omitempty"`
+	TransitionID        string                     `json:"transitionId,omitempty"`
+	TransitionFields    map[string]any             `json:"transitionFields,omitempty"`
+	TransitionComment   string                     `json:"transitionComment,omitempty"`
 }
 
 type FieldOperations struct {

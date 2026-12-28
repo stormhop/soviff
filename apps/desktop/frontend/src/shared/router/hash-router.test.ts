@@ -5,6 +5,10 @@ describe("hash router", () => {
   it("round trips workspace, tab and future screen links", () => {
     const route = { screen: "workspaces" as const, workspaceId: "work+1", tabId: "chat/thread" };
     expect(parseHash(formatHash(route))).toEqual(route);
+    expect(parseHash(formatHash({ screen: "projectless" }))).toEqual({ screen: "projectless" });
+    expect(parseHash("#screen=projectless&ws=ignored&thread=chat%2B1")).toEqual({ screen: "projectless", threadId: "chat+1" });
+    expect(formatHash({ screen: "projectless", threadId: "chat+1" })).toBe("#screen=projectless&thread=chat%2B1");
+    expect(parseHash(formatHash({ screen: "inbox" }))).toEqual({ screen: "inbox" });
     expect(parseHash(formatHash({ screen: "tasks" }))).toEqual({ screen: "tasks" });
     for (const source of ["Jira", "GitLab", "GitHub"] as const) {
       const tasks = { screen: "tasks", source } as const;

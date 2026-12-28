@@ -29,19 +29,40 @@ make run
 
 The app is written to `apps/desktop/build/bin/Soviff.app`.
 
-**Run the checks**: Go tests with the race detector, style checks, Vitest, TypeScript and the Vite build:
-
-```bash
-make test
-```
-
 | During development                              | Command                                                    |
 |-------------------------------------------------|------------------------------------------------------------|
 | The API without Wails, for a browser            | `make preview` (opens on `http://127.0.0.1:7421`)          |
 | Preview with demo projects                      | `cd apps/desktop && go run ./cmd/preview -fixture demo` |
 | TypeScript types from Go models                 | `make types`                                               |
-| One browser smoke test                          | `PLAYWRIGHT_MODULE=<path>/playwright node tests/<name>-smoke.cjs` |
 | Remove build output                             | `make clean`                                               |
+
+## Local testing
+
+Start with the smallest check that covers the change. Run one command at a time from the repository root.
+
+| Scope | Command |
+|---|---|
+| Preview a selection without running it | `make check AREA=projectless PLAN=1` |
+| Unit tests and a browser scenario for an area | `make check AREA=projectless` |
+| One Vitest file | `make test-ui FILE=src/shared/router/hash-router.test.ts` |
+| One Go package or selected tests | `make test-go PKG=internal/model TESTS="TestThemeBackgroundFollowsMode TestThemeBackgroundsMatchTokens"` |
+| One browser scenario | `make smoke SPEC=projectless-chats BROWSER=webkit` |
+| Test selection and cache logic | `make test-runner` |
+
+Choose `projectless`, `sidebar`, `inbox`, `chat`, `settings`, `jira`, `gitlab`, `github`, `editor`, `git` or `terminal`. Combine related areas with `AREA="projectless sidebar"`. The runner removes duplicates. You can also list multiple files in `FILE` or scenario names in `SPEC`. Omit `TESTS` to run a whole package. Unknown selections fail before a broad run can start. Append `PLAN=1` to any test target to inspect the plan.
+
+For browser tests, install the root test dependencies and the browsers you use once.
+
+```bash
+npm ci --workspaces=false
+npx playwright install chromium webkit
+```
+
+The local runner uses a lower process priority, one Vitest worker and one Go package at a time with `GOMAXPROCS` capped at 2. A second local run in the same checkout stops before starting workers. Press Ctrl+C to stop the active run. CI keeps its existing concurrency settings.
+
+Browser scenarios run sequentially with separate temporary state. They share the preview build and reuse the frontend under `apps/desktop/build/test-cache` until the build inputs change. Use `FRESH=1` to rebuild the frontend. The default browser is Chromium. Use `BROWSER=webkit` for scenarios supporting WebKit and `SHOTS=/path/to/output` to keep screenshots from scenarios that support them.
+
+Before committing, run `make test` for the runner tests, style checks, all Vitest files, TypeScript, the Vite build and all Go packages with the race detector on macOS. Run `make smoke-all` separately for all functional browser scenarios. The Windows native test and performance checks have their own commands.
 
 ## Windows preview
 
@@ -60,14 +81,14 @@ Install test dependencies with `npm ci --workspaces=false` and `npx playwright i
 
 ## Performance checks
 
-Run `PLAYWRIGHT_MODULE=/path/to/node_modules/playwright make test-perf` on macOS with Git, SQLite, WebKit and Chromium installed. The test creates a temporary profile, 30 projects, a checkout with 50,000 tracked and 10,000 untracked files, and a chat with 20,000 messages. It prints one JSON record per measurement. Times are in milliseconds. Heap and resident memory are in MiB.
+Run `make test-perf` on macOS with Git, SQLite, WebKit and Chromium installed when measuring performance. The test creates a temporary profile, 30 projects, a checkout with 50,000 tracked and 10,000 untracked files, and a chat with 20,000 messages. It prints one JSON record per measurement. Times are in milliseconds. Heap and resident memory are in MiB.
 
-The navigation check measures tab selection and content readiness separately for chats, projects, files and diffs. It checks for duplicate reads, unwanted history pages, stale project selection and lost external edits. Run it alone with `PLAYWRIGHT_MODULE=/path/to/node_modules/playwright PERF_STRICT=1 node tests/navigation-performance-smoke.cjs` after building the desktop frontend. Both checks use isolated previews.
+The navigation check measures tab selection and content readiness separately for chats, projects, files and diffs. It checks for duplicate reads, unwanted history pages, stale project selection and lost external edits. Run it alone with `make smoke SPEC=navigation-performance PERF_STRICT=1`. Both checks use isolated previews.
 
-For a longer check, run the following command after building the frontend.
+For a longer check, run the following command.
 
 ```bash
-PLAYWRIGHT_MODULE=/path/to/node_modules/playwright PERF_RUNS=30 PERF_CYCLES=100 PERF_SOAK_SECONDS=3600 PERF_STRICT=1 node tests/performance-smoke.cjs
+make smoke SPEC=performance PERF_RUNS=30 PERF_CYCLES=100 PERF_SOAK_SECONDS=3600 PERF_STRICT=1
 ```
 
 The startup measurements use fresh browser contexts and an already running preview server. The first screen is ready when the welcome content appears or the chat field receives focus and accepts typing. The memory check uses Chromium garbage collection and samples the Go preview process separately. During a soak, the test simulates stream disconnects and checks which chats reload. Strict timing checks are intended for a dedicated benchmark machine.

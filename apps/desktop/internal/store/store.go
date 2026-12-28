@@ -68,7 +68,7 @@ func Open(path string) (*Store, error) {
 }
 
 func initSchema(db *sql.DB) error {
-	ddl := []string{orchestration.Schema, activitySchema, commentSchema,
+	ddl := []string{orchestration.Schema, commentSchema,
 		`CREATE TABLE IF NOT EXISTS quick_commands(id TEXT PRIMARY KEY,scope TEXT NOT NULL,kind TEXT NOT NULL,label TEXT NOT NULL,text TEXT NOT NULL,sort_order INTEGER NOT NULL,enter_key INTEGER NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS commit_templates(id TEXT PRIMARY KEY,scope TEXT NOT NULL,label TEXT NOT NULL,text TEXT NOT NULL,mode TEXT NOT NULL DEFAULT 'replace',pinned INTEGER NOT NULL DEFAULT 0,sort_order INTEGER NOT NULL DEFAULT 0)`,
 		`CREATE INDEX IF NOT EXISTS idx_commit_templates_scope ON commit_templates(scope, pinned DESC, sort_order ASC, label ASC);`,
@@ -240,6 +240,9 @@ func initSchema(db *sql.DB) error {
 		return err
 	}
 	if err := initUsageStats(db); err != nil {
+		return err
+	}
+	if err := initActivity(db); err != nil {
 		return err
 	}
 	return seedPendingActivity(db)
@@ -453,6 +456,7 @@ func (s *Store) insertThread(tx *sql.Tx, t *model.Thread, legacy bool, turns []I
 }
 
 type threadMeta struct {
+	CopiedHistory             bool               `json:"copiedHistory,omitempty"`
 	Issue                     *model.LinkedIssue `json:"issue,omitempty"`
 	Goal                      *model.ThreadGoal  `json:"goal,omitempty"`
 	NotificationsMuted        *bool              `json:"notificationsMuted,omitempty"`
@@ -467,6 +471,7 @@ type threadMeta struct {
 
 func encodeThreadMeta(t model.Thread) string {
 	return mustJSON(threadMeta{
+		CopiedHistory:             t.CopiedHistory,
 		Issue:                     t.Issue,
 		Goal:                      t.Goal,
 		NotificationsMuted:        t.NotificationsMuted,
@@ -488,6 +493,7 @@ func applyThreadMeta(t *model.Thread, raw string) {
 	if json.Unmarshal([]byte(raw), &m) != nil {
 		return
 	}
+	t.CopiedHistory = m.CopiedHistory
 	t.Issue = m.Issue
 	t.Goal = m.Goal
 	t.NotificationsMuted = m.NotificationsMuted
@@ -605,7 +611,10 @@ func (s *Store) MarkThreadRead(id string, seq uint64) error {
 		return s.withWorkspaceStatus(tx, id, func() ([]model.Event, error) {
 			_, err := tx.Exec(`INSERT INTO thread_reads(thread_id,seq) VALUES (?,min(?,(SELECT COALESCE(max(seq),0) FROM events)))
         ON CONFLICT(thread_id) DO UPDATE SET seq=max(thread_reads.seq,excluded.seq)`, id, seq)
-			return nil, err
+			if err != nil {
+				return nil, err
+			}
+			return s.updateActivity(tx, nil, "read", "UPDATE activity SET read_at=? WHERE workspace_id IS NULL AND thread_id=? AND cleared=0 AND read_at=''", formatTime(time.Now()), id)
 		})
 	})
 	return err
@@ -666,7 +675,7 @@ func (s *Store) UpdateThread(id string, mutate func(t *model.Thread) error) (mod
 		if err := mutate(&t); err != nil {
 			return nil, err
 		}
-		if wasArchived && !t.Archived && t.WorkspaceID == "" {
+		if wasArchived && !t.Archived && t.WorkspaceID == "" && !t.IsProjectless() {
 			if err := restoreChatWorkspace(tx, &t); err != nil {
 				return nil, err
 			}
@@ -827,8 +836,12 @@ func (s *Store) StartBoundTurn(turn model.Turn, userItem model.Item, provider, m
 	events, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
 		var evs []model.Event
 		if binding != nil {
-			if err := verifyTeamVersion(tx, binding.Team); err != nil {
-				return nil, err
+			if binding.Team != nil {
+				if err := verifyTeamVersion(tx, binding.Team); err != nil {
+					return nil, err
+				}
+			} else if !binding.IsProjectless() || !binding.CreatedAt.IsZero() {
+				return nil, errors.New("Invalid chat binding")
 			}
 			if binding.CreatedAt.IsZero() {
 				binding.CreatedAt, binding.UpdatedAt = now, now
@@ -2050,6 +2063,23 @@ func loadQueueTx(tx *sql.Tx, threadID string) ([]model.QueuedMessage, error) {
 		list = append(list, m)
 	}
 	return list, rows.Err()
+}
+
+func (s *Store) ThreadIDs() (map[string]bool, error) {
+	rows, err := s.db.Query("SELECT id FROM threads")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	active := make(map[string]bool)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		active[id] = true
+	}
+	return active, rows.Err()
 }
 
 func (s *Store) ListThreads(repo string, includeArchived bool) (model.ThreadListResponse, error) {

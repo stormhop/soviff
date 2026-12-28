@@ -206,7 +206,7 @@ it("resends the text on the first visible range after evicting an idle model", a
   const messages: { type: string; session: number; code?: string }[] = [];
   class TokenWorker {
     onmessage!: (event: { data: { id: number; session: number; data: Uint32Array | null } }) => void;
-    postMessage(message: { type: string; session: number; id: number; code?: string }) {
+    postMessage(message: { type: string; session: number; id: number; code?: string; startLine?: number }) {
       messages.push(message);
       const { id, session, code } = message;
       if (message.type === "close") {
@@ -214,7 +214,8 @@ it("resends the text on the first visible range after evicting an idle model", a
         return;
       }
       if (code !== undefined) active.add(session);
-      this.onmessage({ data: { id, session, data: active.has(session) ? new Uint32Array() : null } });
+      const data = active.has(session) ? new Uint32Array([message.startLine ?? 0, 0, 1, 0, 0]) : null;
+      this.onmessage({ data: { id, session, data } });
     }
     terminate() {
       active.clear();
@@ -256,6 +257,25 @@ it("resends the text on the first visible range after evicting an idle model", a
     expect(messages.at(-2)).toMatchObject({ type: "close", session: 2 });
     expect(await read(1)).not.toBeNull();
     expect(messages.at(-1)?.code).toBe("const index = 1");
+    const big = {
+      ...models[0],
+      getValueLength: () => 3_900_000,
+      getLineCount: () => 90_000,
+      getValue: () => { throw new Error("Read the entire model"); },
+      getLineMaxColumn: () => 41,
+      getValueLengthInRange: () => 80 * 41,
+      getValueInRange: (r: Monaco.IRange) => {
+        expect(r.startLineNumber).toBe(89_921);
+        expect(r.endLineNumber).toBe(90_000);
+        return "visible block";
+      },
+    } as Monaco.editor.ITextModel;
+    const tokens = await provider.provideDocumentRangeSemanticTokens(big,
+      { startLineNumber: 89_981, endLineNumber: 90_000 } as Monaco.Range,
+      { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} }) },
+    );
+    expect(tokens?.data[0]).toBe(89_980);
+    expect(messages.at(-1)).toMatchObject({ startLine: 60, endLine: 80, code: "visible block" });
     vi.runAllTimers();
     expect(active.size).toBe(0);
   } finally {

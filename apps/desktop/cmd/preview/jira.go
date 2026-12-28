@@ -421,11 +421,19 @@ func (j *fakeJira) serveIssue(w http.ResponseWriter, r *http.Request, issue *fak
 			if title, ok := fields["summary"].(string); ok {
 				issue.title = title
 			}
+			if description, found := fields["description"]; found {
+				issue.description, _ = description.(string)
+			}
 			w.WriteHeader(204)
 			return
 		}
 		out := issue.json(j)
-		out["editmeta"] = map[string]any{"fields": map[string]any{"summary": map[string]any{"name": "Summary", "required": true, "operations": []string{"set"}, "schema": map[string]any{"type": "string"}}}}
+		out["editmeta"] = map[string]any{"fields": map[string]any{
+			"summary":     map[string]any{"name": "Summary", "required": true, "operations": []string{"set"}, "schema": map[string]any{"type": "string"}},
+			"description": map[string]any{"name": "Description", "operations": []string{"set"}, "schema": map[string]any{"type": "string"}},
+			"status":      map[string]any{"name": "Status", "operations": []string{}, "schema": map[string]any{"type": "status"}},
+			"project":     map[string]any{"name": "Project", "operations": []string{}, "schema": map[string]any{"type": "project"}},
+		}}
 		reply(out)
 	case "assignee":
 		issue.user, _ = body["name"].(string)

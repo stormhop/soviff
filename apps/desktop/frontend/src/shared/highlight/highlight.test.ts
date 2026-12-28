@@ -27,6 +27,20 @@ describe("highlight language detection", () => {
 });
 
 describe("shiki tokenization", () => {
+  it.each([
+    ["build.gradle", "groovy", "def name = 'demo'"],
+    ["styles.less", "less", "@width: 10px;"],
+    ["CMakeLists.txt", "cmake", "project(Demo)"],
+    ["Page.astro", "astro", "<h1>{title}</h1>"],
+    ["records.jsonl", "json", '{"count": 3}'],
+  ])("highlights %s with its actual grammar", async (file, lang, code) => {
+    expect(detectLanguageFromPath(file)).toBe(lang);
+    const [tokens] = await tokenizeWithShiki(code, lang);
+    expect(tokens.map((token) => token.content).join("")).toBe(code);
+    expect(new Set(tokens.map((token) => token.dark)).size).toBeGreaterThan(1);
+    expect(new Set(tokens.map((token) => token.light)).size).toBeGreaterThan(1);
+  });
+
   it("prepares TypeScript colors for the picked light and dark themes in one pass", async () => {
     const lines = await tokenizeWithShiki('const msg: string = "hello";', "ts");
     expect(lines).toHaveLength(1);

@@ -210,11 +210,11 @@ export function formatJiraEstimate(seconds?: number): string {
   return `${minutes}m`;
 }
 
-export function formatRelativeDate(iso?: string, locale?: string): string {
+export function formatRelativeDate(iso?: string, locale?: string, now = Date.now()): string {
   if (!iso) return "—";
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return iso.slice(0, 10);
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  const diffSec = Math.max(0, Math.floor((now - ts) / 1000));
   const resolvedLocale =
     locale ||
     (typeof document !== "undefined" && document.documentElement.lang) ||

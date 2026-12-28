@@ -13,7 +13,7 @@ import { SidebarFooter, SidebarNav } from "./SidebarNav";
 const toggleActivity = vi.fn();
 const titlebar = () => render(<TooltipProvider><ShellTitlebar /></TooltipProvider>);
 const footer = (unread = 0, waiting = 0) =>
-  render(<SidebarFooter unread={unread} waiting={waiting} activityOpen={false} toggleActivity={toggleActivity} />);
+  render(<TooltipProvider><SidebarFooter unread={unread} waiting={waiting} activityOpen={false} toggleActivity={toggleActivity} /></TooltipProvider>);
 const nav = (accounts: Record<string, string>, pausedAccounts?: Record<string, string>) => {
   const { settings } = useSettingsStore.getState();
   useSettingsStore.setState({ settings: { ...settings, spaces: [{ id: "work", name: "Work", color: "blue", icon: "briefcase", accounts, pausedAccounts }] } });
@@ -111,14 +111,15 @@ describe("Sidebar navigation", () => {
     expect(useAccountHealth.getState().rejected["GitLab:lab"]).toBe(true);
   });
 
-  it("counts chats that wait for an answer before unread events", () => {
+  it("keeps both waiting chats and unread events visible", () => {
     footer(2, 1);
-    expect(screen.getByRole("img", { name: "1 needs you · Unread: 2" }).textContent).toBe("1");
+    expect(screen.getByRole("button", { name: "1 needs you" }).textContent).toBe("1");
+    expect(screen.getByRole("button", { name: "Unread: 2" }).textContent).toBe("2");
     fireEvent.click(screen.getByRole("button", { name: "Activity inbox" }));
     expect(toggleActivity).toHaveBeenCalledOnce();
     cleanup();
     footer(120, 0);
-    expect(screen.getByRole("img", { name: "Unread: 120" }).textContent).toBe("99+");
+    expect(screen.getByRole("button", { name: "Unread: 120" }).textContent).toBe("99+");
   });
 
   it("labels settings at the bottom of the sidebar", () => {

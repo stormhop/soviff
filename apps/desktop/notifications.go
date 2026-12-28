@@ -26,7 +26,10 @@ func tasksRoute(provider, view string) string {
 
 func notificationRoute(row store.Activity) string {
 	q := url.Values{"screen": {"workspaces"}}
-	if row.WorkspaceID != "" {
+	if row.WorkspaceID == "" && row.ThreadID != "" {
+		q.Set("screen", "projectless")
+		q.Set("thread", row.ThreadID)
+	} else if row.WorkspaceID != "" {
 		q.Set("screen", "workspaces")
 		q.Set("ws", row.WorkspaceID)
 		if row.TabID != "" {
@@ -34,6 +37,31 @@ func notificationRoute(row store.Activity) string {
 		}
 	}
 	return "#" + q.Encode()
+}
+
+func notificationOptions(row store.Activity) notifications.NotificationOptions {
+	options := notifications.NotificationOptions{ID: row.ID, Title: row.Title, Body: row.Body, ThreadID: row.ThreadID}
+	if row.Service == "" {
+		options.Data = map[string]interface{}{"route": notificationRoute(row)}
+		return options
+	}
+	key := row.Item
+	if row.Service != "Jira" {
+		key = strings.TrimSpace(row.Context + " " + key)
+	}
+	options.Title = strings.TrimSpace(row.Service + " " + key)
+	if row.Actor != "" {
+		options.Title += " · " + row.Actor
+	}
+	options.Body = row.Title
+	if row.Body != "" {
+		options.Body += "\n" + strings.Join(strings.Fields(row.Body), " ")
+	}
+	if text := []rune(options.Body); len(text) > 220 {
+		options.Body = string(text[:220]) + "…"
+	}
+	options.Data = map[string]interface{}{"activity": row.ID}
+	return options
 }
 
 func configureNotifications(srv *api.API, app *application.App, window *application.WebviewWindow, service *notifications.NotificationService) {
@@ -78,7 +106,7 @@ func configureNotifications(srv *api.API, app *application.App, window *applicat
 		if row.Kind == "completed" || row.Kind == "failed" {
 			row.Body = nativeText(row.Body)
 		}
-		options := notifications.NotificationOptions{ID: row.ID, Title: row.Title, Body: row.Body, ThreadID: row.ThreadID, Data: map[string]interface{}{"route": notificationRoute(row)}}
+		options := notificationOptions(row)
 		if s.NotificationSound != "System Default" {
 			options.Sound = &notifications.NotificationSound{Silent: true}
 		}
@@ -89,11 +117,17 @@ func configureNotifications(srv *api.API, app *application.App, window *applicat
 		return nil
 	}
 	service.OnNotificationResponse(func(r notifications.NotificationResult) {
-		route, ok := r.Response.UserInfo["route"].(string)
-		if !ok || r.Error != nil {
+		if r.Error != nil {
 			return
 		}
-		openRoute(route)
+		if id, ok := r.Response.UserInfo["activity"].(string); ok && id != "" {
+			encoded, _ := json.Marshal(id)
+			window.Show()
+			window.Focus()
+			window.ExecJS("window.dispatchEvent(new CustomEvent('soviff:service-event',{detail:" + string(encoded) + "}))")
+		} else if route, ok := r.Response.UserInfo["route"].(string); ok {
+			openRoute(route)
+		}
 	})
 }
 

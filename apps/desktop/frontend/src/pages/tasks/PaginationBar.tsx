@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { msg, t } from "../../shared/i18n/use-translate";
+import { msg, t } from "../../shared/i18n/english";
 
 export function PaginationBar({
   page,

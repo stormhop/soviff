@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowDownToLine, ArrowUp, Search, WrapText, X } from "lucide-react";
-import { msg } from "../../../shared/i18n/use-translate";
+import { msg } from "../../../shared/i18n/english";
 import { Input } from "../../../shared/ui/input";
 import { TaskIconButton } from "../TaskMarkdown";
 import { traceMatches } from "./pipelines";

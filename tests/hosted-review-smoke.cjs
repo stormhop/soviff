@@ -65,7 +65,7 @@ async function run() {
         ],
       },
     });
-    await post("settings/set", { patch: { provider: "fake" } });
+    await post("settings/set", { patch: { onboarding: { done: true }, provider: "fake" } });
     await connectSpaces(preview.url, { GitHub: "cli" });
     const p = await post("project/add", { path: repo }),
       [w] = await post("workspaces/list", { projectId: p.id });
@@ -167,21 +167,19 @@ async function run() {
       .click();
     await page.getByText("Ready for review").waitFor();
     await shot("issue");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Start workspace" })
-      .click();
-    await page.getByRole("button", { name: "Clear #19" }).waitFor();
-    const result = page.waitForResponse((r) =>
-      r.url().endsWith("/workspace/create"),
-    );
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: /^Create / })
-      .click();
-    const linked = await result;
-    assert.equal(linked.status(), 200, await linked.text());
-    assert.equal((await linked.json()).linkedItems[0].number, 19);
+    const issue=page.locator(".task-issue");
+    assert.equal(await issue.getByRole("button", { name: /workspace/i }).count(),0);
+    await issue.getByRole("button",{name:"Chat",exact:true}).click();
+    const chat=page.getByRole("dialog").filter({has:page.getByLabel("Agent context")}).last();
+    await chat.getByLabel("Agent context").waitFor();
+    assert.equal(await chat.getByLabel("Agent context").inputValue(),"Support searching across connected **task sources**.");
+    assert.equal(await chat.getByRole("button",{name:"New workspace"}).count(),0);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    const linked=await post("workspace/create",{
+      projectId:p.id, name:"issue-19",source:{kind:"github",value:"https://github.com/example/notebook/issues/19"},branchName:"issue-19",runSetup:"skip"
+    });
+    assert.equal(linked.linkedItems[0].number,19);
     git("remote", "set-url", "origin", "https://git.example.test/team/notebook.git");
     await page.route("**/api/hosted/source", (route) => route.fulfill({ json: "GitLab" }));
     await page.route("**/api/hosted/reviews", (route) => route.fulfill({ json: [] }));

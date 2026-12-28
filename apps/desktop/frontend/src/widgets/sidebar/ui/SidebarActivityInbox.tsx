@@ -1,709 +1,551 @@
-import type { Space } from "../../../entities/session/model/generated";
-import { projectSpaceId, spaceName, useSpaces } from "../../../entities/space/model/spaces";
-import { SpaceIcon } from "../../../entities/space/ui/SpaceIcon";
-import { SkeletonRows } from "../../../shared/ui/skeleton";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Bell,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  CircleAlert,
-  CircleHelp,
-  FolderGit2,
-  Inbox,
-  ListFilter,
-  MailOpen,
-  MessageSquareDot,
-  Search,
-  X,
-} from "lucide-react";
-import { useLanguage } from "../../../shared/i18n/language";
-import { msg } from "../../../shared/i18n/use-translate";
-import {
-  changeActivity,
-  openTarget,
-  useActivity,
-  type Activity,
-} from "../../../shared/api/activity";
-import type { Project } from "../../../entities/workspace/model/generated-workspace";
+import { useState, useCallback, useMemo, useRef, useEffect, useLayoutEffect } from "react";
+import { CheckCheck, CircleCheck, Inbox, Layers, Maximize2, PanelLeft, X } from "lucide-react";
+import { useVirtualizer, type Range } from "@tanstack/react-virtual";
+import { toast } from "sonner";
+import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
-import { AgentIcon } from "../../../shared/ui/agent-icon";
+import { useSpaces, projectSpaceId } from "../../../entities/space/model/spaces";
+import { useActivitySummary, changeActivity, type Activity } from "../../../shared/api/activity";
+import { useRouterStore } from "../../../shared/router/hash-router";
+import { msg } from "../../../shared/i18n/use-translate";
+import { EmptyState } from "../../../shared/ui/empty-state";
+import { SkeletonRows } from "../../../shared/ui/skeleton";
 import { Button } from "../../../shared/ui/button";
-import { Checkbox } from "../../../shared/ui/checkbox";
+import { holdsPosition, measureVisible, withPinned } from "../../../shared/lib/virtual-list";
+import { RailPage, RailPageHeader } from "../../../pages/rail-page/RailPage";
+import { activityContext, category } from "../../../pages/activity/events";
+import { EventDetails } from "./inbox/EventDetails";
+import { EventRow } from "./inbox/EventRow";
+import { Incoming, InboxTools, InboxPager, Tool, type MarkAction } from "./inbox/InboxTools";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "../../../shared/ui/dropdown-menu";
-import { VirtualizedList } from "../../../shared/ui/virtualized-list";
-import { Hint } from "../../../shared/ui/Hint";
-import { serviceIcons, services } from "../../../features/spaces/connections";
-import { openServiceEvent } from "../../../pages/activity/open-service-event";
-import { activityContext, activityCopy, activityStatuses, category, serviceAction } from "../../../pages/activity/events";
-import { relativeTime } from "../../../shared/lib/relative-time";
-import { ApprovalButtons } from "./ApprovalButtons";
+  expandInbox,
+  groupActivity,
+  launchActivity,
+  leaveInbox,
+  pageSize,
+  resetInbox,
+  useInbox,
+  useInboxPages,
+} from "./inbox/model";
+import "./inbox/inbox.css";
 
-type StatusFilter = (typeof activityStatuses)[number];
-const activitySources = ["All", "Agents", ...services] as const;
-type SourceFilter = (typeof activitySources)[number];
-
-const rowKey = (a: Activity) => a.id;
-
-const SidebarActivityRow = memo(function SidebarActivityRow({
-  item,
-  context,
-  space,
-  now,
-  selected,
-  picked,
-  picking,
-  onOpen,
-  onTogglePick,
-  onToggleRead,
-  onClear,
-}: {
-  item: Activity;
-  context: string;
-  space?: Space;
-  now: number;
-  selected: boolean;
-  picked: boolean;
-  picking: boolean;
-  onOpen: (item: Activity) => void;
-  onTogglePick: (id: string, range: boolean) => void;
-  onToggleRead: (item: Activity) => void;
-  onClear: (id: string) => void;
-}) {
-  useLanguage();
-  const lane = category(item);
-  const isTodo = lane === "Needs you";
-  const read = !isTodo && Boolean(item.readAt);
-  const badge =
-    lane === "Needs you"
-      ? msg("Needs you")
-      : lane === "Failed"
-        ? msg("Failed")
-        : "";
-  const ServiceIcon = item.service && serviceIcons[item.service];
-  const Glyph =
-    lane === "Needs you"
-      ? CircleHelp
-      : lane === "Failed"
-        ? CircleAlert
-        : item.kind === "bell"
-          ? Bell
-          : CheckCircle2;
-
-  return (
-    <div
-      role="listitem"
-      data-activity-inbox-key={item.id}
-      className="group/inbox-row relative pb-0.5"
-    >
-      <div
-        role="button"
-        tabIndex={0}
-        aria-current={selected ? "true" : undefined}
-        data-worktree-card-selected={selected || picked ? "true" : undefined}
-        className={
-          "relative flex w-full cursor-pointer flex-col gap-1 rounded-lg border px-1.5 py-1.5 text-left outline-none transition-colors hover:bg-worktree-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-ring/50 " +
-          (selected
-            ? "border-border bg-worktree-sidebar-accent"
-            : picked
-              ? "border-ring/40 bg-worktree-sidebar-accent/60"
-              : "border-transparent")
-        }
-        onClick={(event) => {
-          if (
-            event.target instanceof Element &&
-            event.target.closest("button,input,form,[role=checkbox]")
-          )
-            return;
-          onOpen(item);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            if (
-              event.target instanceof Element &&
-              event.target.closest("button,input,form,[role=checkbox]")
-            )
-              return;
-            event.preventDefault();
-            onOpen(item);
-          }
-        }}
-      >
-        <div className="flex min-w-0 items-start gap-1.5">
-          <span
-            className={
-              "mt-0.5 inline-flex size-4 shrink-0 items-center justify-center " +
-              (read ? "opacity-60 " : "") +
-              (picking || picked ? "invisible" : "group-has-[[data-inbox-pick]:hover]/inbox-row:invisible group-has-[[data-slot=checkbox]:focus-visible]/inbox-row:invisible")
-            }
-          >
-            {ServiceIcon ? (
-              <ServiceIcon className="size-3.5 text-muted-foreground" />
-            ) : item.threadId ? (
-              <AgentIcon agent={item.provider || "Agent"} />
-            ) : (
-              <Glyph className="size-3.5 text-muted-foreground" />
-            )}
-          </span>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <div className="flex min-w-0 items-start gap-1.5">
-              <span
-                className={
-                  "block min-w-0 flex-1 truncate text-xs leading-4 " +
-                  (read
-                    ? "font-medium text-foreground/70"
-                    : "font-semibold text-foreground")
-                }
-              >
-                {item.title}
-              </span>
-              <time
-                dateTime={item.createdAt}
-                className={
-                  "shrink-0 whitespace-nowrap text-2xs font-medium tabular-nums text-muted-foreground " +
-                  (picking
-                    ? ""
-                    : "group-focus-within/inbox-row:invisible group-hover/inbox-row:invisible " +
-                      (isTodo
-                        ? "group-focus-within/inbox-row:min-w-5 group-hover/inbox-row:min-w-5"
-                        : "group-focus-within/inbox-row:min-w-11 group-hover/inbox-row:min-w-11"))
-                }
-              >
-                {relativeTime(item.createdAt, now)}
-              </time>
-            </div>
-            {item.service && <span className="truncate text-xs leading-4 text-muted-foreground">{serviceAction(item)}</span>}
-            {badge && !item.service && (
-              <span className="self-start rounded-sm border border-border px-1 text-3xs font-medium leading-4 text-muted-foreground">
-                {badge}
-              </span>
-            )}
-            {item.body && (
-              <p
-                className={
-                  "line-clamp-2 min-w-0 break-words text-xs leading-4 " +
-                  (read ? "text-muted-foreground" : "text-foreground/80")
-                }
-              >
-                {item.body}
-              </p>
-            )}
-            <div className="flex min-w-0 items-center gap-1 pt-0.5 text-2xs text-muted-foreground">
-              {space ? <SpaceIcon space={space} className="size-3" /> : <FolderGit2 className="size-3 shrink-0" />}
-              <span className="truncate">{[space && spaceName(space), context || (!item.service && msg("Workspace"))].filter(Boolean).join(" · ")}</span>
-            </div>
-            {isTodo && (
-              <div className="pt-1">
-                <ApprovalButtons
-                  id={item.id.slice(9)}
-                  question={item.kind === "question"}
-                  open={() => onOpen(item)}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-      <span
-        data-inbox-pick=""
-        className={
-          "absolute top-[9px] left-[7px] inline-flex size-4 items-center justify-center " +
-          (picking || picked
-            ? ""
-            : "opacity-0 hover:opacity-100 has-[:focus-visible]:opacity-100")
-        }
-      >
-        <Checkbox
-          checked={picked}
-          aria-label={msg("Select ") + item.title}
-          onClick={(event) => {
-            event.stopPropagation();
-            onTogglePick(item.id, event.shiftKey);
-          }}
-        />
-      </span>
-      {!picking && (
-        <span className="absolute top-[5px] right-[7px] hidden items-center gap-0.5 group-focus-within/inbox-row:flex group-hover/inbox-row:flex">
-          {!isTodo && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="size-5"
-              aria-label={read ? msg("Mark as unread") : msg("Mark as read")}
-              onClick={(event) => {
-                event.stopPropagation();
-                onToggleRead(item);
-              }}
-            >
-              {read ? <MailOpen className="size-3" /> : <Check className="size-3" />}
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="size-5"
-            aria-label={msg("Clear")}
-            onClick={(event) => {
-              event.stopPropagation();
-              onClear(item.id);
-            }}
-          >
-            <X className="size-3" />
-          </Button>
-        </span>
-      )}
-    </div>
-  );
-});
-
-export function SidebarActivityInbox({ projects }: { projects: Record<string, Project> }) {
-  const language = useLanguage();
-  const spaces = useSpaces();
-  const query = useActivity();
+function useEventContext() {
+  const projects = useProjectsStore((s) => s.byId);
   const workspaces = useWorkspacesStore((s) => s.byId);
-  const [unreadsOnly, setUnreadsOnly] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("All");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [pickedIds, setPickedIds] = useState<string[]>([]);
-  const [selectedId, setSelectedId] = useState("");
-  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const anchorRef = useRef<string>("");
-
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  const allEntries = useMemo(
-    () => (query.data ?? []).map(activityCopy),
-    [query.data, language],
-  );
-
-  const contextByWorkspace = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const w of Object.values(workspaces)) {
-      const p = projects[w.projectId];
-      map.set(w.id, activityContext(p?.displayName, w.displayName) || "");
-    }
-    return map;
-  }, [workspaces, projects]);
-
-  const contextOf = (a: Activity) => (a.service ? [a.service !== "Jira" && a.context, a.item].filter(Boolean).join(" ") : (contextByWorkspace.get(a.workspaceId) ?? ""));
-  const spaceOf = (a: Activity) => spaces.find((space) => space.id === (a.service ? a.spaceId : projectSpaceId(projects[workspaces[a.workspaceId]?.projectId], spaces)));
-
-  const shownEntries = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return allEntries.filter((a) => {
-      const lane = category(a);
-      if (unreadsOnly && a.readAt && lane !== "Needs you") return false;
-      if (statusFilter !== "All" && lane !== statusFilter) return false;
-      if (sourceFilter !== "All" && (a.service ?? "Agents") !== sourceFilter) return false;
-      if (!q) return true;
-      return [a.title, a.body, a.actor, contextOf(a)].join(" ").toLowerCase().includes(q);
-    });
-  }, [allEntries, unreadsOnly, statusFilter, sourceFilter, searchQuery, contextByWorkspace]);
-
-  const shownIdSet = useMemo(
-    () => new Set(shownEntries.map((entry) => entry.id)),
-    [shownEntries],
-  );
-  const pickedSet = useMemo(
-    () => new Set(pickedIds.filter((id) => shownIdSet.has(id))),
-    [pickedIds, shownIdSet],
-  );
-  const pickedEntries = useMemo(
-    () => shownEntries.filter((entry) => pickedSet.has(entry.id)),
-    [shownEntries, pickedSet],
-  );
-  const readCount = useMemo(
-    () => shownEntries.filter((entry) => Boolean(entry.readAt)).length,
-    [shownEntries],
-  );
-  const unreadCount = shownEntries.length - readCount;
-  const pickedCount = pickedEntries.length;
-  const pickableCount = shownEntries.length;
-  const checkboxState =
-    pickedCount === 0
-      ? false
-      : pickedCount >= pickableCount
-        ? true
-        : ("indeterminate" as const);
-  const pickedHasRead = pickedEntries.some((entry) => Boolean(entry.readAt));
-  const pickedHasUnread = pickedEntries.some((entry) => !entry.readAt);
-
-  const handlePickAll = useCallback(() => {
-    setPickedIds((prev) =>
-      prev.filter((id) => shownIdSet.has(id)).length >= shownEntries.length
-        ? []
-        : shownEntries.map((entry) => entry.id),
-    );
-  }, [shownEntries, shownIdSet]);
-
-  const handlePickPreset = useCallback(
-    (preset: "all" | "none" | "read" | "unread") => {
-      if (preset === "none") {
-        setPickedIds([]);
-        return;
-      }
-      if (preset === "all") {
-        setPickedIds(shownEntries.map((entry) => entry.id));
-        return;
-      }
-      setPickedIds(
-        shownEntries
-          .filter((entry) => (preset === "read" ? Boolean(entry.readAt) : !entry.readAt))
-          .map((entry) => entry.id),
-      );
+  const spaces = useSpaces();
+  return useCallback(
+    (item?: Activity) => {
+      if (!item) return { context: "" };
+      if (!item.workspaceId && item.threadId) return { context: msg("Without a project") };
+      const w = workspaces[item.workspaceId];
+      const project = w && projects[w.projectId];
+      const context = item.service
+        ? [item.service !== "Jira" && item.context, item.item].filter(Boolean).join(" ")
+        : activityContext(project?.displayName, w?.displayName) || msg("Workspace");
+      const spaceId = item.service ? item.spaceId : projectSpaceId(project, spaces);
+      return { context, space: spaces.find((space) => space.id === spaceId) };
     },
-    [shownEntries],
+    [projects, workspaces, spaces],
   );
+}
 
-  const handleTogglePick = useCallback(
+function useActivityClock() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return now;
+}
+
+async function editEvents(action: MarkAction, items: Activity[]) {
+  const changed = items.filter(
+    (item) =>
+      category(item) !== "Needs you" && (action === "clear" || (action === "read" ? !item.readAt : !!item.readAt)),
+  );
+  if (!changed.length || !(await changeActivity(action, changed))) return;
+  const text = action === "clear" ? "Removed from inbox" : "Read status changed";
+  toast(msg(text) + " · " + changed.length, {
+    id: "activity-change",
+    duration: 5000,
+    action: {
+      label: msg("Undo"),
+      onClick: async () => {
+        if (action === "clear") {
+          await changeActivity("restore", changed);
+        } else await changeActivity(action === "read" ? "unread" : "read", changed);
+      },
+    },
+  });
+}
+
+function ActivityInbox({ wide }: { wide: boolean }) {
+  const { filter, page, selected, generation, anchor } = useInbox();
+  const { query, items, first, start, last, pages } = useInboxPages(wide);
+  const { data: summary } = useActivitySummary();
+  const [pickedIds, setPickedIds] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [inspected, setInspected] = useState<Activity>();
+  const [showDetail, setShowDetail] = useState(false);
+  const [readBusy, setReadBusy] = useState(false);
+  const lastPicked = useRef("");
+  const now = useActivityClock();
+  const contextOf = useEventContext();
+  const selectable = useMemo(() => items.filter((item) => category(item) !== "Needs you"), [items]);
+  const picked = useMemo(() => selectable.filter((item) => pickedIds.has(item.id)), [pickedIds, selectable]);
+  const picking = picked.length > 0;
+  const groups = useMemo(() => groupActivity(items, expanded, picking), [items, expanded, picking]);
+  const selectedIndex = groups.findIndex((row) => row.item.id === selected);
+  const index =
+    selectedIndex >= 0
+      ? selectedIndex
+      : wide
+        ? Math.max(
+            0,
+            groups.findIndex((row) => !row.item.readAt),
+          )
+        : -1;
+  const active = groups[index]?.item;
+  const detail = inspected || active;
+  useEffect(() => {
+    if (wide && active && !query.isPlaceholderData && selected !== active.id)
+      useInbox.setState({ selected: active.id });
+  }, [active, query.isPlaceholderData, selected, wide]);
+  const blocked = query.isPlaceholderData || readBusy;
+  const hasFilters = filter.source !== "All" || filter.status !== "All" || !!filter.query;
+  const scroll = useRef<HTMLDivElement>(null);
+  const positions = useRef<{ id: string; top: number } | undefined>(undefined);
+  const keyOf = useCallback((i: number) => groups[i].item.id, [groups]);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const node = scroll.current;
+    if (wide || !node) return;
+    const update = () => setWidth(node.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [wide]);
+  const sizes = useMemo(
+    () => new Map(groups.map(({ item, count }) => [
+      item.id, [width, item.createdAt, item.readAt, item.resolvedAt, count].join("/"),
+    ])),
+    [groups, width],
+  );
+  const [measured, setMeasured] = useState(new Map<string, string>());
+  const pending = useMemo(() => groups.flatMap(({ item }, i) =>
+    measured.get(item.id) === sizes.get(item.id) ? [] : [i]), [groups, measured, sizes]);
+  const rangeExtractor = useCallback((range: Range) => withPinned(range, pending), [pending]);
+  const list = useVirtualizer({
+    count: groups.length,
+    enabled: !wide,
+    getScrollElement: () => scroll.current,
+    getItemKey: keyOf,
+    rangeExtractor,
+    overscan: 5,
+    estimateSize: (i) => (groups[i].item.kind === "completed" && groups[i].item.readAt ? 53 : 112),
+    measureElement: measureVisible,
+    useAnimationFrameWithResizeObserver: true,
+  });
+  list.shouldAdjustScrollPositionOnItemSizeChange = holdsPosition;
+  const rows = list.getVirtualItems();
+  useLayoutEffect(() => {
+    if (wide || !width || !rows.length || !pending.length) return;
+    for (const i of pending) {
+      const node = list.elementsCache.get(keyOf(i));
+      if (node instanceof HTMLElement) list.resizeItem(i, node.offsetHeight);
+    }
+    setMeasured(sizes);
+  }, [wide, width, pending, list, keyOf, sizes, rows]);
+  const moveTo = useCallback(
+    (i: number) => {
+      if (i < 0) return;
+      if (!wide) list.scrollToIndex(i, { align: "auto" });
+      else
+        scroll.current
+          ?.querySelectorAll<HTMLElement>("[data-activity-inbox-key]")
+          [i]?.scrollIntoView({ block: "nearest" });
+    },
+    [wide, list],
+  );
+  const location = page + "-" + generation;
+  const revealed = useRef("");
+  useLayoutEffect(() => {
+    if (query.isPlaceholderData || !first || revealed.current === location) return;
+    revealed.current = location;
+    if (scroll.current) scroll.current.scrollTop = 0;
+    if (selectedIndex >= 0) moveTo(selectedIndex);
+  }, [first, location, selectedIndex, query.isPlaceholderData, moveTo]);
+  useLayoutEffect(() => {
+    const saved = positions.current;
+    if (!saved || query.isFetching) return;
+    positions.current = undefined;
+    const i = groups.findIndex((g) => g.item.id === saved.id);
+    if (i < 0) {
+      if (scroll.current) scroll.current.scrollTop = 0;
+      return;
+    }
+    const offset = list.getOffsetForIndex(i, "start");
+    if (offset) list.scrollToOffset(offset[0] - saved.top);
+  }, [groups, query.isFetching, list]);
+  function append(previous: boolean) {
+    if (query.isFetching) return;
+    const node = scroll.current;
+    const visible = list.getVirtualItems().find((item) => item.end > (node?.scrollTop ?? 0));
+    if (visible && node)
+      positions.current = { id: groups[visible.index].item.id, top: visible.start - node.scrollTop };
+    if (previous) void query.fetchPreviousPage();
+    else void query.fetchNextPage();
+  }
+  const setPicked = useCallback((entries: Activity[]) => {
+    setPickedIds(new Set(entries.map((item) => item.id)));
+    lastPicked.current = "";
+  }, []);
+  useEffect(() => {
+    setPicked([]);
+    setExpanded(new Set());
+    setInspected(undefined);
+    setShowDetail(false);
+  }, [location, setPicked]);
+  const onTogglePick = useCallback(
     (id: string, range: boolean) => {
+      const from = selectable.findIndex((e) => e.id === lastPicked.current);
+      const to = selectable.findIndex((e) => e.id === id);
+      if (to < 0) return;
+      lastPicked.current = id;
       setPickedIds((prev) => {
-        if (range && anchorRef.current) {
-          const order = shownEntries.map((entry) => entry.id);
-          const a = order.indexOf(anchorRef.current);
-          const b = order.indexOf(id);
-          if (a !== -1 && b !== -1) {
-            const [start, end] = a < b ? [a, b] : [b, a];
-            return [...new Set([...prev, ...order.slice(start, end + 1)])];
-          }
-        }
-        anchorRef.current = id;
-        return prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+        const next = new Set(prev);
+        if (range && from >= 0)
+          for (const entry of selectable.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(entry.id);
+        else if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
       });
     },
-    [shownEntries],
+    [selectable],
   );
-
-  const handleOpen = useCallback((item: Activity) => {
-    setSelectedId(item.id);
-    if (!item.readAt && category(item) !== "Needs you") {
-      void changeActivity("read", [item.id]);
-    }
-    if (item.service) openServiceEvent(item);
-    else openTarget(item.workspaceId, item.tabId);
+  const onFold = useCallback((id: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }, []);
-
-  const handleToggleRead = useCallback((item: Activity) => {
-    void changeActivity(item.readAt ? "unread" : "read", [item.id]);
-  }, []);
-
-  const handleClear = useCallback((id: string) => {
-    setPickedIds((prev) => prev.filter((item) => item !== id));
-    void changeActivity("clear", [id]);
-  }, []);
-
-  const runBulk = useCallback(
-    (action: "read" | "unread" | "clear") => {
-      const ids = pickedEntries.map((entry) => entry.id);
-      if (!ids.length) return;
-      void changeActivity(action, ids);
-      setPickedIds([]);
+  const onChange = useCallback(
+    (action: MarkAction, entries: Activity[]) => {
+      if (blocked) return;
+      setPicked([]);
+      if (inspected && entries.some((e) => e.id === inspected.id)) setInspected(undefined);
+      void editEvents(action, entries);
     },
-    [pickedEntries],
+    [blocked, setPicked, inspected],
   );
-
-  const isSearchVisible = searchOpen || searchQuery.length > 0;
-  const hasFilters = statusFilter !== "All" || sourceFilter !== "All" || searchQuery.trim().length > 0;
-
-  return (
-    <div
-      className="flex min-h-0 flex-1 flex-col"
-      role="region"
-      aria-label={msg("Activity inbox")}
-    >
-      {allEntries.length > 0 && (
-        <div className="inbox-toolbar shrink-0 border-b border-border/60 px-2 pt-0.5 pb-1.5">
-          <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-1">
-            <div className="inline-flex h-6 shrink-0 items-center">
-              <span className="inline-flex h-full items-center rounded-l-md border border-border bg-background px-1.5 shadow-xs">
-                <Checkbox
-                  checked={checkboxState}
-                  disabled={pickableCount === 0}
-                  aria-label={msg("Select rows")}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    handlePickAll();
-                  }}
-                />
-              </span>
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon-xs"
-                    className="h-6 w-5 rounded-l-none border-l-0"
-                    aria-label={msg("Select by")}
-                  >
-                    <ChevronDown className="size-3" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="min-w-40">
-                  <DropdownMenuItem onSelect={() => handlePickPreset("all")}>
-                    <span className="flex-1">{msg("All")}</span>
-                    <span className="text-xs tabular-nums text-muted-foreground">{pickableCount}</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={pickedCount === 0}
-                    onSelect={() => handlePickPreset("none")}
-                  >
-                    <span className="flex-1">{msg("None")}</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => handlePickPreset("read")}>
-                    <span className="flex-1">{msg("Read")}</span>
-                    <span className="text-xs tabular-nums text-muted-foreground">{readCount}</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => handlePickPreset("unread")}>
-                    <span className="flex-1">{msg("Unread")}</span>
-                    <span className="text-xs tabular-nums text-muted-foreground">{unreadCount}</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-
-            {pickedCount > 0 ? (
-              <>
-                <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
-                  {pickedCount}
-                  <span className="inbox-action-label">{msg(" selected")}</span>
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-xs"
-                  className="size-6"
-                  disabled={!pickedHasUnread}
-                  aria-label={msg("Mark as read")}
-                  onClick={() => runBulk("read")}
-                >
-                  <Check className="size-3" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-xs"
-                  className="size-6"
-                  disabled={!pickedHasRead}
-                  aria-label={msg("Mark as unread")}
-                  onClick={() => runBulk("unread")}
-                >
-                  <MailOpen className="size-3" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  className="h-6 px-1.5 text-2xs"
-                  aria-label={msg("Clear")}
-                  onClick={() => runBulk("clear")}
-                >
-                  <X className="size-3" />
-                  <span className="inbox-action-label">{msg("Clear")}</span>
-                </Button>
-              </>
-            ) : (
-              <>
-                <Hint label={msg("Unreads")}>
-                  <Button
-                    type="button"
-                    variant={unreadsOnly ? "secondary" : "outline"}
-                    size="xs"
-                    className="h-6 gap-1 px-1.5 text-2xs"
-                    aria-label={msg("Unreads")}
-                    aria-pressed={unreadsOnly}
-                    onClick={() => setUnreadsOnly((value) => !value)}
-                  >
-                    <MessageSquareDot className="size-3 shrink-0" />
-                    <span className="inbox-action-label">{msg("Unreads")}</span>
-                  </Button>
-                </Hint>
-                <DropdownMenu modal={false}>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant={statusFilter === "All" && sourceFilter === "All" ? "outline" : "secondary"}
-                      size="xs"
-                      className="h-6 gap-0.5 px-1.5 text-2xs"
-                      aria-label={msg("Filter activity")}
-                    >
-                      <ListFilter className="size-3" />
-                      <ChevronDown className="size-3" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="min-w-40">
-                    {activityStatuses.map((status) => (
-                      <DropdownMenuItem
-                        key={status}
-                        onSelect={() => setStatusFilter(status)}
-                      >
-                        <span className="flex-1">{msg(status === "All" ? "All statuses" : status)}</span>
-                        {statusFilter === status && <Check className="size-3.5" />}
-                      </DropdownMenuItem>
-                    ))}
-                    <DropdownMenuSeparator />
-                    {activitySources.map((source) => (
-                      <DropdownMenuItem key={source} onSelect={() => setSourceFilter(source)}>
-                        <span className="flex-1">{source === "All" ? msg("All sources") : source === "Agents" ? msg("Agents") : source}</span>
-                        {sourceFilter === source && <Check className="size-3.5" />}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <div className="ml-auto shrink-0">
-                  <Button
-                    type="button"
-                    variant={isSearchVisible ? "secondary" : "outline"}
-                    size="icon-xs"
-                    className="size-6"
-                    aria-pressed={isSearchVisible}
-                    aria-label={msg("Search activity")}
-                    onClick={() => {
-                      const next = !isSearchVisible;
-                      setSearchOpen(next);
-                      if (next) {
-                        requestAnimationFrame(() => searchInputRef.current?.focus());
-                      } else {
-                        setSearchQuery("");
-                      }
-                    }}
-                  >
-                    <Search className="size-3" />
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
-
-          {isSearchVisible && pickedCount === 0 && (
-            <div className="relative mt-1.5 flex items-center">
-              <Search className="pointer-events-none absolute left-2 size-3 text-muted-foreground" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                placeholder={msg("Filter activity…")}
-                aria-label={msg("Search activity")}
-                className="h-7 w-full rounded-md border border-border bg-background pr-6 pl-7 text-xs text-foreground outline-none focus:border-ring"
-                onChange={(event) => setSearchQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    event.preventDefault();
-                    setSearchQuery("");
-                    setSearchOpen(false);
-                  }
-                }}
-              />
-              {searchQuery && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  className="absolute right-0.5 size-5"
-                  aria-label={msg("Clear search")}
-                  onClick={() => {
-                    setSearchQuery("");
-                    searchInputRef.current?.focus();
-                  }}
-                >
-                  <X className="size-3" />
-                </Button>
-              )}
-            </div>
-          )}
+  const toggle = useCallback((item: Activity) => onChange(item.readAt ? "unread" : "read", [item]), [onChange]);
+  const clear = useCallback(
+    (id: string) => {
+      const item = inspected?.id === id ? inspected : items.find((e) => e.id === id);
+      if (item) onChange("clear", [item]);
+    },
+    [inspected, items, onChange],
+  );
+  const open = useCallback(
+    (item: Activity) => {
+      if (blocked) return;
+      if (picking) {
+        onTogglePick(item.id, false);
+        return;
+      }
+      useInbox.setState({ selected: item.id });
+      setInspected(undefined);
+      if (wide) setShowDetail(true);
+      else launchActivity(item);
+    },
+    [blocked, picking, onTogglePick, wide],
+  );
+  const move = useCallback(
+    (step: number) => {
+      const to = index + step;
+      const entry = groups[to];
+      if (entry) {
+        open(entry.item);
+        moveTo(to);
+      }
+    },
+    [index, groups, open, moveTo],
+  );
+  function go(target: number) {
+    useInbox.setState({ page: target, selected: "" });
+  }
+  function expand() {
+    const visible = list.getVirtualItems().find((v) => v.end > (scroll.current?.scrollTop ?? 0));
+    const selectedVisible =
+      active &&
+      list
+        .getVirtualItems()
+        .some(
+          (row) =>
+            row.index === index &&
+            row.end > (scroll.current?.scrollTop ?? 0) &&
+            row.start < (scroll.current?.scrollTop ?? 0) + (scroll.current?.clientHeight ?? 0),
+        );
+    const item = selectedVisible ? active : visible && groups[visible.index]?.item;
+    const pos = item ? items.findIndex((e) => e.id === item.id) : 0;
+    expandInbox(
+      selectedVisible || start > 1 || pos > 0 ? (item?.id ?? "") : "",
+      start + Math.floor(Math.max(0, pos) / pageSize),
+    );
+  }
+  const back = useCallback(() => {
+    if (inspected) setInspected(undefined);
+    else setShowDetail(false);
+  }, [inspected]);
+  useEffect(() => {
+    if (!wide || blocked) return;
+    function keys(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey ||
+        e.isComposing ||
+        useRouterStore.getState().route.screen !== "inbox" ||
+        document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]') ||
+        (e.target as Element)?.closest?.("input,textarea,select,[contenteditable=true],.ws-sidebar")
+      )
+        return;
+      const target = e.target instanceof Element ? e.target : null;
+      const focused = target?.closest<HTMLElement>("[data-activity-inbox-key]")?.dataset.activityInboxKey;
+      const focusedIndex = focused ? groups.findIndex((g) => g.item.id === focused) : -1;
+      const current = groups[focusedIndex]?.item ?? detail;
+      if (e.key === "Escape") {
+        if (picking) setPicked([]);
+        else if (inspected || (showDetail && document.querySelector(".inbox-detail-back")?.getClientRects().length))
+          back();
+        else leaveInbox(false);
+      } else if (picking || !current) return;
+      else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        if (inspected && focusedIndex === -1) return;
+        if (e.target instanceof HTMLElement) e.target.blur();
+        const step = e.key === "ArrowUp" ? -1 : 1;
+        if (focusedIndex === -1) move(step);
+        else if (groups[focusedIndex + step]) {
+          open(groups[focusedIndex + step].item);
+          moveTo(focusedIndex + step);
+        }
+      } else if (e.key === "Enter" && !target?.closest("button")) launchActivity(current);
+      else if (e.code === "KeyM" && category(current) !== "Needs you") toggle(current);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    window.addEventListener("keydown", keys, true);
+    return () => window.removeEventListener("keydown", keys, true);
+  }, [wide, blocked, picking, detail, move, toggle, inspected, showDetail, back, setPicked, open, groups, moveTo]);
+  const readAll = async () => {
+    setReadBusy(true);
+    try {
+      await changeActivity("read-all", [], anchor);
+    } finally {
+      setReadBusy(false);
+    }
+  };
+  const disableRead = blocked || !first || !summary?.unread || summary.unread <= summary.waiting.length;
+  const arrival = first?.newCount ? (
+    <Incoming count={first.newCount} head={first.incoming} page={first.incomingPage} />
+  ) : null;
+  const title = msg("Activity inbox");
+  const renderRow = ({ item, count }: (typeof groups)[number]) => (
+    <EventRow
+      key={item.id}
+      item={item}
+      {...contextOf(item)}
+      now={now}
+      wide={wide}
+      selected={item.id === active?.id}
+      picked={pickedIds.has(item.id)}
+      picking={picking}
+      groupCount={count}
+      expanded={expanded.has(item.id)}
+      onOpen={open}
+      onTogglePick={onTogglePick}
+      onClear={clear}
+      onToggleRead={toggle}
+      onFold={onFold}
+    />
+  );
+  const feed = (
+    <section className="inbox-feed" aria-label={title} role="region" data-wide={wide || undefined}>
+      <InboxTools
+        wide={wide}
+        unread={first?.unread}
+        waiting={first?.waiting}
+        selectable={selectable}
+        picked={picked}
+        setPicked={setPicked}
+        onChange={onChange}
+        busy={blocked}
+      />
+      {query.isError && (
+        <div role="alert" className="inbox-error">
+          <span>{String(query.error)}</span>
+          <Button size="xs" variant="outline" onClick={() => void query.refetch()}>
+            {msg("Retry")}
+          </Button>
         </div>
       )}
-
       <div
-        ref={setScrollElement}
-        className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto pt-1.5 pr-4 pb-2 pl-1.5"
+        className="inbox-scroll scrollbar-sleek"
+        ref={scroll}
+        aria-busy={query.isFetching}
+        inert={blocked}
+        data-stale={query.isPlaceholderData || undefined}
       >
-        {query.isError ? (
-          <p role="alert" className="p-2 text-xs text-destructive">
-            {String(query.error)}
-          </p>
-        ) : shownEntries.length > 0 ? (
-          <div role="list" aria-label={msg("Activity")}>
-            <VirtualizedList
-              rows={shownEntries}
-              getRowKey={rowKey}
-              scrollElement={scrollElement}
-              estimateRowHeightPx={92}
-              overscan={5}
-              renderRow={(entry) => (
-                <SidebarActivityRow
-                  key={entry.id}
-                  item={entry}
-                  context={contextOf(entry)}
-                  space={spaceOf(entry)}
-                  now={now}
-                  selected={entry.id === selectedId}
-                  picked={pickedSet.has(entry.id)}
-                  picking={pickedCount > 0}
-                  onOpen={handleOpen}
-                  onTogglePick={handleTogglePick}
-                  onToggleRead={handleToggleRead}
-                  onClear={handleClear}
-                />
-              )}
-            />
-          </div>
-        ) : query.isPending ? (
+        {query.isPending ? (
           <SkeletonRows label={msg("Loading activity…")} rows={6} icon detail className="px-4" />
+        ) : !groups.length && !query.isError ? (
+          <EmptyState
+            size="panel"
+            icon={filter.unreadsOnly ? CircleCheck : Inbox}
+            title={msg(
+              hasFilters
+                ? "No matching activity"
+                : filter.unreadsOnly
+                  ? "You’re all caught up"
+                  : "No activity yet.",
+            )}
+            action={hasFilters || filter.unreadsOnly ? msg("Show all events") : undefined}
+            onAction={() => resetInbox()}
+          />
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center text-xs text-muted-foreground">
-            <Inbox className="size-6 opacity-60" />
-            <p className="font-medium text-foreground/80">
-              {hasFilters
-                  ? msg("No matching activity")
-                  : unreadsOnly && allEntries.length > 0
-                    ? msg("You’re all caught up")
-                    : msg("No activity yet.")}
-            </p>
-            {hasFilters && (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={() => {
-                  setStatusFilter("All");
-                  setSourceFilter("All");
-                  setSearchQuery("");
-                  setSearchOpen(false);
-                }}
-              >
-                {msg("Clear filters")}
-              </Button>
-            )}
-            {!hasFilters && unreadsOnly && allEntries.length > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={() => setUnreadsOnly(false)}
-              >
-                {msg("Show read")}
-              </Button>
-            )}
+          <div
+            role="list"
+            aria-label={msg("Activity")}
+            className="inbox-list"
+            style={wide ? undefined : { height: list.getTotalSize() }}
+          >
+            {wide
+              ? groups.map(renderRow)
+              : rows.map((row) => (
+                  <div
+                    key={row.key}
+                    className="inbox-virtual-row"
+                    data-index={row.index}
+                    ref={list.measureElement}
+                    style={{ transform: "translateY(" + row.start + "px)" }}
+                  >
+                    {renderRow(groups[row.index])}
+                  </div>
+                ))}
           </div>
         )}
       </div>
-    </div>
+      {first && (
+        <InboxPager
+          wide={wide}
+          start={start}
+          last={last}
+          total={first.total}
+          pages={pages}
+          busy={blocked || query.isFetching}
+          arrival={!wide && arrival}
+          more={() => append(false)}
+          previous={() => append(true)}
+          go={go}
+          top={() => {
+            if (start > 1) resetInbox(filter);
+            else list.scrollToOffset(0);
+          }}
+        />
+      )}
+    </section>
   );
+  if (!wide)
+    return (
+      <>
+        <header className="ws-heading inbox-heading">
+          <span className="ws-heading-title">{title}</span>
+          <Tool label={msg("Mark all read")} disabled={disableRead} run={readAll}>
+            <CheckCheck />
+          </Tool>
+          <Tool label={msg("Expand inbox")} disabled={blocked} run={expand}>
+            <Maximize2 />
+          </Tool>
+          <Tool label={msg("Close")} run={() => leaveInbox(false)}>
+            <X />
+          </Tool>
+        </header>
+        {feed}
+      </>
+    );
+  return (
+    <RailPage className="inbox-screen">
+      <RailPageHeader
+        title={title}
+        scope={
+          arrival || (
+            <span className="inbox-scope">
+              <Layers />
+              {msg("All spaces")}
+            </span>
+          )
+        }
+      >
+        <Button
+          variant="outline"
+          size="toolbar"
+          aria-label={msg("Mark all read")}
+          disabled={disableRead}
+          onClick={readAll}
+        >
+          <CheckCheck />
+          <span className="inbox-read-all">{msg("Read all events")}</span>
+        </Button>
+        <Tool
+          label={msg("Collapse to sidebar")}
+          run={() => {
+            useInbox.setState({ selected: active?.id ?? "" });
+            leaveInbox(true);
+          }}
+        >
+          <PanelLeft />
+        </Tool>
+        <Tool label={msg("Close")} run={() => leaveInbox(false)}>
+          <X />
+        </Tool>
+      </RailPageHeader>
+      <div className="inbox-split" data-detail={(showDetail && !!detail) || undefined}>
+        {feed}
+        <div className="inbox-preview" inert={blocked}>
+          <EventDetails
+            item={detail}
+            {...contextOf(detail)}
+            inspecting={!!inspected}
+            canPrev={!inspected && index > 0}
+            canNext={!inspected && index + 1 < groups.length}
+            onMove={move}
+            onLaunch={launchActivity}
+            onRelated={(item) => {
+              const i = groups.findIndex((row) => row.item.id === item.id);
+              if (i >= 0) {
+                open(groups[i].item);
+                moveTo(i);
+              } else setInspected(item);
+            }}
+            onClear={clear}
+            onToggleRead={toggle}
+            onBack={back}
+          />
+        </div>
+      </div>
+    </RailPage>
+  );
+}
+
+export function SidebarActivityInbox() {
+  return <ActivityInbox wide={false} />;
+}
+export function InboxPage() {
+  return <ActivityInbox wide />;
 }

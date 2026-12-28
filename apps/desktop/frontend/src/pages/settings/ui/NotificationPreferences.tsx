@@ -16,6 +16,7 @@ const toggles = [
   ["notifyDone", "Agent task complete"],
   ["notifyBell", "Terminal bell"],
   ["notifyChecks", "PR check failures"],
+  ["notifyServices", "Jira, GitLab and GitHub inbox events"],
   ["suppressWhileFocused", "Suppress while focused"],
 ] as const;
 

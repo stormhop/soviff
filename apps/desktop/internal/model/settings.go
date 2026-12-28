@@ -165,6 +165,7 @@ type GlobalSettings struct {
 	SuppressWhileFocused                bool               `json:"suppressWhileFocused"`
 	NotifyBell                          bool               `json:"notifyBell"`
 	NotifyChecks                        bool               `json:"notifyChecks"`
+	NotifyServices                      bool               `json:"notifyServices"`
 	TerminalMiddleClickBehavior         string             `json:"terminalMiddleClickBehavior"`
 	ChatLinkClickBehavior               string             `json:"chatLinkClickBehavior"`
 	NotificationSound                   string             `json:"notificationSound"`
@@ -313,6 +314,7 @@ func (s GlobalSettings) ForSpace(id string) GlobalSettings {
 		s.NotificationsEnabled = false
 	case "attention":
 		s.NotifyDone, s.NotifyChecks, s.NotifyBell = false, false, false
+		s.NotifyServices = false
 	}
 	return s
 }
@@ -385,6 +387,7 @@ func DefaultGlobalSettings() GlobalSettings {
 		SuppressWhileFocused:    true,
 		NotifyBell:              true,
 		NotifyChecks:            true,
+		NotifyServices:          true,
 		SourceControlGroupOrder: "changes-first",
 		HostedReview:            ReviewPreferences{Template: true, JiraCasing: "uppercase"},
 		ChatLinkClickBehavior:   "actions", TerminalMiddleClickBehavior: "open",

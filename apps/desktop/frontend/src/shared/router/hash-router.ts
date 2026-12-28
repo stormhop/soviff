@@ -8,6 +8,8 @@ export function isTaskSource(value: unknown): value is TaskSource {
 }
 
 export type Route =
+  | { screen: "inbox" }
+  | { screen: "projectless"; threadId?: string }
   | { screen: "tasks"; source?: TaskSource; issues?: boolean }
   | { screen: "welcome"; homeWorkspaceId?: string }
   | { screen: "workspaces"; threadId?: string; workspaceId?: string; tabId?: string }
@@ -49,6 +51,11 @@ export function parseHash(hash: string): Route {
       const providerId = params.get("provider");
       const target = params.get("target");
       return { screen, ...(target && {target}), settingsSection: normalizeSettingsTab(params.get("sec") ?? undefined), ...(providerId && { providerId }) };
+    }
+    if (screen === "inbox") return { screen };
+    if (screen === "projectless") {
+      const threadId = params.get("thread");
+      return { screen, ...(threadId && { threadId }) };
     }
     if (screen === "tasks") {
       const source = params.get("source");
@@ -112,6 +119,7 @@ export function formatHash(route: Route): string {
     if (route.source !== "Jira" && route.issues) params.set("view", "issues");
   }
   if ("workspaceId" in route && route.workspaceId) params.set("ws", route.workspaceId);
+  if (route.screen === "projectless" && route.threadId) params.set("thread", route.threadId);
   if (route.screen === "workspaces") {
     if (route.tabId) params.set("tab", route.tabId);
     if (route.threadId) params.set("thread", route.threadId);
@@ -213,7 +221,7 @@ type RouterState = {
 };
 
 export function isPageScreen(screen: string) {
-  return screen === "tasks";
+  return screen === "tasks" || screen === "inbox" || screen === "projectless";
 }
 
 export function underlyingRoute(state: RouterState): Route {

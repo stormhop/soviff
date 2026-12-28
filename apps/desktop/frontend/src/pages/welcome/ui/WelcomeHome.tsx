@@ -1,7 +1,8 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import { projectSpaceId, useActiveSpace, useSpaces } from "../../../entities/space/model/spaces";
 import { EmptySpace } from "./EmptySpace";
-import { FolderPlus, Star } from "lucide-react";
+import { ProjectlessCreate } from "../../../widgets/sidebar/ui/ProjectlessCreate";
+import { FolderPlus, MessageSquarePlus, Star } from "lucide-react";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { repositoryUrl } from "../../../shared/lib/problem-report";
@@ -26,10 +27,17 @@ export function WelcomeHome() {
             ? sidebarOpen
               ? msg("Select a workspace in the sidebar.")
               : msg("Open the sidebar to select a workspace.")
-            : msg("Add a project to get started.")}
+            : msg("Start a chat or add a project.")}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2.5">
-          <Button size="lg" onClick={() => showAdmission()}>
+          {!hasProjects && (
+            <ProjectlessCreate>
+              <Button size="lg">
+                <MessageSquarePlus aria-hidden="true" className="size-3.5" />{msg("New chat without a project")}
+              </Button>
+            </ProjectlessCreate>
+          )}
+          <Button size="lg" variant={hasProjects ? "default" : "outline"} onClick={() => showAdmission()}>
             <FolderPlus aria-hidden="true" className="size-3.5" />{msg("Add project")}
           </Button>
         </div>

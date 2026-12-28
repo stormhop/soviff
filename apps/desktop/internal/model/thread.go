@@ -151,14 +151,30 @@ type TurnSettings struct {
 	Effort      string `json:"effort,omitempty"`
 }
 
+const LongContextTokens = 272000
+
 type Usage struct {
 	InputTokens   int     `json:"inputTokens,omitempty"`
 	OutputTokens  int     `json:"outputTokens,omitempty"`
 	CachedTokens  int     `json:"cachedTokens,omitempty"`
+	LongInput     int     `json:"longInput,omitempty"`
+	LongOutput    int     `json:"longOutput,omitempty"`
+	LongCached    int     `json:"longCached,omitempty"`
 	ContextTokens int     `json:"contextTokens,omitempty"`
 	ContextWindow int     `json:"contextWindow,omitempty"`
 	CostUSD       float64 `json:"costUSD,omitempty"`
 	CostKnown     bool    `json:"costKnown,omitempty"`
+}
+
+func (u *Usage) AddRequest(input, cached, output int) {
+	u.InputTokens += input
+	u.CachedTokens += cached
+	u.OutputTokens += output
+	if input > LongContextTokens {
+		u.LongInput += input
+		u.LongCached += cached
+		u.LongOutput += output
+	}
 }
 
 type LinkedIssue struct {
@@ -170,9 +186,10 @@ type LinkedIssue struct {
 }
 
 type Thread struct {
-	Team         *Team  `json:"team,omitempty"`
-	TeamRole     string `json:"teamRole,omitempty"`
-	TeamParentID string `json:"teamParentId,omitempty"`
+	CopiedHistory bool   `json:"-"`
+	Team          *Team  `json:"team,omitempty"`
+	TeamRole      string `json:"teamRole,omitempty"`
+	TeamParentID  string `json:"teamParentId,omitempty"`
 
 	Issue                     *LinkedIssue   `json:"issue,omitempty"`
 	Goal                      *ThreadGoal    `json:"goal,omitempty"`
@@ -211,6 +228,10 @@ type Thread struct {
 	UsageLimitAutoAt          string         `json:"usageLimitAutoAt,omitempty"`
 	UsageLimitCancelledTurnID string         `json:"usageLimitCancelledTurnId,omitempty"`
 	RemoteID                  string         `json:"-"`
+}
+
+func (t Thread) IsProjectless() bool {
+	return t.ID != "" && t.WorkspaceID == "" && t.Repo == "" && t.Worktree == ""
 }
 
 type Turn struct {
@@ -558,8 +579,9 @@ type RepoChangedEventData struct {
 }
 
 type ThreadCreateRequest struct {
+	Projectless bool         `json:"projectless,omitempty"`
 	Issue       *LinkedIssue `json:"issue,omitempty"`
-	WorkspaceID string       `json:"workspaceId"`
+	WorkspaceID string       `json:"workspaceId,omitempty"`
 	Title       string       `json:"title,omitempty"`
 	Provider    string       `json:"provider,omitempty"`
 	Model       string       `json:"model,omitempty"`
@@ -567,9 +589,11 @@ type ThreadCreateRequest struct {
 }
 
 type ThreadSendRequest struct {
-	WorkspaceID string `json:"workspaceId,omitempty"`
-	TeamID      string `json:"teamId,omitempty"`
-	TeamVersion int    `json:"teamVersion,omitempty"`
+	Projectless  bool   `json:"projectless,omitempty"`
+	TrustScratch bool   `json:"trustScratch,omitempty"`
+	WorkspaceID  string `json:"workspaceId,omitempty"`
+	TeamID       string `json:"teamId,omitempty"`
+	TeamVersion  int    `json:"teamVersion,omitempty"`
 
 	Repo        string       `json:"repo"`
 	ID          string       `json:"id,omitempty"`

@@ -83,6 +83,13 @@ async function smoke() {
     };
 
     await settled(["active", "tile", "tile"]);
+    const active = strip.locator(".ws-space-switcher");
+    const background = () => active.evaluate((node) => getComputedStyle(node).backgroundColor);
+    assert.equal(await background(), "rgba(0, 0, 0, 0)");
+    await active.hover();
+    assert.notEqual(await background(), "rgba(0, 0, 0, 0)");
+    await page.mouse.move(900, 600);
+    assert.equal(await background(), "rgba(0, 0, 0, 0)");
     assert.deepEqual((await states()).sort(), ["failed", "needs"], "quiet spaces and results of closed chats stay out of the strip");
     await shot("quiet");
     loud = true;

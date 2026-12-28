@@ -76,13 +76,13 @@ function revealMatch(range: Range, viewport: HTMLElement) {
       const style = getComputedStyle(el);
       const inset = el === viewport ? 48 : 0;
       if (
-        style.overflowY === "auto" &&
+        (style.overflowY === "auto" || style.overflowY === "scroll") &&
         (match.top < bounds.top + inset || match.bottom > bounds.bottom)
       )
         el.scrollTop +=
           match.top - bounds.top - (el.clientHeight + inset - match.height) / 2;
       if (
-        style.overflowX === "auto" &&
+        (style.overflowX === "auto" || style.overflowX === "scroll") &&
         (match.left < bounds.left || match.right > bounds.right)
       )
         el.scrollLeft +=
@@ -941,7 +941,7 @@ export function NativeChatTranscriptViewport({
         ref={scroll}
         data-native-chat-scroll
         tabIndex={-1}
-        className="scrollbar-sleek relative h-full overflow-x-hidden overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"
+        className="scrollbar-sleek relative h-full overflow-x-hidden overflow-y-scroll [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"
         onWheel={(event) => {
           setTargetKey(undefined);
           if (event.defaultPrevented || event.ctrlKey) return;

@@ -26,26 +26,6 @@ func (s *Store) serviceActivities() ([]Activity, error) {
 	return list, rows.Err()
 }
 
-func (s *Store) changeServiceActivity(tx *sql.Tx, action, now string, ids []string) ([]model.Event, error) {
-	var result sql.Result
-	var err error
-	switch action {
-	case "read-all":
-		result, err = tx.Exec("UPDATE service_activity SET read_at=? WHERE read_at='' AND cleared=0", now)
-	case "read", "unread", "clear":
-		if action == "unread" {
-			now = ""
-		}
-		result, err = tx.Exec("UPDATE service_activity SET read_at=?,cleared=? WHERE cleared=0 AND id IN (SELECT value FROM json_each(?))", now, action == "clear", mustJSON(ids))
-	default:
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return s.serviceActivityChanged(tx, action, result)
-}
-
 func (s *Store) serviceActivityChanged(tx *sql.Tx, action string, result sql.Result) ([]model.Event, error) {
 	if n, err := result.RowsAffected(); err != nil || n == 0 {
 		return nil, err
@@ -54,14 +34,19 @@ func (s *Store) serviceActivityChanged(tx *sql.Tx, action string, result sql.Res
 	return []model.Event{event}, err
 }
 
-func (s *Store) AddServiceEvents(events []Activity) error {
+func (s *Store) ServiceActivity(id string) (*Activity, error) {
+	return firstActivity(s.db, remoteEvents, "WHERE id=?", id)
+}
+
+func (s *Store) AddServiceEvents(events []Activity) ([]Activity, error) {
 	events = slices.Clone(events)
 	slices.SortStableFunc(events, func(a, b Activity) int { return parseTime(a.CreatedAt).Compare(parseTime(b.CreatedAt)) })
+	var changes []Activity
+	byID := make(map[string]int)
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
 		if _, err := tx.Exec("DELETE FROM service_activity WHERE created_at<?", formatTime(time.Now().AddDate(0, 0, -30))); err != nil {
 			return nil, err
 		}
-		added := false
 		for _, a := range events {
 			count := 1
 			var created, read string
@@ -83,15 +68,24 @@ func (s *Store) AddServiceEvents(events []Activity) error {
  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, a.ID, a.SpaceID, a.Service, a.AccountID, a.ProjectID, a.Kind, a.Context, a.Item, a.Actor, a.Title, a.Body, a.URL, count, formatTime(parseTime(a.CreatedAt))); err != nil {
 				return nil, err
 			}
-			added = true
+			a.Count = count
+			if i, ok := byID[a.ID]; ok {
+				changes[i] = a
+			} else {
+				byID[a.ID] = len(changes)
+				changes = append(changes, a)
+			}
 		}
-		if !added {
+		if len(changes) == 0 {
 			return nil, nil
 		}
 		event, err := s.catalogEvent(tx, "activity.updated", map[string]string{"action": "services"})
 		return []model.Event{event}, err
 	})
-	return err
+	if err != nil {
+		return nil, err
+	}
+	return changes, nil
 }
 
 func (s *Store) RemoveServiceEvents(spaceID, service string) error {

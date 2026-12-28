@@ -1,3 +1,4 @@
+const { demoActivity } = require("./lib/activity.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -22,7 +23,7 @@ async function smoke() {
     };
     const post = (method, data) => page.request.post(preview.url + "/api/" + method, { data });
     await post("settings/set", { patch: { uiLanguage: "en", themeMode: "light", onboarding: { done: true } } });
-    const home = { id: "home", name: "A space with a rather long name", color: "green", icon: "home", accounts: {}, pausedAccounts: { GitLab: "lab", Jira: "site" } };
+    const home = { id: "home", name: "A space with a rather long name", color: "green", icon: "home", accounts: { GitHub: "hub" }, pausedAccounts: { GitLab: "lab", Jira: "site" } };
     await connectSpaces(preview.url, { GitLab: "lab", Jira: "site" }, [home]);
     const event = { workspaceId: "", threadId: "", tabId: "", resolvedAt: "", readAt: "", spaceId: "default", accountId: "lab", projectId: "atlas", context: "team/atlas" };
     let events = [
@@ -31,8 +32,7 @@ async function smoke() {
     ];
     const changes = [];
     const rows = Array.from({ length: 4 }, (_, i) => ({ provider: "GitLab", kind: "MR", repo: "team/atlas", projectId: "atlas", id: "!" + (i + 7), number: i + 7, title: "APP-" + (i + 7) + " Paginate results", state: "opened", author: "kim", assignees: [], reviewers: [], labels: [], branch: "b" + i, targetBranch: "main", checks: "success", updated: new Date().toISOString(), url: "https://gitlab.example.test/team/atlas/-/merge_requests/" + (i + 7), body: "" }));
-    await page.route("**/api/activity/list", (r) => r.fulfill({ json: events }));
-    await page.route("**/api/activity/unread", (r) => r.fulfill({ json: events.filter((item) => !item.readAt).length }));
+    demoActivity(preview, events);
     await page.route("**/api/activity/change", (r) => {
       const { action, ids } = r.request().postDataJSON();
       changes.push([action, ...ids]);
@@ -47,15 +47,59 @@ async function smoke() {
     await page.route("**/api/hosted/source", (r) => r.fulfill({ json: "GitLab" }));
     await page.route("**/api/hosted/inbox**", (r) => r.fulfill({ json: r.request().url().endsWith("/inbox") ? rows : r.request().url().endsWith("/detail") ? { headRefName: "b0", comments: [], checks: [], reviewers: [], approvals: 0 } : r.request().url().endsWith("/card") ? emptyMergeCard : r.request().url().endsWith("/pipelines") ? { pipelines: [], hasMore: false } : [] }));
 
-    await page.goto(preview.url);
+    await page.route("**/api/jira/issue", (r) => r.fulfill({ json: {
+      siteId: "site", key: "APP-9", title: "Slow report", description: "Report details", labels: [], attachments: [],
+      project: { key: "APP", name: "Atlas" }, issueType: { name: "Bug" }, status: { name: "In review" },
+    } }));
+    await page.route("**/api/jira/comments", (r) => r.fulfill({ json: [] }));
+    await page.route("**/api/jira/transitions", (r) => r.fulfill({ json: [] }));
+    await page.goto(preview.url + "/#screen=workspaces&ws=pagination");
+    const chat = page.locator('[data-workspace-layout="pagination"]');
+    const original = await chat.elementHandle();
+    const origin = page.url();
+    const sameBackground = async () => {
+      assert.equal(page.url(), origin);
+      assert.ok(await original.evaluate((el) => el.isConnected && !!el.getClientRects().length));
+      assert.equal(await page.locator(".tasks-page").count(), 0);
+    };
     const footer = page.locator(".ws-footer");
-    await footer.getByRole("button", { name: "Activity inbox" }).click();
+    const signal = footer.locator(".inbox-signal");
+    const inboxButton = signal.getByRole("button", { name: "Activity inbox" });
+    const unread = signal.getByRole("button", { name: "Unread: 2" });
+    await unread.waitFor();
+    assert.equal(await unread.textContent(), "2");
+    assert.doesNotMatch(await footer.innerText(), /!7|APP-9/);
+    const background = (loc) => loc.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const color = (loc) => loc.evaluate((el) => getComputedStyle(el).color);
+    const accent = await color(unread);
+    assert.notEqual(accent, await color(inboxButton));
+    const [red, green, blue] = accent.match(/\d+/g).map(Number);
+    assert.ok(red > green && green > blue, "Unread events use the yellow accent");
+    assert.equal(await background(signal), "rgba(0, 0, 0, 0)");
+    assert.equal(await background(unread), "rgba(0, 0, 0, 0)");
+    await inboxButton.hover();
+    const hover = await background(signal);
+    assert.equal(await background(inboxButton), "rgba(0, 0, 0, 0)");
+    assert.notEqual(hover, "rgba(0, 0, 0, 0)");
+    await unread.hover();
+    assert.equal(await color(unread), accent);
+    assert.equal(await background(signal), hover);
+    assert.equal(await background(unread), "rgba(0, 0, 0, 0)");
+    assert.equal(await unread.evaluate((el) => getComputedStyle(el).outlineStyle), "none");
+    await unread.click();
     const inbox = page.getByRole("region", { name: "Activity inbox" });
+    await inbox.locator('.inbox-tabs [aria-pressed="true"] .inbox-count').waitFor();
+    await inbox.getByRole("button", { name: "All", exact: true }).click();
     const comment = inbox.getByRole("listitem").filter({ hasText: "APP-7" });
-    await comment.getByText("New comments: 3 · Review bot").waitFor();
+    await comment.getByText("New comments: 3").waitFor();
+    await comment.getByText("Review bot", {exact:true}).waitFor();
     await comment.getByText("[low] Check limit", { exact: true }).waitFor();
-    await comment.getByText("My space · team/atlas !7").waitFor();
-    await inbox.getByRole("listitem").filter({ hasText: "Slow report" }).getByText("Status changed · Ann").waitFor();
+    await comment.getByText("team/atlas !7").waitFor();
+    await comment.getByText(/My space/).waitFor();
+    const status = inbox.getByRole("listitem").filter({ hasText: "Slow report" });
+    await status.getByText(/Ann/).waitFor();
+    await status.getByText("To do", {exact:true}).waitFor();
+    await status.getByText("In review", {exact:true}).waitFor();
     await shot("inbox");
     await inbox.getByRole("button", { name: "Filter activity" }).click();
     await page.getByRole("menuitem", { name: "Jira", exact: true }).click();
@@ -65,8 +109,55 @@ async function smoke() {
     await comment.click();
     await page.getByRole("dialog").getByRole("heading", { name: "APP-7 Paginate results" }).last().waitFor();
     assert.deepEqual(changes, [["read", "a"]]);
+    await sameBackground();
+    await shot("gitlab-overlay");
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "detached" });
+    await sameBackground();
+    await status.click();
+    await page.getByRole("dialog").getByText("Report details").waitFor();
+    await sameBackground();
+    await shot("jira-overlay");
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    const remote = { ...event, id: "c", service: "GitHub", accountId: "hub", spaceId: "home", projectId: "", item: "#18",
+      kind: "service.review", title: "Check changes", url: "https://github.com/team/atlas/pull/18", createdAt: new Date().toISOString() };
+    demoActivity(preview, [remote], 0, false);
+    const requested = page.waitForRequest("**/api/hosted/inbox/detail");
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("soviff:service-event", { detail: "c" })));
+    const detail = (await requested).postDataJSON();
+    assert.equal(detail.account.siteId, "hub");
+    assert.equal(detail.spaceId, "home");
+    await page.locator(".review-detail").getByRole("heading", { name: /Check changes/ }).waitFor();
+    await sameBackground();
+    await shot("github-overlay");
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert.deepEqual(changes, [["read", "a"], ["read", "b"], ["read", "c"]]);
+    for (const [service, accountId, spaceId, url] of [
+      ["GitHub", "hub", "home", "https://github.com/team/atlas/issues/20"],
+      ["GitLab", "lab", "default", "https://gitlab.example.test/team/atlas/-/issues/20"],
+    ]) {
+      const ticket = { ...remote, service, accountId, spaceId, item: "#20", title: service + " issue", id: service, url };
+      demoActivity(preview, [ticket], 0, false);
+      await page.route("**/api/hosted/inbox/issue", (r) => {
+        const request = r.request().postDataJSON();
+        assert.deepEqual([request.provider, request.spaceId, request.account.siteId, request.offset], [service, spaceId, accountId, 20]);
+        return r.fulfill({ json: {
+          provider: service, repo: ticket.context, kind: "Issue", number: 20, id: "#20", title: ticket.title, url,
+          state: "open", projectId: "", labels: [], assignees: [], body: "Ticket description",
+        } });
+      }, { times: 1 });
+      await page.evaluate((id) => window.dispatchEvent(new CustomEvent("soviff:service-event", { detail: id })), service);
+      await page.getByRole("dialog").getByText("Ticket description").waitFor();
+      await sameBackground();
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+    }
+    await inboxButton.click();
+    await page.locator(".ws-space-switcher").filter({ hasText: "My space" }).waitFor();
+    await sameBackground();
+    await page.locator('[data-task-source="gitlab"]').click();
 
     const list = page.locator(".gl-scroll");
     await list.locator(".gl-table-title").first().waitFor();
@@ -87,6 +178,18 @@ async function smoke() {
     await shot("settings");
     const saved = (await (await post("settings/get", {})).json()).spaces[0];
     assert.deepEqual(saved.mutedEvents, { GitLab: true });
+
+    await page.goto(preview.url + "/#screen=settings&sec=notifications");
+    const alerts = page.getByRole("switch", { name: "Jira, GitLab and GitHub inbox events", exact: true });
+    await alerts.waitFor();
+    assert.equal(await alerts.getAttribute("aria-checked"), "true");
+    await Promise.all([page.waitForResponse("**/api/settings/set"), alerts.click()]);
+    await page.reload();
+    await alerts.waitFor();
+    assert.equal(await alerts.getAttribute("aria-checked"), "false");
+    const preferences = await (await post("settings/get", {})).json();
+    assert.equal(preferences.notifyServices, false);
+    assert.equal(preferences.notificationsEnabled, true);
 
     assert.deepEqual(errors, []);
     console.log("Service events and quiet lists passed");

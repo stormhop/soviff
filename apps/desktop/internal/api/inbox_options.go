@@ -14,6 +14,7 @@ import (
 )
 
 type filterOption struct {
+	ID    int64  `json:"id,omitempty"`
 	Name  string `json:"name"`
 	Color string `json:"color,omitempty"`
 }
@@ -73,13 +74,16 @@ func filterOptions(ctx context.Context, repos []string, lab bool, field, search 
 			} else {
 				raw, err = github.Run(ctx, "", "api", "repos/"+repo+"/"+resource+"?"+params.Encode())
 			}
-			var rows []struct{ Name, Title, Color string }
+			var rows []struct {
+				ID                 int64
+				Name, Title, Color string
+			}
 			if err == nil {
 				err = json.Unmarshal(raw, &rows)
 			}
 			failures[i] = err
 			for _, row := range rows {
-				results[i] = append(results[i], filterOption{Name: row.Name + row.Title, Color: strings.TrimPrefix(row.Color, "#")})
+				results[i] = append(results[i], filterOption{ID: row.ID, Name: row.Name + row.Title, Color: strings.TrimPrefix(row.Color, "#")})
 			}
 		})
 	}

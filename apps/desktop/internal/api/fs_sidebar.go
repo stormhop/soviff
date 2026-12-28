@@ -541,8 +541,10 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (result
 	}
 	var w model.Workspace
 	switch route {
+	case "fs/chat-image":
+		w, err = a.Harness.chatFileWorkspace(r.WorkspaceID, r.ThreadID)
 	case "sessions/search", "sessions/agents":
-		if r.Action != "all" {
+		if r.Action != "all" && !(route == "sessions/search" && r.Action == "projectless") {
 			w, err = db.Workspace(r.WorkspaceID)
 		}
 	case "sessions/scan", "sessions/preview", "sessions/transcript", "sessions/original-workspace", "sessions/delete":

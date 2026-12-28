@@ -1,4 +1,4 @@
-import { msg } from "../../../shared/i18n/use-translate";
+import { msg } from "../../../shared/i18n/english";
 
 export function reviewWords(provider: string) {
   return provider === "GitHub"

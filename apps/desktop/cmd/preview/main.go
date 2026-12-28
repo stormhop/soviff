@@ -38,7 +38,7 @@ func main() {
 	addr := flag.String("listen", "127.0.0.1:7421", "Listen address")
 	dir := flag.String("state", "", "State directory")
 	fixture := flag.String("fixture", "", "Preview fixture")
-	assets := flag.String("assets", "", "Frontend build directory")
+	assets := flag.String("assets", os.Getenv("SOVIFF_SMOKE_ASSETS"), "Frontend build directory")
 	isolatedAccounts := flag.Bool("isolated-accounts", false, "Keep test accounts in memory")
 	metrics := flag.Bool("metrics", false, "Expose Go runtime metrics for performance tests")
 	flag.Parse()

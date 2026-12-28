@@ -147,7 +147,7 @@ async function mockJira(page) {
   });
 }
 
-async function mockGitLab(page) {
+async function mockHostedReviews(page, github = false) {
   await mockJira(page);
   const ago = minutes => new Date(Date.now() - minutes * 60_000).toISOString();
   const sha = 'a413902ff00b423e5315e92e31504ac4f7942572';
@@ -172,14 +172,42 @@ async function mockGitLab(page) {
       ] },
     ],
   };
+  if (!github) {
+    details.mergeSettings = {
+      title: mr.title, state: mr.state, updated: mr.updated, draft: false, squash: true, removeSourceBranch: true,
+      allowCollaboration: false, forceRemove: false, discussionLocked: false, milestoneId: 0, mergeAfter: '',
+    };
+  }
+  if (github) {
+    await page.route('**/api/settings/get', async route => {
+      const settings = await (await route.fetch()).json();
+      settings.spaces[0].accounts.GitHub = 'hub';
+      await route.fulfill({ json: settings });
+    });
+    Object.assign(mr, {
+      provider: 'GitHub', kind: 'PR', id: '#42', state: 'open', created: ago(57), headSha: sha,
+      url: 'https://github.com/team/harbor/pull/42', title: 'Paginate search results',
+      body: '## Summary\n\nReturn up to **50 results** per page. Keep the order stable across pages.\n\n- [x] Handle empty queries\n- [x] Cover negative page numbers',
+    });
+    details.item = mr;
+    details.comments[0].context = '@@ -10,2 +10,3 @@\n export function search(page: number) {\n+  if (page < 0) return []\n   return results.slice(page * pageSize, (page + 1) * pageSize)';
+    details.pull = {
+      commits: 2, changedFiles: 3, additions: 48, deletions: 7, conversationCount: 3,
+      checks: [{ name: 'Build', status: 'success' }, { name: 'Unit tests', status: 'failed' }],
+      canLabel: true, canAssign: true, canWrite: true,
+      mergeState: 'BLOCKED', mergeMethods: ['squash', 'merge'], participants: ['alex', 'sam', 'kim'],
+    };
+  }
   const jobs = [['build','compile','success'], ['test','lint','success'], ['test','unit','failed'], ['test','api','success'], ['deploy','preview','skipped']]
     .map(([stage, name, status], i) => ({ stage, name, status, id: 420 + i }));
   await page.route('**/api/integrations/accounts', route => route.fulfill({ json: {
-    accounts: [{ provider: 'GitLab', id: 'work', login: 'sam', host: 'gitlab.example.test' }],
+    accounts: [{ provider: 'GitLab', id: 'work', login: 'sam', host: 'gitlab.example.test' },
+      ...(github ? [{ provider: 'GitHub', id: 'hub', login: 'sam', host: 'github.com' }] : [])],
   } }));
-  await page.route('**/api/hosted/source', route => route.fulfill({ json: 'GitLab' }));
+  await page.route('**/api/hosted/source', route => route.fulfill({ json: mr.provider }));
   await page.route('**/api/hosted/inbox**', route => route.fulfill({ json: {
     inbox: [mr], 'inbox/detail': details,
+    'inbox/card': { reactions: [], unavailable: ['reactions', 'issues', 'participants'], members: {}, merge: { allowed: true, status: 'ci_must_pass', checks: [] } },
     'inbox/pipelines': { pipelines: [pipeline], canRun: true, headSha: sha, sourceBranch: 'pagination' },
     'inbox/pipeline/jobs': { jobs, pipeline },
     'inbox/pipeline/log': { text: '$ npm test\nPASS  src/index.test.ts\nFAIL  src/search.test.ts\n\n  Expected: 50\n  Received: 20\n\n  at src/search.test.ts:5:21\nTests: 1 failed, 12 passed' },
@@ -233,11 +261,15 @@ const shots = {
   'workspace-menu': { to: chat('cyc-done'), act: page => page.locator('.ws-sidebar').getByText('retry-checks', { exact: true }).click({ button: 'right' }) },
   'usage': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: /usage/i }).first().click() },
   'jira-board': { to: '/#screen=tasks&source=Jira', mock: mockJira, act: seen('Cache repeated queries') },
-  'gitlab-review': { to: '/#screen=tasks&source=GitLab', mock: mockGitLab, act: async page => {
+  'github-review': { to: '/#screen=tasks&source=GitHub', mock: page => mockHostedReviews(page, true), act: async page => {
+    await page.locator('.gl-table-title').first().click();
+    await page.locator('.review-code-line').first().waitFor();
+  } },
+  'gitlab-review': { to: '/#screen=tasks&source=GitLab', mock: mockHostedReviews, act: async page => {
     await page.locator('.gl-table-title').first().click();
     await page.locator('.review-thread').first().waitFor();
   } },
-  'gitlab-pipeline': { to: '/#screen=tasks&source=GitLab', mock: mockGitLab, act: async page => {
+  'gitlab-pipeline': { to: '/#screen=tasks&source=GitLab', mock: mockHostedReviews, act: async page => {
     await page.locator('.gl-quick-ci').first().click();
     await page.locator('.gl-job-log pre').waitFor();
   } },
@@ -257,7 +289,7 @@ const shots = {
   'settings-shortcuts': { to: settings('shortcuts'), crop: cropDialog },
   'settings-workspaces': { to: settings('workspace-cleanup'), crop: cropDialog },
   'settings-integrations': { to: settings('integrations'), crop: cropDialog, mock: async page => {
-    await mockGitLab(page);
+    await mockHostedReviews(page);
     await page.route('**/api/integrations/project-hosts', route => route.fulfill({ json: Object.fromEntries(['atlas', 'beacon', 'harbor'].map(id => [id, 'gitlab.example.test'])) }));
   } },
   'settings-notifications': { to: settings('notifications'), crop: cropDialog },

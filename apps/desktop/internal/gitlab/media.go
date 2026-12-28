@@ -19,26 +19,27 @@ const maxUploadBytes = 10 << 20
 
 var avatarPath = regexp.MustCompile(`^/uploads/(-/system/)?user/avatar/[0-9]+/[^/]+$`)
 var uploadPath = regexp.MustCompile(`^/uploads/[0-9a-fA-F]{32,64}/[^/]+$`)
+var ErrInvalidMediaPath = errors.New("Invalid GitLab image path")
 var errInvalidMedia = errors.New("Invalid GitLab image")
 var ErrMediaSignIn = errors.New("GitLab shows this image only after a browser sign-in")
 
 func mediaEndpoint(repo, raw string) (string, error) {
 	parts, err := url.ParseRequestURI(raw)
 	if err != nil || parts.Host != "" || parts.Scheme != "" || parts.RawQuery != "" || parts.Fragment != "" {
-		return "", errInvalidMedia
+		return "", ErrInvalidMediaPath
 	}
 	path := parts.Path
 	if strings.ContainsAny(path, "\x00\r\n\\") || strings.HasSuffix(path, "/.") || strings.HasSuffix(path, "/..") || len(path) > 1024 {
-		return "", errInvalidMedia
+		return "", ErrInvalidMediaPath
 	}
 	if repo == "" {
 		if !avatarPath.MatchString(path) {
-			return "", errInvalidMedia
+			return "", ErrInvalidMediaPath
 		}
 		return (&url.URL{Path: path}).EscapedPath(), nil
 	}
 	if !validPipelineRepo(repo) || !uploadPath.MatchString(path) {
-		return "", errInvalidMedia
+		return "", ErrInvalidMediaPath
 	}
 	prefix, filename := path[:strings.LastIndexByte(path, '/')+1], path[strings.LastIndexByte(path, '/')+1:]
 	return endpoint(repo) + strings.TrimPrefix(prefix, "/") + url.PathEscape(filename), nil

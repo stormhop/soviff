@@ -377,7 +377,8 @@ async function run() {
     await line.locator('[aria-label="Expand discussion"]').waitFor();
     assert.equal(messages.at(-1).action, "resolve");
     await button("Expand discussion", line).click();
-    assert.equal(await q(".review-tabs [data-slot=toggle-group-item]").count(), 2, "changes stay in the workspace");
+    assert.equal(await q(".review-tabs [data-slot=toggle-group-item]").count(), 4);
+    assert.ok(await q(".review-tabs").getByText("Changes", { exact: true }).isVisible());
     const editor = q(".gl-new-comment");
     await editor.getByRole("textbox").fill("A stand-alone comment.");
     await button("Comment", editor).click();
@@ -487,7 +488,7 @@ async function run() {
     assert.equal(calledSend, 0);
     assert.equal((await post("thread/get", { id })).thread.workspaceId, "pagination");
     await screenshot("pipeline-chat");
-    await button("Ask agent", q(".gl-breadcrumbs")).click();
+    await button("Chat", q(".gl-breadcrumbs")).click();
     await choose("Target chat", /!42.*Handle missing state/, dialog);
     assert.ok(await dialog.getByRole("combobox", { name: "Agent" }).isDisabled());
     await dialog.getByLabel("What to do").fill("Keep my existing draft.");

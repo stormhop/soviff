@@ -2,7 +2,7 @@ import type { ListPosition } from "../../../shared/ui/virtualized-list";
 import type { JiraIssueTarget } from "../jira/issue-data";
 import type { MergeQuery } from "./filters";
 
-export type Selection = { url: string; view: "overview" | "pipelines" };
+export type Selection = { url: string; view: "overview" | "pipelines" | "commits" | "changes" };
 
 export type QueueState = ListPosition & {
   options: MergeQuery;

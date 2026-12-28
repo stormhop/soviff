@@ -87,11 +87,13 @@ export function useJiraIssue(target: JiraIssueTarget, initial?: JiraIssue) {
   const detail = useQuery({
     queryKey: ["jira-issue-detail", siteId, target.key],
     staleTime: 10_000,
+    refetchInterval: pendingField ? false : 60_000,
     queryFn: ({ signal }) => jiraApi.getIssue(target.key, target.siteId, signal),
   });
   const comments = useQuery({
     queryKey: ["jira-issue-comments", siteId, target.key],
     staleTime: 10_000,
+    refetchInterval: pendingField ? false : 60_000,
     queryFn: ({ signal }) => jiraApi.listComments(target.key, target.siteId, signal),
   });
   const mutate: JiraMutate = async (field, updates, patch) => {
@@ -104,7 +106,8 @@ export function useJiraIssue(target: JiraIssueTarget, initial?: JiraIssue) {
       if (!result.ok) throw new Error(result.error || msg("Failed to update Jira issue."));
       return { ok: true };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const raw = error instanceof Error ? error.message : String(error);
+      const message = raw === "The description changed in Jira. Reload it before saving." ? msg("The description changed in Jira. Reload it before saving.") : raw;
       if (patch) patchIssue(client, target, issue);
       toast.error(message);
       return { ok: false, error: message };

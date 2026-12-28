@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../shared/api/client";
-import { msg } from "../../../shared/i18n/use-translate";
+import { msg } from "../../../shared/i18n/english";
 import type { ReviewRequest } from "../ReviewInbox";
 import { running } from "./pipelines";
 

@@ -1,4 +1,5 @@
 import * as monaco from "monaco-editor";
+import { fitsSyntaxCache } from "./monaco-syntax";
 
 type Request = Promise<{ tokens?: unknown } | null | undefined>;
 
@@ -55,6 +56,7 @@ export function keepSyntaxReady(editor: monaco.editor.ICodeEditor, theme: () => 
     if (complete.get(model) === key) return;
     tokenizeViewport.call(tokens);
     clearTimeout(timer);
+    if (!fitsSyntaxCache(model)) { filling = undefined; return; }
     timer = setTimeout(() => {
       if (!model.isDisposed() && keyOf(model) === key) void fill(model, key);
     }, complete.has(model) ? REFILL_DELAY_MS : 0);

@@ -5,12 +5,21 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/store"
 	"github.com/stormhop/soviff/apps/desktop/internal/usage"
 )
+
+type usageReport struct {
+	store.UsageStats
+	PricesUpdating bool                   `json:"pricesUpdating"`
+	Account        string                 `json:"account,omitempty"`
+	Windows        []usage.Window         `json:"windows,omitempty"`
+	History        []store.ObservedWindow `json:"history,omitempty"`
+}
 
 func (a *API) usageStats(ctx context.Context, r Request) (any, error) {
 	h := a.Harness
@@ -27,36 +36,33 @@ func (a *API) usageStats(ctx context.Context, r Request) (any, error) {
 	default:
 		return nil, errors.New("Invalid usage provider")
 	}
-	stats, err := h.db.UsageStats(ctx, r.Days, idFilter, time.Now())
+	stats, err := h.db.UsageStats(ctx, r.Days, idFilter, time.Now(), h.rates.Find)
 	if err != nil {
 		return nil, err
 	}
+	report := usageReport{UsageStats: stats}
+	if slices.ContainsFunc(stats.Buckets, func(b store.UsageBucket) bool { return b.Unpriced > 0 && b.Model != "" }) {
+		report.PricesUpdating = h.rates.Refresh(h.ctx)
+	}
 	if r.Provider == "" {
-		return stats, nil
+		return report, nil
 	}
 	c, err := h.accountCatalog()
 	if err != nil {
 		return nil, err
 	}
 	id := c.Active[r.Provider]
-	account := "System profile"
+	report.Account = "System profile"
 	for _, entry := range c.Accounts {
 		if entry.Provider == r.Provider && entry.ID == id {
-			account = entry.Name
+			report.Account = entry.Name
 			break
 		}
 	}
 	key := r.Provider + ":" + id
-	history, err := h.db.UsageWindows(ctx, key, stats.Start)
-	if err != nil {
-		return nil, err
-	}
-	return struct {
-		store.UsageStats
-		Account string                 `json:"account"`
-		Windows []usage.Window         `json:"windows"`
-		History []store.ObservedWindow `json:"history"`
-	}{stats, account, h.limits.Get(key), history}, nil
+	report.Windows = h.limits.Get(key)
+	report.History, err = h.db.UsageWindows(ctx, key, stats.Start)
+	return report, err
 }
 
 func (a *API) saveUsageImage(content string) (string, error) {

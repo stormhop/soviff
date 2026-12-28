@@ -33,7 +33,7 @@ export function SettingsSegmentedControl<Value extends string | number>({ value,
       role="radiogroup"
       aria-label={ariaLabel}
       aria-describedby={ariaDescribedBy}
-      className={cn("inline-flex rounded-md border border-border bg-background/50 p-0.5", wrap && "flex-wrap", equalWidth && "flex w-full")}
+      className={cn("inline-flex gap-(--navigation-gap) rounded-md border border-border bg-background/50 p-0.5", wrap && "flex-wrap", equalWidth && "flex w-full")}
       onKeyDown={navigate}
     >
       {options.map((option) => (

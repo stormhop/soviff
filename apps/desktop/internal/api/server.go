@@ -27,6 +27,7 @@ type API struct {
 	gitlabClient         gitlab.Client
 	githubClient         github.Client
 	focusedWorkspace     atomic.Value
+	focusedChat          atomic.Value
 	eventFailures        atomic.Value
 	DeliverActivity      func(store.Activity, AppSettings) error
 	Badge                func(int)
@@ -82,6 +83,8 @@ func (a *API) rememberProject(repo string, navigation int64) error {
 }
 
 type Request struct {
+	Projectless   bool     `json:"projectless"`
+	TrustScratch  bool     `json:"trustScratch"`
 	SpaceID       string   `json:"spaceId"`
 	Username      string   `json:"username"`
 	ProjectIDs    []string `json:"projectIds"`
@@ -117,6 +120,12 @@ type Request struct {
 	PipelineID        int64                `json:"pipelineId"`
 	JobID             int64                `json:"jobId"`
 	ExpectedSHA       string               `json:"expectedSha"`
+	FullDiscussion    bool                 `json:"fullDiscussion"`
+	CommitPage        int                  `json:"commitPage"`
+	ReviewLine        int                  `json:"reviewLine"`
+	MergeEdit         gitlab.MergeEdit     `json:"mergeEdit"`
+	MergeOptions      gitlab.MergeOptions  `json:"mergeOptions"`
+	Position          gitlab.LinePosition  `json:"position"`
 	PipelinePage      int                  `json:"pipelinePage"`
 	LabelPage         int                  `json:"labelPage"`
 	LabelChanges      gitlab.LabelChanges  `json:"labelChanges"`
@@ -128,6 +137,8 @@ type Request struct {
 		Kind  string `json:"kind"`
 		Value string `json:"value"`
 	} `json:"source"`
+	Anchor             string                    `json:"anchor"`
+	Versions           map[string]string         `json:"versions"`
 	BaseRef            string                    `json:"baseRef"`
 	BranchName         string                    `json:"branchName"`
 	SparsePresetID     string                    `json:"sparsePresetId"`
@@ -304,7 +315,12 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	} else if route == "thread/send" || route == "queue/update" {
 		limit = 20 << 20
 	}
-	if e := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(&req); e != nil {
+	var activityPage store.ActivityPageRequest
+	var payload any = &req
+	if route == "activity/page" {
+		payload = &activityPage
+	}
+	if e := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(payload); e != nil {
 		http.Error(w, "Invalid request", 400)
 		return
 	}
@@ -371,12 +387,14 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = a.hostedAccountsRoute(r.Context(), req)
 	case "integrations/project-hosts", "integrations/events-status", "integrations/disconnect", "integrations/status", "integrations/cli-status", "integrations/cli-login", "integrations/jira/status", "integrations/jira/connect", "integrations/jira/test", "integrations/jira/disconnect":
 		result, err = a.integrationsRoute(r.Context(), route, req)
-	case "jira/board/config", "jira/board/issues", "jira/board/totals", "jira/board/times", "jira/myself", "jira/pick", "jira/worklogs", "jira/issue-worklogs", "jira/worklog/save", "jira/worklog/delete", "jira/chat-time", "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields", "jira/projects", "jira/filters", "jira/issues", "jira/issue", "jira/create", "jira/update", "jira/transitions", "jira/comments", "jira/comment/add", "jira/priorities", "jira/users", "jira/issue-types", "jira/create-fields", "jira/status-order":
+	case "jira/board/config", "jira/board/issues", "jira/board/totals", "jira/board/times", "jira/myself", "jira/pick", "jira/worklogs", "jira/issue-worklogs", "jira/worklog/save", "jira/worklog/delete", "jira/chat-time", "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields", "jira/preview", "jira/projects", "jira/filters", "jira/issues", "jira/issue", "jira/create", "jira/update", "jira/transitions", "jira/comments", "jira/comment/add", "jira/priorities", "jira/users", "jira/issue-types", "jira/create-fields", "jira/status-order":
 		result, err = a.jiraRoute(r.Context(), route, req)
 		if tracker.Unauthorized(err) {
 			err = withErrorCode("unauthorized", err)
 		}
 	case "hosted/inbox/users", "hosted/inbox/card", "hosted/inbox/reaction", "hosted/inbox/people", "hosted/inbox/approval", "hosted/inbox/labels", "hosted/inbox/labels/update", "hosted/inbox/pipelines", "hosted/inbox/pipeline/jobs", "hosted/inbox/pipeline/log", "hosted/inbox/pipeline/create", "hosted/inbox/pipeline/retry":
+		result, err = a.hostedRoute(r.Context(), route, req)
+	case "hosted/inbox/edit", "hosted/inbox/inline", "hosted/inbox/issue", "hosted/inbox/commits", "hosted/inbox/file", "hosted/inbox/diff", "hosted/inbox/merge", "hosted/inbox/pull", "hosted/inbox/pipeline/approve", "hosted/inbox/issue/comment":
 		result, err = a.hostedRoute(r.Context(), route, req)
 	case "hosted/inbox/issues", "hosted/inbox/comments", "hosted/inbox/options", "hosted/inbox", "hosted/inbox/detail", "hosted/inbox/thread", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/comments", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/generate":
 		if req.ProjectID == "Jira" {
@@ -388,14 +406,22 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = a.Harness.DB().UnreadActivity()
 	case "activity/list":
 		result, err = a.Harness.DB().Activities()
+	case "activity/summary":
+		result, err = a.Harness.DB().ActivitySummary()
+	case "activity/service":
+		result, err = a.Harness.DB().ServiceActivity(req.ID)
+	case "activity/page":
+		result, err = a.Harness.DB().ActivityPage(activityPage)
+	case "activity/related":
+		result, err = a.Harness.DB().ActivityRelated(req.ID)
 	case "activity/change":
-		err = a.Harness.DB().ChangeActivity(req.Action, req.IDs, req.WorkspaceID)
+		err = a.Harness.DB().ChangeActivityVersioned(req.Action, req.IDs, req.WorkspaceID, req.Versions, req.Anchor)
 		result = err == nil
 	case "dashboard/list":
 		result, err = a.Harness.DB().DashboardAgents()
 	case "window/open-target":
 		if a.OpenActivityTarget != nil {
-			a.OpenActivityTarget(store.Activity{WorkspaceID: req.WorkspaceID, TabID: req.ID})
+			a.OpenActivityTarget(store.Activity{WorkspaceID: req.WorkspaceID, TabID: req.ID, ThreadID: req.ThreadID})
 			result = true
 		} else {
 			result = false
@@ -410,6 +436,11 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			result = false
 		}
 	case "activity/presence":
+		if req.Always && req.WorkspaceID == "" {
+			a.focusedChat.Store(req.ThreadID)
+		} else {
+			a.focusedChat.Store("")
+		}
 		if req.Always {
 			a.focusedWorkspace.Store(req.WorkspaceID)
 		} else {
@@ -572,6 +603,12 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			err = openInDirectory(workspace.Path, target)
+		} else if req.ThreadID != "" {
+			var folder model.Workspace
+			folder, err = a.Harness.chatFileWorkspace("", req.ThreadID)
+			if err == nil {
+				err = openInDirectory(folder.Path, target)
+			}
 		} else {
 			err = openInTarget(req.Repo, target)
 		}
@@ -584,6 +621,14 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if cfg, cfgErr := a.GetSettings(); cfgErr == nil {
 				target = cfg.DefaultEditor
 			}
+		}
+		if req.ThreadID != "" {
+			folder, folderErr := a.Harness.chatFileWorkspace("", req.ThreadID)
+			if folderErr != nil {
+				err = folderErr
+				break
+			}
+			req.Repo = folder.Path
 		}
 		err = openLocalFile(req.Repo, req.Path, target)
 		result = err == nil
@@ -624,7 +669,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		result = true
 	case "agent/providers", "agent/update", "agent/browser-sign-in", "agent/configure", "agent/check-provider", "agent/models", "agent/cli-updates", "agent/cli-update", "agent/runtime-status", "agent/runtime-install", "agent/runtime-cancel", "agent/runtime-remove",
-		"threads/list", "thread/attention", "thread/read", "thread/get", "chat/read", "chat/earlier", "chat/page", "chat/find", "chat/create", "thread/send", "thread/continue", "thread/interrupt", "thread/stop-task", "thread/cancel-auto-continue",
+		"threads/list", "thread/attention", "thread/read", "thread/get", "chat/read", "chat/earlier", "chat/page", "chat/find", "chat/projectless-files", "chat/continue-in-project", "chat/create", "thread/send", "thread/continue", "thread/interrupt", "thread/stop-task", "thread/cancel-auto-continue",
 		"thread/compact", "thread/goal", "thread/handoff", "thread/rewind", "thread/fork", "thread/rename", "thread/archive", "thread/restore", "thread/delete", "thread/finish/preview", "thread/finish",
 		"approval/respond", "approval/cancel", "queue/remove", "queue/update", "queue/steer", "queue/resume", "queue/clear", "queue/send-all", "queue/retry", "turn/undo":
 		if a.Harness == nil {
@@ -706,12 +751,17 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		case "thread/get":
 			result, err = a.Harness.GetThread(req.ID)
+		case "chat/projectless-files":
+			result, err = a.Harness.projectlessFiles(req.ID)
+		case "chat/continue-in-project":
+			result, err = a.Harness.continueInProject(req)
 		case "chat/create":
 			modelName := ""
 			if req.Model != nil {
 				modelName = *req.Model
 			}
 			result, err = a.Harness.CreateThread(ThreadCreateRequest{
+				Projectless: req.Projectless,
 				WorkspaceID: req.WorkspaceID,
 				Issue:       req.Issue,
 				Title:       req.Title,
@@ -721,6 +771,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			})
 		case "thread/send":
 			result, err = a.Harness.SendThread(ThreadSendRequest{
+				Projectless: req.Projectless, TrustScratch: req.TrustScratch,
 				TeamID: req.TeamID, TeamVersion: req.TeamVersion, WorkspaceID: req.WorkspaceID,
 				Repo:        req.Repo,
 				ID:          req.ID,

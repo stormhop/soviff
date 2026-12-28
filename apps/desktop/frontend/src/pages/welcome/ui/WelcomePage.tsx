@@ -6,7 +6,7 @@ import { OnboardingPage } from "../../onboarding/Onboarding";
 export function useWelcomeColumns(sidebar: ShellColumn): ShellColumn[] {
   const progress = useSettingsStore((s) => s.settings.onboarding);
   const hasProjects = useProjectIds().length > 0;
-  const showSidebar = hasProjects && (!progress || progress.done);
+  const showSidebar = progress ? progress.done : hasProjects;
   return [
     ...(showSidebar ? [sidebar] : []),
     {

@@ -3,6 +3,8 @@ title: "GitHub and GitLab"
 description: "Find a review, comment on a change and follow its pipeline or checks."
 ---
 
+GitLab and GitHub controls use English in all app languages. Your project names, descriptions and comments keep their original text.
+
 ## Connect
 
 Open the page of your [space](/docs/guides/workspaces/organize/#spaces) in **Settings → Spaces** and choose **Connect** beside GitLab or GitHub. Pick an account from another space, a sign-in from `gh` or `glab`, or a new token. For GitLab, use a token with `read_api` to browse. Comments, approvals and pipeline actions need `api` and the corresponding project permissions.
@@ -10,6 +12,8 @@ Open the page of your [space](/docs/guides/workspaces/organize/#spaces) in **Set
 For a self-managed GitLab server, enter its HTTPS address when adding the token. If you use `glab`, sign in to that host and set `GITLAB_HOST` in the environment that starts Soviff.
 
 The queue shows reviews for the projects of the space. In the repository list choose **All repositories** to search the whole account, including repositories with no local checkout. To work with a second GitLab server or account, create another space.
+
+If GitLab hides a profile photo or provides a default icon, Soviff looks for a photo in Jira Server or Data Center connected to the same space. It checks the exact username first. If that login is missing, Soviff uses a photo only when one active Jira username matches the GitLab login before the `@` sign.
 
 ## Find a merge request
 
@@ -33,9 +37,15 @@ In **Overview**, filter the activity or move between unresolved threads with the
 
 A suggested change shows the old and new code. **Apply** commits it to the source branch.
 
-Click a file name in a thread to open the branch changes in its local workspace. Diffs live there, in the **Git** panel beside the chat.
+Choose **Commits** and select a title to expand the commit message, author, timestamp, full SHA and parents. The short SHA opens the commit in GitLab.
+
+Open **Changes** and hover a line. Click **+** and write your comment, then select **Add comment**. You can switch files without losing the draft. Click a file name in a thread to jump to the line under discussion. The comment icon beside the line takes you back to the thread. If the branch changes while you write, check the new diff before posting.
+
+If GitLab collapses a large file, choose **Load full diff**. Some files exceed the server's own limits. Soviff shows up to 3,000 files per review and loads up to 32 MiB of patches in the initial response.
 
 If GitLab allows you to approve, review the commit shown in the confirmation. You can revoke your approval. Projects that require another sign-in may ask you to finish in GitLab.
+
+When GitLab allows merging, check the method, target branch and commit. The confirmation shows the saved squash and source branch settings. You can change the removal option if the project allows it, and enter custom merge and squash messages. Select **Confirm merge** to proceed. If the revision or settings change, refresh the review and check them again.
 
 ### Edit labels
 
@@ -43,13 +53,13 @@ Select **Edit** beside **Labels** or click a label in **Overview**. Search proje
 
 Editing requires permission to update the merge request. The picker offers existing labels. Create new labels in GitLab.
 
-### Open the code
+### Edit a merge request
 
-**Open workspace** shows the local changes against the target branch. When there are no branch changes, Soviff opens changes in the working copy or the Git graph. Existing chats stay in their tabs.
+Select **Mark as draft** or **Mark as ready** next to **Edit**. Your GitLab account must be able to update the request.
 
-- **Start workspace** opens the worktree form for this repository and source branch. Check the revision and the destination folder. Soviff preserves an existing local branch and its commits. If the revision needs to be fetched from the configured origin, use **Fetch and create**. Fork requests use a separate local branch such as `mr/42`.
-- **Add project** lets you open a local checkout or clone the merge request repository. Soviff checks its origin before creating a worktree.
-- **Chat** prepares a draft for an agent. The workspace form starts with **No agent**. Choose an agent explicitly to start one while creating the worktree.
+Use **Edit** to change the title, description, target branch, milestone, merge options or discussion restrictions. You can also close or reopen the request here. Scheduled merges use local time. Forks can allow commits from members who can merge into the target branch. Assign people and reviewers from the side panel.
+
+Check the changes and select **Save changes**. If someone has edited the request since you opened the form, reopen it to review the latest version before saving.
 
 ## Check pipelines
 
@@ -66,24 +76,29 @@ Check the project, request, branch and revision before confirming. If GitLab tak
 
 Choose **Chat** on the request, **Ask agent** on a discussion or **Analyze with agent** on a job. Select a local workspace, check its branch and review the material. Remove any sensitive log lines before sending. You can start a new draft or add to an existing one.
 
-**Open beside** keeps the review visible in the main window. Open the same chat in its workspace to edit files or run commands. Hiding the chat keeps the session available.
+Choose **Without a project** in the main window to review the material without a local checkout. **Open beside** keeps the review visible in the main window. Open the same chat in its workspace to edit files or run commands. Hiding the chat keeps the session available.
 
 ## GitHub
 
-**GitHub** has the same queue, filters, split view and review page for pull requests. A few things follow GitHub:
+![GitHub pull request with inline code review and file counts](../../../../../assets/screenshots/github-review.png)
 
-- **Checks** lists the GitHub Actions runs of the pull request branch, with jobs and logs. **Retry** runs the failed or canceled jobs again. Checks from other services are under **Other checks** and open in the browser. Start new runs in GitHub.
-- You cannot approve your own pull request. Revoking an approval dismisses your review and needs write access to the repository.
-- Plain comments have no replies. Reply in a thread instead.
+Open a pull request from **GitHub**. **Conversation** shows the description, commits, reviews, inline discussions and merge requirements. Use **Load full discussion** on a long review. The page refreshes while you work.
 
-A token needs access to pull requests, issues, Actions and commit statuses.
+- Expand a CodeRabbit finding and follow its link to the discussion. The **@coderabbitai** menu inserts a command into your comment. Review it before clicking **Comment**.
+- In **Files changed**, choose a file and hover a line to add a comment. A discussion icon takes you to the existing thread.
+- Use **Approve** or **Request changes** to submit a review. You cannot approve your own pull request. Revoking an approval dismisses your review and needs write access.
+- **Checks** shows workflow runs, jobs, steps and logs. **Retry** reruns failed or canceled jobs. External check links open in the browser.
+- If a fork needs permission to run CI, review its changes first. **Approve workflows to run** lists the runs and revision. Select **Approve and run** to allow them.
+- **Merge status** takes you to the required checks and available merge methods. Confirm the branch and revision before merging or joining the merge queue.
+
+Your account and token need the corresponding permissions. For [workflow approval](https://docs.github.com/en/rest/actions/workflow-runs#approve-a-workflow-run-for-a-fork-pull-request) a fine-grained token needs write access to Actions. For [merging](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request) it needs write access to Contents.
 
 ## Issues
 
-Switch to **Issues** at the top of the GitLab or GitHub page. Open an issue to read its comments and prepare a workspace.
+Switch to **Issues** at the top of the GitLab or GitHub page. The search, sort and create controls stay in place. Filter by state, author, assignee, label or milestone. Save a search with the bookmark button. Choose the list or split view, then open an issue to read the discussion, comment or prepare a chat draft.
 
 ## Events
 
-While Soviff runs, it checks connected services every two minutes. New comments, mentions, review requests, assignments, failed checks and merges appear in **Activity inbox**. Comments on one review are grouped. Click an event to open the review.
+While Soviff runs, it checks connected services every two minutes. New comments, mentions, review requests, assignments, failed checks and merges appear in **Inbox**. Comments on one review are grouped. Click an event or its desktop notification to read it over your current screen.
 
 To stop events, turn off **Show events in Activity inbox** on the page of the space. GitHub events need a classic token with the `notifications` scope or a sign-in from `gh`.

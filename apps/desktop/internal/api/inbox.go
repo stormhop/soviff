@@ -110,18 +110,19 @@ func gitlabInbox(ctx context.Context, repos []string, r Request, page int, issue
 		return nil, err
 	}
 	rows := slices.Concat(pages...)
+	order, sort := r.MergeRequestFilter.OrderBy, r.MergeRequestFilter.Sort
+	if issues {
+		order, sort = filter.OrderBy, filter.Sort
+	}
 	slices.SortStableFunc(rows, func(a, b github.Task) int {
-		if issues {
-			return strings.Compare(b.Updated, a.Updated)
-		}
 		left, right := a.Updated, b.Updated
-		switch r.MergeRequestFilter.OrderBy {
+		switch order {
 		case "created_at":
 			left, right = a.Created, b.Created
 		case "title":
 			left, right = strings.ToLower(a.Title), strings.ToLower(b.Title)
 		}
-		if r.MergeRequestFilter.Sort == "asc" {
+		if sort == "asc" {
 			return strings.Compare(left, right)
 		}
 		return strings.Compare(right, left)
@@ -160,6 +161,49 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 	if repo != "" && (!hostedPath.MatchString(repo) || strings.Contains(repo, "..") || strings.Contains("/"+repo+"/", "/./")) {
 		return nil, errors.New("Invalid repository")
 	}
+	if route != "hosted/inbox" && route != "hosted/inbox/users" && route != "hosted/inbox/options" && route != "hosted/inbox/issues" {
+		if err := validateReviewScope(r, repo); err != nil {
+			return nil, err
+		}
+	}
+	switch route {
+	case "hosted/inbox/edit", "hosted/inbox/inline":
+		if !lab {
+			return nil, errors.New("Select a GitLab merge request")
+		}
+		if route == "hosted/inbox/edit" {
+			return true, gitlab.EditMergeRequest(ctx, repo, r.Offset, r.ExpectedSHA, r.MergeEdit)
+		}
+		return true, gitlab.CommentOnLine(ctx, repo, r.Offset, r.ExpectedSHA, r.Position, r.Text)
+	case "hosted/inbox/commits":
+		return reviewCommits(ctx, repo, r.Offset, lab, max(1, r.CommitPage))
+	case "hosted/inbox/file":
+		if !lab || r.Path == "" || r.ExpectedSHA == "" {
+			return nil, errors.New("Select a GitLab file and revision")
+		}
+		return gitlab.ExpandedFile(ctx, repo, r.Offset, r.ExpectedSHA, r.Path)
+	case "hosted/inbox/diff":
+		return reviewDiff(ctx, repo, r.Offset, lab)
+	case "hosted/inbox/merge":
+		if lab {
+			return true, gitlab.Merge(ctx, repo, r.Offset, r.Action, r.ExpectedSHA, r.TargetBranch, r.MergeOptions)
+		}
+		return true, mergePull(ctx, repo, r)
+	case "hosted/inbox/pull":
+		if lab {
+			return nil, errors.New("Select a GitHub pull request")
+		}
+		return true, changePull(ctx, repo, r)
+	case "hosted/inbox/issue/comment":
+		text := strings.TrimSpace(r.Text)
+		if text == "" {
+			return nil, errors.New("Write a comment first")
+		}
+		if lab {
+			return gitlab.AddComment(ctx, repo, r.Offset, false, text)
+		}
+		return github.AddComment(ctx, repo, r.Offset, text)
+	}
 	if route == "hosted/inbox/users" {
 		if r.Name != "" || len(r.ProjectIDs) > 0 {
 			return nil, withErrorCode("invalid_argument", errors.New("Select an account or project"))
@@ -183,10 +227,7 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 	approval := route == "hosted/inbox/approval"
 	labels := route == "hosted/inbox/labels"
 	labelsUpdate := route == "hosted/inbox/labels/update"
-	if pipeline || approval || labels || labelsUpdate || route == "hosted/inbox/thread" || route == "hosted/inbox/detail" {
-		if err := validateReviewScope(r, repo); err != nil {
-			return nil, err
-		}
+	if pipeline || approval || labels || labelsUpdate {
 		if labels {
 			page := r.LabelPage
 			if page < 1 {
@@ -206,7 +247,7 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 			return map[string][]string{"labels": labels}, err
 		}
 		if approval && !lab {
-			return true, changeGitHubApproval(ctx, repo, r.Offset, r.Action, r.ExpectedSHA)
+			return true, changeGitHubApproval(ctx, repo, r.Offset, r.Action, r.ExpectedSHA, r.Text)
 		}
 		if approval {
 			return true, gitlab.ChangeApproval(ctx, repo, r.Offset, r.Action, r.ExpectedSHA)
@@ -214,13 +255,16 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 		if pipeline && !lab {
 			return githubPipelineOperation(ctx, route, r, repo)
 		}
+		if route == "hosted/inbox/pipeline/approve" {
+			return nil, errors.New("Select a GitHub workflow run")
+		}
 		if pipeline {
 			return gitlabPipelineOperation(ctx, route, r, repo, gitlab.Host(ctx))
 		}
 	}
 	if route == "hosted/inbox/card" || route == "hosted/inbox/reaction" || route == "hosted/inbox/people" {
-		if err := validateReviewScope(r, repo); err != nil {
-			return nil, err
+		if !lab && route == "hosted/inbox/people" {
+			return updatePullPeople(ctx, repo, r)
 		}
 		if !lab {
 			return nil, errors.New("This is available for GitLab merge requests only")
@@ -254,6 +298,15 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 		filter := github.IssueFilter{State: "open"}
 		if issues {
 			filter = r.IssueFilter
+			if filter.OrderBy == "" {
+				filter.OrderBy = "updated_at"
+			}
+			if filter.Sort == "" {
+				filter.Sort = "desc"
+			}
+			if (filter.OrderBy != "updated_at" && filter.OrderBy != "created_at") || (filter.Sort != "asc" && filter.Sort != "desc") {
+				return nil, errors.New("Invalid issue order")
+			}
 			switch filter.State {
 			case "":
 				filter.State = "open"
@@ -271,8 +324,16 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 			if filter.State != "all" {
 				query += " is:" + filter.State
 			}
-			if filter.Label != "" {
-				query += " label:" + strconv.Quote(filter.Label)
+			for label := range strings.SplitSeq(filter.Label, ",") {
+				if value := strings.TrimSpace(label); value != "" {
+					query += " label:" + strconv.Quote(value)
+				}
+			}
+			if filter.Author != "" {
+				query += " author:" + strconv.Quote(filter.Author)
+			}
+			if filter.Milestone != "" {
+				query += " milestone:" + strconv.Quote(filter.Milestone)
 			}
 			if filter.Assignee != "" {
 				query += " assignee:" + strconv.Quote(filter.Assignee)
@@ -292,7 +353,7 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 					query += " involves:@me"
 				}
 			}
-			rows, err = github.Inbox(ctx, strings.TrimSpace(query+" "+r.Search), page, issues)
+			rows, err = github.SortedInbox(ctx, strings.TrimSpace(query+" "+r.Search), strings.TrimSuffix(filter.OrderBy, "_at"), filter.Sort, page, true)
 		}
 		if err != nil {
 			return nil, err
@@ -338,8 +399,17 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 		}
 		return rows, nil
 	}
-	if repo == "" || r.Offset < 1 {
-		return nil, errors.New("Select a review")
+	if route == "hosted/inbox/issue" {
+		read := github.ReadItemHeader
+		if lab {
+			read = gitlab.ReadItemHeader
+		}
+		item, err := read(ctx, repo, r.Offset, false)
+		if err != nil {
+			return nil, err
+		}
+		item.ProjectID, item.Provider, item.Kind, item.ID = r.ProjectID, r.Provider, "Issue", "#"+strconv.Itoa(r.Offset)
+		return item.Task, nil
 	}
 	if route == "hosted/inbox/comments" {
 		if lab {
@@ -361,14 +431,22 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 	if err != nil {
 		return nil, err
 	}
+	if r.FullDiscussion {
+		if err := pull.readHistory(ctx, repo); err != nil {
+			return nil, err
+		}
+	}
 	return pull.review(repo), nil
 }
 
 type reviewFile struct {
-	Path   string `json:"path"`
-	Old    string `json:"old"`
-	Patch  string `json:"patch"`
-	Status string `json:"status"`
+	Collapsed bool   `json:"collapsed,omitempty"`
+	TooLarge  bool   `json:"tooLarge,omitempty"`
+	Limited   bool   `json:"limited,omitempty"`
+	Path      string `json:"path"`
+	Old       string `json:"old"`
+	Patch     string `json:"patch"`
+	Status    string `json:"status"`
 }
 
 func reviewDiff(ctx context.Context, repo string, number int, lab bool) ([]reviewFile, error) {
@@ -392,6 +470,8 @@ func reviewDiff(ctx context.Context, repo string, number int, lab bool) ([]revie
 		}
 		var items []struct {
 			Filename, Patch, Status, Diff string
+			Collapsed                     bool   `json:"collapsed"`
+			TooLarge                      bool   `json:"too_large"`
 			Previous                      string `json:"previous_filename"`
 			Old                           string `json:"old_path"`
 			New                           string `json:"new_path"`
@@ -405,7 +485,7 @@ func reviewDiff(ctx context.Context, repo string, number int, lab bool) ([]revie
 		for _, f := range items {
 			row := reviewFile{Path: f.Filename, Old: f.Previous, Patch: f.Patch, Status: f.Status}
 			if lab {
-				row = reviewFile{Path: f.New, Old: f.Old, Patch: f.Diff, Status: "modified"}
+				row = reviewFile{Path: f.New, Old: f.Old, Patch: f.Diff, Status: "modified", Collapsed: f.Collapsed, TooLarge: f.TooLarge}
 				switch {
 				case f.Added:
 					row.Status = "added"
@@ -415,14 +495,18 @@ func reviewDiff(ctx context.Context, repo string, number int, lab bool) ([]revie
 					row.Status = "renamed"
 				}
 			}
-			total += len(row.Patch)
-			if total > 32<<20 {
-				return nil, errors.New("Diff exceeds 32 MiB")
+			if total+len(row.Patch) > 32<<20 {
+				row.Patch = ""
+				row.Collapsed = true
 			}
+			total += len(row.Patch)
 			files = append(files, row)
 		}
 		if len(items) < 100 {
 			break
+		}
+		if page == 30 {
+			files[len(files)-1].Limited = true
 		}
 	}
 	return files, nil

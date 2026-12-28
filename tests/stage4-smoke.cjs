@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const { buildFixture } = require("./lib/temp-preview.cjs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
@@ -37,8 +38,8 @@ async function stopPreview(proc, signal = "SIGTERM") {
   let browser;
   try {
     await Promise.all([repo, state].map((item) => fs.mkdir(item, { recursive: true })));
-    execFileSync("go", ["build", "-o", previewBin, "./cmd/preview"], { cwd: desktop, stdio: "inherit" });
-    execFileSync("go", ["build", "-o", fakeBin, "./cmd/fakeagent"], { cwd: desktop, stdio: "inherit" });
+    buildFixture("preview", previewBin, desktop);
+    buildFixture("fakeagent", fakeBin, desktop);
     const git = (...args) => execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
     git("init", "-b", "main");
     git("config", "user.name", "Soviff Test");

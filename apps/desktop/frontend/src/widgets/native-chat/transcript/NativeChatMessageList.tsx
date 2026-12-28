@@ -172,7 +172,7 @@ function CopyButton({
   );
 }
 
-function InlineDiffBlock({ diff }: { diff: string }) {
+function InlineDiffBlock({ diff, path }: { diff: string; path?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="native-chat-inline-diff relative overflow-hidden rounded-lg border border-border bg-card font-mono text-xs leading-[1.7]">
@@ -195,7 +195,7 @@ function InlineDiffBlock({ diff }: { diff: string }) {
         {copied ? msg("Copied") : msg("Copy diff")}
       </button>
       <div className="max-h-64 overflow-auto py-0.5 scrollbar-sleek">
-        <NativeChatDiffLines diff={diff} />
+        <NativeChatDiffLines diff={diff} path={path} />
       </div>
     </div>
   );
@@ -1136,7 +1136,7 @@ const MessageBlock = memo(function MessageBlock({
         .changes || []) {
         if (change.path && change.diff)
           patches[change.path] = (
-            <InlineDiffBlock diff={change.diff} />
+            <InlineDiffBlock diff={change.diff} path={change.path} />
           );
       }
     }

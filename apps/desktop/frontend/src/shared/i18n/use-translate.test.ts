@@ -76,3 +76,16 @@ it("translates every keyed string", () => {
       .map(([key]) => key));
   expect(missing).toEqual([]);
 });
+
+it("keeps GitHub and GitLab review controls independent of the app language", () => {
+  const sources = import.meta.glob([
+    "../../pages/tasks/gitlab/*.{ts,tsx}", "../../pages/tasks/review/*.{ts,tsx}",
+    "../../pages/tasks/{ReviewComment,ReviewDiscussion,IssueDialog,IssueList,CreateReview,ReviewInbox,PaginationBar}.tsx",
+    "!../../**/*.test.{ts,tsx}",
+  ], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  expect(Object.keys(sources).length).toBeGreaterThan(20);
+  for (const [file, text] of Object.entries(sources)) {
+    expect(text, file).not.toMatch(/import\s*\{[^}]*(?:\bmsg\b|\bt\b|\buseTranslate\b)[^}]*\}\s*from\s*"[^"]*i18n\/use-translate"/);
+    expect(text, file).not.toMatch(/formatRelativeDate\([^,()]+\)/);
+  }
+});

@@ -13,6 +13,8 @@ import type {
 export { normalizeLanguage };
 
 const MAX_CACHE = 600;
+const MAX_CHARACTERS = 1_500_000;
+let cacheCharacters = 0;
 const cache = new Map<string, HighlightLine[]>();
 const inflight = new Map<string, Promise<HighlightLine[]>>();
 
@@ -36,11 +38,15 @@ function cacheKey(code: string, lang: string, themes: CodeThemePair): string {
 }
 
 function setCached(key: string, lines: HighlightLine[]): void {
-  if (cache.has(key)) cache.delete(key);
+  if (key.length > MAX_CHARACTERS) return;
+  if (cache.delete(key)) cacheCharacters -= key.length;
   cache.set(key, lines);
-  if (cache.size > MAX_CACHE) {
+  cacheCharacters += key.length;
+  while (cache.size > MAX_CACHE || cacheCharacters > MAX_CHARACTERS) {
     const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+    cacheCharacters -= oldest.length;
   }
 }
 

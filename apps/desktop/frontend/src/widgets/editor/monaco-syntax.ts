@@ -148,6 +148,9 @@ const MONACO_TO_SHIKI: Record<string, string> = {
 const SEMANTIC_LANGUAGES = [
   "typescript",
   "javascript",
+  "cmake",
+  "groovy",
+  "astro",
   "json",
   "jsonl",
   "html",
@@ -197,6 +200,10 @@ const MAX_MODEL_CHARS = 500_000;
 const MAX_MODEL_LINES = 20_000;
 const WORKER_IDLE_MS = 10 * 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
+
+export function fitsSyntaxCache(model: monaco.editor.ITextModel) {
+  return model.getValueLength() <= MAX_MODEL_CHARS && model.getLineCount() <= MAX_MODEL_LINES;
+}
 
 let semanticOverlayRegistered = false;
 
@@ -360,9 +367,6 @@ export function registerSemanticSyntaxOverlay(monacoInstance: typeof monaco): ()
     }
   };
 
-  const withinBudget = (model: monaco.editor.ITextModel) =>
-    model.getValueLength() <= MAX_MODEL_CHARS && model.getLineCount() <= MAX_MODEL_LINES;
-
   const ensureModelSession = (
     model: monaco.editor.ITextModel,
     lang: string,
@@ -401,7 +405,7 @@ export function registerSemanticSyntaxOverlay(monacoInstance: typeof monaco): ()
   monacoInstance.languages.registerDocumentRangeSemanticTokensProvider(SEMANTIC_LANGUAGES, {
     getLegend: () => legend,
     async provideDocumentRangeSemanticTokens(model, range, token) {
-      if (token.isCancellationRequested || model.isDisposed() || !withinBudget(model)) {
+      if (token.isCancellationRequested || model.isDisposed()) {
         return null;
       }
       const filePath = getModelFilePath(model) ?? model.uri.path;
@@ -421,8 +425,20 @@ export function registerSemanticSyntaxOverlay(monacoInstance: typeof monaco): ()
       touchIdleTimer();
 
       const { session, needsCode } = ensureModelSession(model, shikiLang);
-      const code = needsCode ? model.getValue() : undefined;
-      session.versionId = versionId;
+      const whole = fitsSyntaxCache(model);
+      const start = Math.max(0, range.startLineNumber - 1);
+      const offset = whole ? 0 : Math.max(0, start - 60);
+      let code: string | undefined;
+      if (whole) {
+        if (needsCode) code = model.getValue();
+      } else {
+        const last = Math.min(range.endLineNumber, model.getLineCount());
+        if (last - offset > 1600) return null;
+        const window = { startLineNumber: offset + 1, startColumn: 1, endLineNumber: last, endColumn: model.getLineMaxColumn(last) };
+        if (model.getValueLengthInRange(window) > MAX_MODEL_CHARS) return null;
+        code = model.getValueInRange(window);
+      }
+      session.versionId = whole ? versionId : -1;
       const requestId = ++nextRequestId;
 
       const data = await new Promise<Uint32Array | null>((resolve) => {
@@ -445,8 +461,8 @@ export function registerSemanticSyntaxOverlay(monacoInstance: typeof monaco): ()
             session: session.id,
             lang: shikiLang,
             code,
-            startLine: Math.max(0, range.startLineNumber - 1),
-            endLine: range.endLineNumber,
+            startLine: start - offset,
+            endLine: range.endLineNumber - offset,
           });
         } catch {
           terminateWorker();
@@ -455,6 +471,7 @@ export function registerSemanticSyntaxOverlay(monacoInstance: typeof monaco): ()
       });
 
       if (!data || stale()) return null;
+      if (offset && data.length) data[0] += offset;
       return { data };
     },
   });

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { LockKeyhole, Search, X } from "lucide-react";
+import { JiraDescriptionEditor } from "./JiraDescription";
 import { useQuery } from "@tanstack/react-query";
 import { msg } from "../../../shared/i18n/use-translate";
 import { FieldLabel } from "../../../shared/ui/field";
@@ -21,7 +23,7 @@ type Value = {
   accountId?: string;
   displayName?: string;
 };
-export type Field = EditableField & { multiline?: boolean };
+export type Field = EditableField & { multiline?: boolean; wiki?: boolean };
 function label(x: Value) {
   return x.displayName || x.name || x.value || ref(x);
 }
@@ -84,6 +86,7 @@ export function JiraField({
       <div className="jira-field grid min-w-0 grid-cols-1 content-start gap-1.5 text-xs">
         <FieldLabel>{caption}</FieldLabel>
         <span className="jira-readonly-value">
+          <LockKeyhole className="size-3 shrink-0" />
           {empty(value)
             ? msg("None")
             : many && Array.isArray(value)
@@ -100,10 +103,12 @@ export function JiraField({
   return (
     <div className="jira-field grid min-w-0 grid-cols-1 content-start gap-1.5 text-xs">
       <FieldLabel required={field.required}>{caption}</FieldLabel>
-      {field.multiline && field.current != null && value !== field.current && (
+      {field.multiline && !field.wiki && field.current != null && value !== field.current && (
         <small>{msg("Changes may replace rich formatting.")}</small>
       )}
-      {pick && !cascade ? (
+      {name === "description" ? (
+        <JiraDescriptionEditor label={caption} issue={issue} value={String(value ?? "")} wiki={field.wiki} onChange={(v) => change(v || null)} />
+      ) : pick && !cascade ? (
         <>
           {user && canAdd && (
             <Input
@@ -304,7 +309,10 @@ export function JiraFields({
   const dirty = Object.keys(changes);
   const matches = (key: string) => (fields[key].name + " " + key).toLowerCase().includes(search.trim().toLowerCase());
   const invalid = dirty.some((k) => changes[k] === undefined || (fields[k]?.required && empty(changes[k])));
-  const saveChanges = () => mutate("fields", splitFieldChanges(fields, changes));
+  const saveChanges = () => mutate("fields", {
+    ...splitFieldChanges(fields, changes),
+    ...("description" in changes ? { expectedDescription: String(fields.description?.current ?? "") } : {}),
+  });
   return (
     <Dialog
       open
@@ -312,16 +320,16 @@ export function JiraFields({
         if (!busy && !v) close();
       }}
     >
-      <DialogContent className="flex h-[min(90vh,820px)] min-w-0 flex-col overflow-hidden sm:max-w-4xl">
-        <DialogTitle>
-          {issue.key} · {msg("Edit all fields")}
-        </DialogTitle>
-        <Input
-          aria-label={msg("Find a field")}
-          placeholder={msg("Find a field")}
-          value={search}
-          onChange={(e) => find(e.target.value)}
-        />
+      <DialogContent surface="panel" aria-describedby={undefined} busy={busy} className="jira-fields-dialog flex max-h-[min(90vh,820px)] min-w-0 flex-col overflow-hidden sm:max-w-4xl">
+        <header className="jira-fields-head">
+          <DialogTitle>{issue.key} · {msg("Edit all fields")}</DialogTitle>
+          <div className="jira-field-search">
+            <Search aria-hidden size={14} />
+            <Input surface="embedded" aria-label={msg("Find a field")} placeholder={msg("Find a field")} value={search}
+              onChange={(e) => find(e.target.value)} />
+            {search && <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Clear search")} onClick={() => find("")}><X /></Button>}
+          </div>
+        </header>
         {q.isPending ? (
           <span className="loading-cue">{msg("Loading…")}</span>
         ) : q.error ? (
@@ -336,11 +344,14 @@ export function JiraFields({
         ) : !keys.some(matches) ? (
           <p role="status">{msg("No matching results")}</p>
         ) : null}
-        <div className="jira-field-list scrollbar-sleek grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto sm:grid-cols-2">
+        <div className="jira-field-list scrollbar-sleek">
           {keys.map((k) => (
             <div
               key={k}
-              className={fields[k].multiline || k === "summary" ? "min-w-0 sm:col-span-2" : "min-w-0"}
+              className="jira-edit-field"
+              data-wide={fields[k].multiline || k === "summary" || k === "description" || undefined}
+              data-dirty={k in changes || undefined}
+              data-field={k}
               hidden={!matches(k)}
             >
               <JiraField
@@ -366,7 +377,7 @@ export function JiraFields({
             {error}
           </p>
         )}
-        <DialogFooter>
+        <DialogFooter variant="bar">
           <Button type="button" variant="outline" disabled={busy} onClick={close}>
             {msg("Cancel")}
           </Button>

@@ -11,21 +11,51 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
-const activitySchema = `CREATE TABLE IF NOT EXISTS activity(
-id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+const activityTable = `CREATE TABLE IF NOT EXISTS activity(
+id TEXT PRIMARY KEY, workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
 thread_id TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
-created_at TEXT NOT NULL, read_at TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', tab_id TEXT NOT NULL DEFAULT '', cleared INTEGER NOT NULL DEFAULT 0);
-CREATE INDEX IF NOT EXISTS activity_thread ON activity(thread_id);
+created_at TEXT NOT NULL, read_at TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', tab_id TEXT NOT NULL DEFAULT '', cleared INTEGER NOT NULL DEFAULT 0);`
+
+const activitySchema = activityTable + `CREATE INDEX IF NOT EXISTS activity_thread ON activity(thread_id);
 CREATE INDEX IF NOT EXISTS activity_workspace_read ON activity(workspace_id,read_at);
 CREATE TABLE IF NOT EXISTS service_activity(
 id TEXT PRIMARY KEY, space_id TEXT NOT NULL, service TEXT NOT NULL, account_id TEXT NOT NULL, project_id TEXT NOT NULL, kind TEXT NOT NULL,
 context TEXT NOT NULL, item TEXT NOT NULL, actor TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, url TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1,
-created_at TEXT NOT NULL, read_at TEXT NOT NULL DEFAULT '', cleared INTEGER NOT NULL DEFAULT 0);`
+created_at TEXT NOT NULL, read_at TEXT NOT NULL DEFAULT '', cleared INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS activity_inbox_order ON activity(rtrim(created_at,'Z') DESC,id DESC) WHERE cleared=0;
+CREATE INDEX IF NOT EXISTS service_inbox_order ON service_activity(rtrim(created_at,'Z') DESC,id DESC) WHERE cleared=0;
+CREATE INDEX IF NOT EXISTS activity_waiting ON activity(kind,resolved_at) WHERE cleared=0 AND kind IN ('approval','question');
+CREATE INDEX IF NOT EXISTS service_inbox_unread ON service_activity(rtrim(created_at,'Z') DESC,id DESC) WHERE cleared=0 AND read_at='';
+CREATE INDEX IF NOT EXISTS service_inbox_related ON service_activity(account_id,service,space_id,context,item) WHERE cleared=0;`
+
+func initActivity(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var required bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('activity') WHERE name='workspace_id' AND "notnull"=1)`).Scan(&required); err != nil {
+		return err
+	}
+	if required {
+		if _, err := tx.Exec(`ALTER TABLE activity RENAME TO workspace_activity;` + activityTable + `
+    INSERT INTO activity(rowid,id,workspace_id,thread_id,kind,title,body,created_at,read_at,resolved_at,tab_id,cleared)
+    SELECT rowid,id,workspace_id,thread_id,kind,title,body,created_at,read_at,resolved_at,tab_id,cleared FROM workspace_activity;
+    DROP TABLE workspace_activity;`); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(activitySchema); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
 func seedPendingActivity(db *sql.DB) error {
 	_, err := db.Exec(`INSERT INTO activity(id,workspace_id,thread_id,kind,title,body,created_at,tab_id)
  SELECT 'approval:'||a.id,w.id,t.id,CASE WHEN a.kind='question' THEN 'question' ELSE 'approval' END,t.title,a.summary,a.created_at,'chat:'||t.id
- FROM approvals a JOIN threads t ON t.id=a.thread_id JOIN workspaces w ON w.id=t.workspace_id WHERE a.status='pending' AND a.auto_decision='' ON CONFLICT(id) DO NOTHING`)
+ FROM approvals a JOIN threads t ON t.id=a.thread_id LEFT JOIN workspaces w ON w.id=t.workspace_id WHERE (w.id IS NOT NULL OR (t.repo='' AND t.workspace_id='')) AND a.status='pending' AND a.auto_decision='' ON CONFLICT(id) DO NOTHING`)
 	return err
 }
 
@@ -53,7 +83,7 @@ type Activity struct {
 }
 
 func (s *Store) Activities() ([]Activity, error) {
-	rows, err := s.db.Query("SELECT id,workspace_id,thread_id,kind,title,body,created_at,read_at,resolved_at,tab_id,coalesce((SELECT provider FROM threads WHERE id=activity.thread_id),'') FROM activity WHERE cleared=0 AND workspace_id IN (SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE p.hidden_at IS NULL AND json_extract(w.data,'$.hiddenAt') IS NULL) ORDER BY created_at DESC,id")
+	rows, err := s.db.Query("SELECT id,coalesce(workspace_id,''),thread_id,kind,title,body,created_at,read_at,resolved_at,tab_id,coalesce((SELECT provider FROM threads WHERE id=activity.thread_id),'') FROM activity WHERE cleared=0 AND " + visibleWorkspaces + " ORDER BY created_at DESC,id")
 	if err != nil {
 		return nil, err
 	}
@@ -80,43 +110,95 @@ func (s *Store) Activities() ([]Activity, error) {
 
 func (s *Store) UnreadActivity() (int, error) {
 	var count int
-	err := s.db.QueryRow("SELECT (SELECT count(*) FROM service_activity WHERE cleared=0 AND read_at='')+count(*) FROM activity WHERE cleared=0 AND read_at='' AND workspace_id IN (SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE p.hidden_at IS NULL AND json_extract(w.data,'$.hiddenAt') IS NULL)").Scan(&count)
+	err := s.db.QueryRow("SELECT (SELECT count(*) FROM service_activity WHERE cleared=0 AND read_at='')+count(*) FROM activity WHERE cleared=0 AND read_at='' AND " + visibleWorkspaces).Scan(&count)
 	return count, err
 }
 
 func (s *Store) ChangeActivity(action string, ids []string, workspace string) error {
+	return s.ChangeActivityVersioned(action, ids, workspace, nil, "")
+}
+
+func (s *Store) ChangeActivityVersioned(action string, ids []string, workspace string, versions map[string]string, anchor string) error {
+	var boundary inboxBoundary
+	if action == "read-all" && anchor != "" {
+		var err error
+		boundary, err = parseBoundary(anchor)
+		if err != nil {
+			return err
+		}
+	}
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
 		now := formatTime(time.Now())
-		events, err := s.changeServiceActivity(tx, action, now, ids)
+		var events []model.Event
+		if action != "visit" {
+			service, args, err := activityUpdate("service_activity", action, ids, now, versions)
+			if err != nil {
+				return nil, err
+			}
+			if action == "read-all" && anchor != "" {
+				service += " AND rowid<=?"
+				args = append(args, boundary.remote)
+			}
+			result, err := tx.Exec(service, args...)
+			if err != nil {
+				return nil, err
+			}
+			events, err = s.serviceActivityChanged(tx, action, result)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if action == "visit" {
+			return s.updateActivity(tx, events, action, "UPDATE activity SET read_at=? WHERE read_at='' AND workspace_id=? AND cleared=0", now, workspace)
+		}
+		statement, args, err := activityUpdate("activity", action, ids, now, nil)
 		if err != nil {
 			return nil, err
 		}
-		query := "UPDATE activity SET read_at=?"
-		args := []any{now}
-		switch action {
-		case "read-all":
-			query += " WHERE read_at='' AND cleared=0"
-		case "visit":
-			query += " WHERE read_at='' AND workspace_id=? AND cleared=0"
-			args = append(args, workspace)
-		case "read", "unread", "clear":
-			if action == "clear" {
-				query += " , cleared=1"
-			} else if action == "unread" {
-				args[0] = ""
+		if action == "read-all" {
+			statement += " AND NOT " + pendingResponse + " AND " + visibleWorkspaces
+			if anchor != "" {
+				statement += " AND rowid<=?"
+				args = append(args, boundary.local)
 			}
-			query += " WHERE cleared=0 AND id IN (SELECT value FROM json_each(?))"
-			args = append(args, mustJSON(ids))
-		default:
-			return nil, errors.New("Unknown activity action")
 		}
-		return s.updateActivity(tx, events, action, query, args...)
+		return s.updateActivity(tx, events, action, statement, args...)
 	})
 	return err
 }
 
+func activityUpdate(table, action string, ids []string, now string, versions map[string]string) (string, []any, error) {
+	prefix := "UPDATE " + table + " SET "
+	var args []any
+	match := "cleared=0"
+	switch action {
+	case "read-all":
+		return prefix + "read_at=? WHERE read_at='' AND cleared=0", []any{now}, nil
+	case "read", "unread":
+		if action == "unread" {
+			now = ""
+		}
+		prefix += "read_at=?"
+		args = append(args, now)
+	case "clear":
+		prefix += "cleared=1"
+	case "restore":
+		prefix += "cleared=0"
+		match = "cleared=1"
+	default:
+		return "", nil, errors.New("Unknown activity action")
+	}
+	query := prefix + " WHERE " + match + " AND id IN (SELECT value FROM json_each(?))"
+	args = append(args, mustJSON(ids))
+	if len(versions) > 0 {
+		query += " AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE j.key=" + table + ".id AND j.value<>" + table + ".created_at)"
+		args = append(args, mustJSON(versions))
+	}
+	return query, args, nil
+}
+
 func (s *Store) updateActivity(tx *sql.Tx, events []model.Event, action, query string, args ...any) ([]model.Event, error) {
-	rows, err := tx.Query(query+" RETURNING workspace_id", args...)
+	rows, err := tx.Query(query+" RETURNING coalesce(workspace_id,'')", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +242,7 @@ func (s *Store) activityEvents(tx *sql.Tx, events []model.Event) ([]model.Event,
 		switch ev.Type {
 		case model.EventThreadDeleted:
 			var ws string
-			err := tx.QueryRow("DELETE FROM activity WHERE thread_id=? RETURNING workspace_id", ev.ThreadID).Scan(&ws)
+			err := tx.QueryRow("DELETE FROM activity WHERE thread_id=? RETURNING coalesce(workspace_id,'')", ev.ThreadID).Scan(&ws)
 			if errors.Is(err, sql.ErrNoRows) {
 				continue
 			}
@@ -192,7 +274,7 @@ func (s *Store) activityEvents(tx *sql.Tx, events []model.Event) ([]model.Event,
 			}
 			events = append(events, update)
 			var id string
-			if err = tx.QueryRow("SELECT workspace_id FROM activity WHERE id=?", "approval:"+approval.ID).Scan(&id); err != nil {
+			if err = tx.QueryRow("SELECT coalesce(workspace_id,'') FROM activity WHERE id=?", "approval:"+approval.ID).Scan(&id); err != nil {
 				return nil, err
 			}
 			touched[id] = true
@@ -268,17 +350,18 @@ func (s *Store) activityEvents(tx *sql.Tx, events []model.Event) ([]model.Event,
 		default:
 			continue
 		}
+		var projectless bool
 		if a.ThreadID != "" {
-			err := tx.QueryRow("SELECT coalesce(workspace_id,''),title FROM threads WHERE id=?", a.ThreadID).Scan(&a.WorkspaceID, &a.Title)
+			err := tx.QueryRow("SELECT workspace_id,title,workspace_id='' AND repo='' AND worktree='' FROM threads WHERE id=?", a.ThreadID).Scan(&a.WorkspaceID, &a.Title, &projectless)
 			if err != nil {
 				return nil, err
 			}
 			a.TabID = "chat:" + a.ThreadID
 		}
-		if a.WorkspaceID == "" {
+		if a.WorkspaceID == "" && !projectless {
 			continue
 		}
-		r, err := tx.Exec("INSERT INTO activity(id,workspace_id,thread_id,kind,title,body,created_at,tab_id) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING", a.ID, a.WorkspaceID, a.ThreadID, a.Kind, a.Title, a.Body, a.CreatedAt, a.TabID)
+		r, err := tx.Exec("INSERT INTO activity(id,workspace_id,thread_id,kind,title,body,created_at,tab_id) VALUES(?,nullif(?,''),?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING", a.ID, a.WorkspaceID, a.ThreadID, a.Kind, a.Title, a.Body, a.CreatedAt, a.TabID)
 		if err != nil {
 			return nil, err
 		}
@@ -297,6 +380,9 @@ func (s *Store) activityEvents(tx *sql.Tx, events []model.Event) ([]model.Event,
 
 func (s *Store) activityWorkspaceDots(tx *sql.Tx, events []model.Event, touched map[string]bool) ([]model.Event, error) {
 	for id := range touched {
+		if id == "" {
+			continue
+		}
 		var unread bool
 		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM activity WHERE workspace_id=? AND cleared=0 AND read_at='')", id).Scan(&unread); err != nil {
 			return nil, err

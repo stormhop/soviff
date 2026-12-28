@@ -1,7 +1,7 @@
 import { type ComponentProps, type ReactNode } from "react";
 import { X } from "lucide-react";
 import * as Radix from "radix-ui/dialog";
-import { msg } from "../i18n/use-translate";
+import { useTranslate } from "../i18n/use-translate";
 import { escapeOutsideIme } from "../lib/ime";
 import { cn } from "../lib/utils";
 import { dialogMotion, fade } from "./overlay";
@@ -39,6 +39,7 @@ export function DialogContent({
   showCloseButton?: boolean;
   initialFocus?: "cancel";
 }) {
+  const { msg } = useTranslate();
   const unlessBusy = <E extends Event>(next?: (event: E) => void) => (event: E) => {
     if (busy) event.preventDefault();
     next?.(event);

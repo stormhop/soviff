@@ -1,9 +1,10 @@
 import { LoaderCircle } from "lucide-react";
-import { msg } from "../../../shared/i18n/use-translate";
+import { msg, useTranslate } from "../../../shared/i18n/use-translate";
 import { Bone } from "../../../shared/ui/skeleton";
 import "./jira.css";
 
 export function JiraProgress({ active }: { active: boolean }) {
+  const { msg } = useTranslate();
   return active ? <div className="jira-progress" role="progressbar" aria-label={msg("Loading…")}><i /></div> : null;
 }
 

@@ -1,3 +1,4 @@
+const { demoActivity } = require("./lib/activity.cjs");
 const assert = require("node:assert/strict");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
@@ -21,7 +22,7 @@ async function run() {
       page.on("pageerror", (error) => errors.push(String(error)));
       const entries = Array.from({ length: 24 }, (_, i) => ({
         id: "activity-" + i,
-        workspaceId: "pagination",
+        workspaceId: "retry-checks",
         threadId: "",
         tabId: "",
         kind: i === 1 ? "question" : i % 4 === 0 ? "failed" : "completed",
@@ -34,7 +35,18 @@ async function run() {
         readAt: i % 2 === 0 ? "2026-12-01T10:00:00Z" : "",
         resolvedAt: "",
       }));
-      await page.route("**/api/activity/list", (route) => route.fulfill({ json: entries }));
+      if (width === 220) {
+        for (let i = 0; i < 100; i++) {
+          entries.push({
+            ...entries[1],
+            id: "waiting-" + i,
+            threadId: "chat-" + i,
+            title: "Pending question " + i,
+            createdAt: new Date(Date.now() - (24 + i) * 3600000).toISOString(),
+          });
+        }
+      }
+      demoActivity(preview, entries);
       await page.route("**/api/activity/change", (route) => {
         actions.push(route.request().postDataJSON());
         return route.fulfill({ json: true });
@@ -82,11 +94,22 @@ async function run() {
         assert.deepEqual(clipped, [], "Inbox controls at " + width + "px");
       }
       await openInbox();
+      if (width === 220) {
+        assert.deepEqual(await rail.locator(".ws-footer .inbox-wait, .ws-footer .inbox-count").allTextContents(), ["99+", "99+"]);
+      }
+      const clippedLabels = await rail.locator(".ws-footer .ws-nav-row > span").evaluateAll((labels) =>
+        labels.filter((label) => label.clientWidth < label.scrollWidth - 1).map((label) => label.innerText));
+      assert.deepEqual(clippedLabels, [], "Footer at " + width + "px");
       await page.mouse.move(0, 0);
       await page.locator('[data-workspace-layout="pagination"]').waitFor();
       await fits();
       await shot("inbox");
-      for (const id of ["activity-0", "activity-1", "activity-2"]) {
+      const question = inbox.locator('[data-activity-inbox-key="activity-1"]');
+      await question.hover();
+      assert.equal(await question.locator("[data-inbox-pick]").count(), 0);
+      assert.equal(await question.locator(".inbox-row-actions").count(), 0);
+      await question.locator(".activity-actions input").waitFor();
+      for (const id of ["activity-0", "activity-2", "activity-3"]) {
         const row = inbox.locator('[data-activity-inbox-key="' + id + '"]');
         await row.hover();
         await row.getByRole("button", { name: ru ? "Очистить" : "Clear", exact: true }).waitFor();
@@ -138,7 +161,7 @@ async function run() {
       assert.equal(actions[0].action, "read");
       assert.deepEqual(
         actions[0].ids,
-        entries.filter((entry) => !entry.readAt).map((entry) => entry.id),
+        entries.slice(0, 20).filter((entry) => !entry.readAt && entry.kind !== "question").map((entry) => entry.id),
       );
       await fits();
       await bar.getByRole("textbox").press("Escape");

@@ -90,6 +90,7 @@ func (s *codexAppSession) handleNestedAgent(child *codexChild, raw json.RawMessa
 		Kind              string                                      `json:"kind"`
 		AgentThreadID     string                                      `json:"agentThreadId"`
 		AgentPath         string                                      `json:"agentPath"`
+		Model             string                                      `json:"model"`
 		Tool              string                                      `json:"tool"`
 		Prompt            string                                      `json:"prompt"`
 		ReceiverThreadIDs []string                                    `json:"receiverThreadIds"`
@@ -116,6 +117,9 @@ func (s *codexAppSession) handleNestedAgent(child *codexChild, raw json.RawMessa
 		for id, state := range call.AgentsStates {
 			states[id] = state.Status
 		}
+	}
+	for _, id := range opened {
+		s.setAgentModel(id, call.Model)
 	}
 	title = clipStep(title)
 	if title == "" {
@@ -168,12 +172,16 @@ func codexAgentStatus(status string) (string, bool) {
 func (s *codexAppSession) collabItem(turnID, localID string, itemStatus model.ItemStatus, raw json.RawMessage) (model.Item, bool) {
 	var call struct {
 		Tool              string                                      `json:"tool"`
+		Model             string                                      `json:"model"`
 		Prompt            string                                      `json:"prompt"`
 		ReceiverThreadIDs []string                                    `json:"receiverThreadIds"`
 		AgentsStates      map[string]struct{ Status, Message string } `json:"agentsStates"`
 	}
 	_ = json.Unmarshal(raw, &call)
 	if call.Tool == "spawnAgent" {
+		for _, id := range call.ReceiverThreadIDs {
+			s.setAgentModel(id, call.Model)
+		}
 		child, replay := s.ensureChild(turnID, localID, call.Prompt, call.ReceiverThreadIDs)
 		for _, env := range replay {
 			s.handleChildNotification(codexParamsThread(env.Params), env)
@@ -209,12 +217,14 @@ func (s *codexAppSession) subAgentActivityItem(turnID, localID string, raw json.
 		Kind          string `json:"kind"`
 		AgentThreadID string `json:"agentThreadId"`
 		AgentPath     string `json:"agentPath"`
+		Model         string `json:"model"`
 	}
 	if json.Unmarshal(raw, &act) != nil || act.AgentThreadID == "" {
 		return model.Item{}, false
 	}
 	switch act.Kind {
 	case "started":
+		s.setAgentModel(act.AgentThreadID, act.Model)
 		if existing := s.childFor(act.AgentThreadID); existing != nil && existing.item.ID != localID {
 			return model.Item{}, false
 		}
@@ -481,7 +491,24 @@ func (s *codexAppSession) handleChildNotification(threadID string, env rpcEnvelo
 		}
 		s.mu.Unlock()
 		s.markChild(child)
+	case "thread/settings/updated":
+		var p struct {
+			Settings struct {
+				Model string `json:"model"`
+			} `json:"threadSettings"`
+		}
+		if json.Unmarshal(env.Params, &p) == nil {
+			s.setAgentModel(threadID, p.Settings.Model)
+		}
+	case "model/rerouted":
+		var p struct {
+			Model string `json:"toModel"`
+		}
+		if json.Unmarshal(env.Params, &p) == nil {
+			s.setAgentModel(threadID, p.Model)
+		}
 	case "thread/tokenUsage/updated":
+		s.recordAgentUsage(threadID, env.Params)
 		if nested {
 			return
 		}

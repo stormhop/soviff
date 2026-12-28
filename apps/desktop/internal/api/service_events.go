@@ -31,7 +31,7 @@ type serviceAccount struct{ service, id string }
 
 func (s serviceAccount) key() string { return s.service + ":" + s.id }
 
-func (a *API) WatchServices(ctx context.Context) {
+func (a *API) WatchServices(ctx context.Context, focused func() bool) {
 	if a.Harness.DB() == nil {
 		return
 	}
@@ -43,7 +43,7 @@ func (a *API) WatchServices(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-timer.C:
-				if err := a.pollServices(ctx, time.Now()); err != nil && ctx.Err() == nil {
+				if err := a.pollServices(ctx, time.Now(), focused); err != nil && ctx.Err() == nil {
 					log.Printf("service events: %v", err)
 				}
 				timer.Reset(serviceEventsInterval)
@@ -52,7 +52,7 @@ func (a *API) WatchServices(ctx context.Context) {
 	}()
 }
 
-func (a *API) pollServices(ctx context.Context, now time.Time) error {
+func (a *API) pollServices(ctx context.Context, now time.Time, focused func() bool) error {
 	settings, err := a.GetSettings()
 	if err != nil {
 		return err
@@ -93,7 +93,8 @@ func (a *API) pollServices(ctx context.Context, now time.Time) error {
 			continue
 		}
 		since := now.Add(-24 * time.Hour)
-		if last, ok := seen[account.key()]; ok {
+		last, initialized := seen[account.key()]
+		if initialized {
 			since = last.Add(-serviceEventsOverlap)
 			if oldest := now.Add(-7 * 24 * time.Hour); since.Before(oldest) {
 				since = oldest
@@ -123,8 +124,12 @@ func (a *API) pollServices(ctx context.Context, now time.Time) error {
 			event.SpaceID, event.Service, event.AccountID = space.ID, account.service, account.id
 			rows = append(rows, event)
 		}
-		if err := db.AddServiceEvents(rows); err != nil {
+		changes, err := db.AddServiceEvents(rows)
+		if err != nil {
 			return err
+		}
+		if initialized && len(changes) > 0 && ctx.Err() == nil {
+			a.notifyServiceEvents(ctx, changes, focused())
 		}
 		seen[account.key()] = now
 	}
@@ -134,6 +139,43 @@ func (a *API) pollServices(ctx context.Context, now time.Time) error {
 		return err
 	}
 	return db.SetSetting(serviceEventsKey, string(saved))
+}
+
+func (a *API) notifyServiceEvents(ctx context.Context, rows []store.Activity, focused bool) {
+	if a.DeliverActivity == nil {
+		return
+	}
+	settings, err := a.GetSettings()
+	if err != nil {
+		return
+	}
+	authorized := a.NotificationPermission == nil
+	for _, row := range rows {
+		if ctx.Err() != nil {
+			return
+		}
+		space := settings.Space(row.SpaceID)
+		if space.ID == "" || space.Accounts[row.Service] != row.AccountID || space.MutedEvents[row.Service] {
+			continue
+		}
+		s := settings.ForSpace(row.SpaceID)
+		if !shouldNotify(s, row.Kind, false, focused) {
+			continue
+		}
+		if !authorized {
+			status, err := a.NotificationPermission(ctx)
+			if err != nil || status != "enabled" {
+				return
+			}
+			authorized = true
+		}
+		if err := a.DeliverActivity(row, s); err != nil {
+			log.Printf("send inbox notification: %v", err)
+			if errors.Is(err, ErrNotificationsBlocked) {
+				return
+			}
+		}
+	}
 }
 
 func (a *API) serviceEventsStatus(spaceID string) (map[string]string, error) {

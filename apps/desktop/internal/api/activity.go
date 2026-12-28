@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/stormhop/soviff/apps/desktop/internal/store"
 	"log"
+	"strings"
 )
 
 var ErrNotificationsBlocked = errors.New("Allow notifications in system settings")
@@ -52,8 +53,10 @@ func (a *API) WatchActivity(ctx context.Context, focused func() bool) {
 					continue
 				}
 				active, _ := a.focusedWorkspace.Load().(string)
-				viewing := active == row.WorkspaceID && focused()
-				if viewing {
+				activeChat, _ := a.focusedChat.Load().(string)
+				viewing := focused() && (row.WorkspaceID != "" && active == row.WorkspaceID ||
+					row.WorkspaceID == "" && row.ThreadID != "" && row.ThreadID == activeChat)
+				if viewing && row.WorkspaceID != "" {
 					if e := db.ChangeActivity("visit", nil, row.WorkspaceID); e != nil {
 						log.Print(e)
 					}
@@ -62,16 +65,21 @@ func (a *API) WatchActivity(ctx context.Context, focused func() bool) {
 				if err != nil {
 					continue
 				}
-				workspace, err := db.Workspace(row.WorkspaceID)
-				if err != nil {
+				muted := false
+				if row.WorkspaceID != "" {
+					workspace, err := db.Workspace(row.WorkspaceID)
+					if err != nil {
+						continue
+					}
+					project, err := db.Project(workspace.ProjectID)
+					if err != nil {
+						continue
+					}
+					settings = settings.ForSpace(project.SpaceID)
+					muted = workspace.IsMuted
+				} else if row.ThreadID == "" {
 					continue
 				}
-				project, err := db.Project(workspace.ProjectID)
-				if err != nil {
-					continue
-				}
-				settings = settings.ForSpace(project.SpaceID)
-				muted := workspace.IsMuted
 				if row.ThreadID != "" {
 					muted, err = db.ThreadNotificationsMuted(row.ThreadID, muted)
 				}
@@ -91,6 +99,9 @@ func (a *API) WatchActivity(ctx context.Context, focused func() bool) {
 func shouldNotify(s AppSettings, kind string, muted, viewing bool) bool {
 	if !s.NotificationsEnabled || muted || s.SuppressWhileFocused && viewing {
 		return false
+	}
+	if strings.HasPrefix(kind, "service.") {
+		return s.NotifyServices && (kind != "service.checks.failed" || s.NotifyChecks)
 	}
 	switch kind {
 	case "question", "approval":
