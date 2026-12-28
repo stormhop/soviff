@@ -548,7 +548,7 @@ export function TeamWorkers(props: Props) {
                 >
                   <Info />
                 </Button>
-                <DropdownMenu>
+                <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <Button
                       variant="ghost-muted"

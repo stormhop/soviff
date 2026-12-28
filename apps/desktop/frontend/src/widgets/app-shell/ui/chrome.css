@@ -158,6 +158,16 @@
   background: var(--workspace-line);
   pointer-events: none;
 }
+.shell-attention {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--agent-question);
+  box-shadow: 0 0 0 2px var(--workspace-side);
+}
 .workspace-titlebar .shell-titlebar {
   background: var(--workspace-side);
 }

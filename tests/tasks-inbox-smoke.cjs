@@ -1,4 +1,4 @@
-const { chooseSource, connectSpaces, pickFilter, splitReviews, switchSpace } = require("./lib/task-navigation.cjs");
+const { emptyMergeCard, chooseSource, connectSpaces, pickFilter, splitReviews, switchSpace } = require("./lib/task-navigation.cjs");
 const assert = require("node:assert/strict");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
@@ -255,7 +255,9 @@ async function run() {
                       ]),
                 ],
               }
-            : true;
+            : op.endsWith("card")
+              ? emptyMergeCard
+              : true;
       if (op.endsWith("thread")) {
         assert.equal(body.account.siteId, "work");
         if (body.action === "resolve") {

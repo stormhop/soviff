@@ -1,3 +1,5 @@
+import { isAbsoluteFilePath } from "../../../../shared/lib/local-path";
+
 export function formatNativeChatFileReference(path: string) {
   const plain = !/[\s@]|^["']/.test(path);
   if (plain) return "@" + path;
@@ -48,4 +50,17 @@ export function removeImageReferenceToken(
         : full;
     });
   return stripped.trim() === "" ? "" : stripped;
+}
+
+export function shortenStoredReferences(
+  text: string,
+  attachments: { kind: string; path?: string; label?: string }[] = [],
+) {
+  return attachments.reduce(
+    (result, { kind, path, label }) =>
+      (kind === "file" || kind === "folder") && label && isAbsoluteFilePath(path)
+        ? result.replaceAll(formatNativeChatFileReference(path!), () => formatNativeChatFileReference(label))
+        : result,
+    text,
+  );
 }

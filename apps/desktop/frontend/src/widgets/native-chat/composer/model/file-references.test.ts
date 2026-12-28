@@ -5,6 +5,7 @@ import {
   formatNativeChatImageReference,
   mentionedFileTokens,
   promptTokens,
+  shortenStoredReferences,
   removeImageReferenceToken,
 } from "./file-references";
 
@@ -44,4 +45,13 @@ it("removes and renumbers image references cleanly", () => {
   expect(removeImageReferenceToken("[Image #1] [Image #2] ", 1)).toBe(
     "[Image #1] ",
   );
+});
+
+it("shows a stored attachment by name in a sent message", () => {
+  const path = "/Users/me/Library/Application Support/Soviff/chat-attachments/0ef6/report (1).pdf";
+  const text = "Check " + formatNativeChatFileReference(path) + " and @src/app.ts";
+  expect(shortenStoredReferences(text, [
+    { kind: "file", path, label: "report (1).pdf" },
+    { kind: "file", path: "src/app.ts", label: "app.ts" },
+  ])).toBe('Check @"report (1).pdf" and @src/app.ts');
 });

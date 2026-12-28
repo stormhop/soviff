@@ -68,6 +68,7 @@ type SessionConfig struct {
 	PromptSuggestions  func() bool
 	Binary             string
 	Scenario           string
+	Instructions       string
 	SessionEnvironment func() []string
 	OnIdleExit         func()
 	OnSessionReady     func()

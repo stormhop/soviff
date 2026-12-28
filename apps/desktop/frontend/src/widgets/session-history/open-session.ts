@@ -5,35 +5,36 @@ import type { Project, Workspace } from "../../entities/workspace/model/generate
 import { reduceWorkspaces } from "../../entities/workspace/model/workspaces-store";
 import { api } from "../../shared/api/client";
 import { queryClient } from "../../shared/api/query-client";
-import { wakeWorkspaces } from "../../shared/api/workspaces";
+import { listWorkspaces, wakeWorkspaces, workspaceSnapshot } from "../../shared/api/workspaces";
 import { msg } from "../../shared/i18n/use-translate";
 import { openSidebarTab } from "../right-sidebar/tabs";
 import type { AgentSession } from "./session-library";
 
+const usable = (workspace: Workspace) =>
+  !workspace.isArchived &&
+  !workspace.isSleeping &&
+  !workspace.prunable &&
+  !workspace.pathUnavailable &&
+  !workspace.archivedCheckout &&
+  workspace.setupState !== "creating";
+
 export async function ensureOwner(workspaceId: string) {
   if (!workspaceId)
     throw new Error(msg("The original workspace is unavailable."));
-  let available = await api<Workspace[]>("workspaces/list", {});
+  let available = await workspaceSnapshot(workspaceId);
   let workspace = available.find((item) => item.id === workspaceId);
-  if (!workspace || workspace.isArchived) {
-    await api("workspace/restore", { id: workspaceId });
-    available = await api<Workspace[]>("workspaces/list", {});
+  if (!workspace || !usable(workspace)) {
+    if (!workspace || workspace.isArchived)
+      await api("workspace/restore", { id: workspaceId });
+    available = await listWorkspaces();
     workspace = available.find((item) => item.id === workspaceId);
+    if (workspace?.isSleeping) {
+      await wakeWorkspaces([workspaceId]);
+      available = await listWorkspaces();
+      workspace = available.find((item) => item.id === workspaceId);
+    }
   }
-  if (workspace?.isSleeping) {
-    await wakeWorkspaces([workspaceId]);
-    available = await api<Workspace[]>("workspaces/list", {});
-    workspace = available.find((item) => item.id === workspaceId);
-  }
-  if (
-    !workspace ||
-    workspace.isArchived ||
-    workspace.isSleeping ||
-    workspace.prunable ||
-    workspace.pathUnavailable ||
-    workspace.archivedCheckout ||
-    workspace.setupState === "creating"
-  )
+  if (!workspace || !usable(workspace))
     throw new Error(msg("The original workspace is unavailable."));
   if (!useProjectsStore.getState().byId[workspace.projectId])
     reduceProjects([], await api<Project[]>("projects/list"));

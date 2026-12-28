@@ -183,6 +183,14 @@ func TestGitLabCommandsForAgents(t *testing.T) {
 		t.Fatal(last)
 	}
 	f.fail("invalid_argument", "GitLab", "mr-create", true, orchestration.Flags{"title": "Fix", "base": "fix"})
+	snap, err := f.h.GetThread(f.caller)
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := f.h.connectedServices(f.h.currentAppSettings(), snap.Thread)
+	if !strings.Contains(note, `"$SOVIFF_CLI_COMMAND" skills get gitlab`) || strings.Contains(note, "GitHub") || strings.Contains(note, "Jira") {
+		t.Fatalf("services note = %q", note)
+	}
 }
 
 func TestGitHubCommandsForAgents(t *testing.T) {

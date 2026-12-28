@@ -903,12 +903,15 @@ function compactIdleHistory(snapshot: ThreadSnapshot) {
   const items = snapshot.items.slice();
   let bytes = size;
   let changed = false;
-  for (let i = 0; i < items.length - 1 && bytes > budget; i++) {
+  const message = (item: Item) => item.kind === "user_message" || item.kind === "assistant_message";
+  const older = items.slice(0, -1).map((_, i) => i);
+  for (const i of [...older.filter((i) => !message(items[i])), ...older.filter((i) => message(items[i]))]) {
+    if (bytes <= budget) break;
     const item = items[i];
     if (item.preview || item.status === "in_progress") continue;
-    const text = (item.payload as { text?: string })?.text;
+    const { text, phase } = (item.payload ?? {}) as { text?: string; phase?: string };
     const excerpt = typeof text === "string" ? Array.from(text.slice(0, 192)).join("") : "";
-    const preview = { ...item, preview: true, payload: { text: excerpt } };
+    const preview = { ...item, preview: true, payload: { text: excerpt, ...(phase && { phase }) } };
     const saved = historyBytes(item) - historyBytes(preview);
     if (saved <= 0) continue;
     bytes -= saved;
@@ -1293,7 +1296,7 @@ function sliceHistory(snapshot: ThreadSnapshot, start: number, end?: number): Th
 }
 
 const recentItems = 800;
-const historyBudget = 3 * recentItems;
+export const historyBudget = 12 * recentItems;
 
 function limitHistory(snapshot: ThreadSnapshot, direction?: "forward" | "backward") {
   const size = snapshot.items.length;

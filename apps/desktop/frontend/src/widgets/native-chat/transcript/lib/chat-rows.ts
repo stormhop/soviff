@@ -31,7 +31,7 @@ export function estimateChatRow(row: ChatRow, width: number) {
   );
   let lines = 0;
   for (const line of row.text.slice(0, 8000).split("\n"))
-    lines += Math.max(1, Math.ceil(line.length / chars));
+    lines += line ? Math.ceil(line.length / chars) : 0.5;
   return Math.min(
     1600,
     Math.max(

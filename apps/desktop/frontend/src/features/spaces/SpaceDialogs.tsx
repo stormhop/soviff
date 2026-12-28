@@ -227,7 +227,7 @@ function CreateForm({ projectIds = [] }: { projectIds?: string[] }) {
   const client = useQueryClient();
   const spaces = useSpaces();
   const { all } = useConnections();
-  const [space, setSpace] = useState(() => newSpace(spaces.length));
+  const [space, setSpace] = useState(() => newSpace(spaces));
   const { busy, error, run } = useAction();
   const save = () => run(async () => {
     const accounts = Object.entries(space.accounts ?? {});

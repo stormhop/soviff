@@ -140,7 +140,7 @@ async function smoke(engine) {
         el.scrollHeight - el.scrollTop - el.clientHeight < 2
       );
     });
-    const messages = log.locator(".session-transcript-message p");
+    const messages = log.locator(".session-transcript-text");
     assert.equal(await messages.count(), 50);
     assert.equal(await messages.first().textContent(), "Prompt 51");
     await log.evaluate((el) => (el.scrollTop = 0));

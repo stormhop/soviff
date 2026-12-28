@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -69,6 +70,10 @@ func (s *Service) FinishTeamWorker(ctx context.Context, thread, output string) e
 		f["verdict"] = status
 	}
 	_, err = s.send(ctx, "send", thread, Record{"id": d.str("runId"), "coordinator": d.str("coordinator")}, f)
+	var failure *Failure
+	if errors.As(err, &failure) && failure.Message == reviewOutdated && s.recheckReview(ctx, d) {
+		err = nil
+	}
 	if err == nil && s.host.Changed != nil {
 		s.host.Changed()
 	}

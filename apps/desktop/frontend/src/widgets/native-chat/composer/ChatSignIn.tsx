@@ -75,7 +75,7 @@ function SignInStrip({
         )}
       </span>
       {start ? (
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
           <div className="flex shrink-0 items-stretch overflow-hidden rounded-md border border-muted-foreground/75 bg-background shadow-xs dark:border-muted-foreground/60 dark:bg-input/30">
             <Button
               size="sm"

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
 	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
 )
 
@@ -46,8 +47,8 @@ func readRecords[T any](db catalogReader, query string, args ...any) ([]T, error
 	return list, rows.Err()
 }
 
-const everyWorkspaceSelect = `SELECT json_set(w.data,'$.status',CASE (SELECT max(CASE status WHEN 'waiting_approval' THEN 5 WHEN 'paused' THEN 5 WHEN 'running' THEN 4 WHEN 'starting' THEN 4 WHEN 'failed' THEN CASE WHEN COALESCE((SELECT seq FROM thread_attention WHERE thread_id=threads.id),0)>COALESCE((SELECT seq FROM thread_reads WHERE thread_id=threads.id),0) THEN 3 ELSE 2 END WHEN 'completed' THEN 2 ELSE 1 END) FROM threads WHERE workspace_id=w.id AND archived=0) WHEN 5 THEN 'needs' WHEN 4 THEN 'working' WHEN 3 THEN 'failed' WHEN 2 THEN 'done' ELSE 'idle' END) FROM workspaces w JOIN projects owner ON owner.id=w.project_id AND owner.hidden_at IS NULL`
-const workspaceSelect = everyWorkspaceSelect + ` AND json_extract(w.data,'$.hiddenAt') IS NULL`
+var everyWorkspaceSelect = `SELECT json_set(w.data,'$.status',CASE (SELECT max(CASE status WHEN 'waiting_approval' THEN 5 WHEN 'paused' THEN 5 WHEN 'running' THEN 4 WHEN 'starting' THEN 4 ELSE CASE WHEN ` + orchestration.NeedsDecision("threads.id") + ` THEN 5 ELSE CASE status WHEN 'failed' THEN CASE WHEN COALESCE((SELECT seq FROM thread_attention WHERE thread_id=threads.id),0)>COALESCE((SELECT seq FROM thread_reads WHERE thread_id=threads.id),0) THEN 3 ELSE 2 END WHEN 'completed' THEN 2 ELSE 1 END END END) FROM threads WHERE workspace_id=w.id AND archived=0) WHEN 5 THEN 'needs' WHEN 4 THEN 'working' WHEN 3 THEN 'failed' WHEN 2 THEN 'done' ELSE 'idle' END) FROM workspaces w JOIN projects owner ON owner.id=w.project_id AND owner.hidden_at IS NULL`
+var workspaceSelect = everyWorkspaceSelect + ` AND json_extract(w.data,'$.hiddenAt') IS NULL`
 
 func (s *Store) Projects() ([]model.Project, error) {
 	return readRecords[model.Project](s.db, "SELECT data FROM projects WHERE hidden_at IS NULL ORDER BY sort_order,added_at,id")
@@ -363,7 +364,7 @@ func (s *Store) workspaceThreadEvents(tx *sql.Tx, events []model.Event) ([]model
 }
 
 func (s *Store) withWorkspaceStatus(tx *sql.Tx, threadID string, change func() ([]model.Event, error)) ([]model.Event, error) {
-	const query = workspaceSelect + " WHERE w.id=(SELECT workspace_id FROM threads WHERE id=?)"
+	query := workspaceSelect + " WHERE w.id=(SELECT workspace_id FROM threads WHERE id=?)"
 	before, err := readRecord[model.Workspace](tx.QueryRow(query, threadID))
 	missing := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !missing {

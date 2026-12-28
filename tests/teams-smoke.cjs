@@ -314,7 +314,7 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
     });
     await page.route("**/api/orchestration/team-stats", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 300));
-      await route.continue();
+      await route.continue().catch(() => undefined);
     });
     await dock.getByRole("button", { name: "Run statistics" }).click();
     const metrics = page
@@ -570,7 +570,10 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
       reviewScenario,
       JSON.stringify(finish("Verified order", "approved")) + "\n",
     );
+    const attention = page.locator('.ws-sidebar [role=img][aria-label="Needs attention"]:visible').first();
+    await attention.waitFor();
     await dock.getByRole("button", { name: "Send back for fixes" }).click();
+    await attention.waitFor({ state: "detached" });
     await dock.getByText("Review passed 1/1").waitFor({ timeout: 20000 });
     const rechecked = await list();
     assert.equal(rechecked.length, 4);

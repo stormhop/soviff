@@ -1,7 +1,18 @@
 import {
   BookOpen,
+  Bot,
   Briefcase,
+  Building2,
+  Camera,
+  Car,
+  ChartColumn,
+  Clapperboard,
+  Cloud,
   Code,
+  Coffee,
+  Cpu,
+  Database,
+  Dumbbell,
   FlaskConical,
   Gamepad2,
   Globe,
@@ -9,8 +20,21 @@ import {
   Heart,
   House,
   Layers,
+  Leaf,
+  Music,
+  Palette,
+  PenLine,
+  Plane,
+  Puzzle,
   Rocket,
+  Shield,
+  ShoppingCart,
+  SquareTerminal,
   Star,
+  Trophy,
+  Users,
+  Wallet,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import type { Space } from "../../session/model/generated";
@@ -30,10 +54,43 @@ export const spaceIcons: Record<string, LucideIcon> = {
   game: Gamepad2,
   heart: Heart,
   star: Star,
+  building: Building2,
+  users: Users,
+  chart: ChartColumn,
+  wallet: Wallet,
+  cart: ShoppingCart,
+  shield: Shield,
+  terminal: SquareTerminal,
+  database: Database,
+  cloud: Cloud,
+  bot: Bot,
+  cpu: Cpu,
+  wrench: Wrench,
+  palette: Palette,
+  camera: Camera,
+  music: Music,
+  film: Clapperboard,
+  pen: PenLine,
+  puzzle: Puzzle,
+  trophy: Trophy,
+  sport: Dumbbell,
+  coffee: Coffee,
+  leaf: Leaf,
+  plane: Plane,
+  car: Car,
+};
+
+export const spaceColors: Record<string, string> = {
+  ...statusColors,
+  orange: "var(--space-orange)",
+  lime: "var(--space-lime)",
+  teal: "var(--space-teal)",
+  cyan: "var(--space-cyan)",
+  magenta: "var(--space-magenta)",
 };
 
 export function SpaceIcon({ space, className }: { space?: Pick<Space, "icon" | "color">; className?: string }) {
   const Icon = spaceIcons[space?.icon ?? ""] ?? Layers;
-  const color = statusColors[space?.color as keyof typeof statusColors] ?? statusColors.neutral;
+  const color = spaceColors[space?.color ?? ""] ?? spaceColors.neutral;
   return <Icon aria-hidden="true" className={cn("size-3.5 shrink-0", className)} style={{ color }} />;
 }

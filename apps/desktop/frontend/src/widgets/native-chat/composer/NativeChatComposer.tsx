@@ -50,6 +50,7 @@ import { NativeChatDictationButton } from "./NativeChatDictationButton";
 import { PermissionPicker } from "./PermissionPicker";
 import type { NativeChatComposerProps } from "./model/types";
 import "./composer.css";
+import { useDelayed } from "../../../shared/lib/use-delayed";
 
 export function NativeChatComposer(props: NativeChatComposerProps) {
   const language = useLanguage();
@@ -175,6 +176,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
         return [formatNativeChatFileReference(ref), ref] as const;
       }),
   );
+  const attachingSlowly = useDelayed(!!attaching);
   const imageAttachments = attachments.filter((a) => a.kind === "image");
   const previews = imageAttachments.flatMap((image, index) =>
     image.previewUrl ? [{ itemId: image.id, index, name: image.label, src: image.previewUrl }] : [],
@@ -608,7 +610,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
               }}
             />
 
-            {attaching && (
+            {attachingSlowly && (
               <div role="status" className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground">
                 <Loader2 className="size-3 animate-spin" />{msg("Attaching files…")}
               </div>

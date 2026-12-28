@@ -124,8 +124,8 @@ func (s *Service) send(ctx context.Context, cmd, caller string, run Record, f Fl
 						return nil, Fail("fingerprint_unavailable", "Cannot verify the implementation version under review")
 					}
 					resultFingerprint, e = s.host.Fingerprint(teamDispatch.str("dispatchWorkspace"))
-					if e != nil || impl.str("fingerprintResult") == "" || resultFingerprint != impl.str("fingerprintResult") {
-						return nil, Fail("review_stale", "The implementation changed after this review was assigned")
+					if e != nil || impl.str("fingerprintResult") == "" || workingTree(resultFingerprint) != workingTree(impl.str("fingerprintResult")) {
+						return nil, Fail("review_stale", reviewOutdated)
 					}
 				}
 			} else if role == "implementation" || role == "research" {

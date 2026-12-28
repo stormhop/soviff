@@ -201,6 +201,7 @@ type Thread struct {
 	UpdatedAt                 time.Time      `json:"updatedAt"`
 	NotificationsMuted        *bool          `json:"notificationsMuted,omitempty"`
 	Unread                    bool           `json:"unread,omitempty"`
+	NeedsDecision             bool           `json:"needsDecision,omitempty"`
 	Archived                  bool           `json:"archived,omitempty"`
 	QueuePaused               bool           `json:"queuePaused,omitempty"`
 	QueuePauseReason          string         `json:"queuePauseReason,omitempty"`

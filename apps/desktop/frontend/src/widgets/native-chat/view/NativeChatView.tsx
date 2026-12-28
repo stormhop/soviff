@@ -1664,7 +1664,7 @@ export function NativeChatView({
                 </button>
               </Hint>
             )}
-            <DropdownMenu>
+            <DropdownMenu modal={false}>
               <Hint label={msg("Chat settings")}>
                 <DropdownMenuTrigger asChild>
                   <button aria-label={msg("Chat settings")}>

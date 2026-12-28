@@ -139,6 +139,11 @@ async function smoke(browserType, name) {
     const coldDiff = page.locator('.file-editor[data-file-diff="src/long-file.go"]');
     await coldDiff.locator(".modified .view-line").filter({ hasText: "func Work4100() int { return 4101 }" }).waitFor();
     const coldDiffOpenMs = Date.now() - diffStart;
+    assert.equal(
+      await page.locator("head style").evaluateAll((sheets) => sheets.filter((sheet) => sheet.textContent.includes("ghost-text")).length),
+      0,
+      "Monaco must not add a style sheet for each editor",
+    );
     await page.getByRole("tab", { name: "README.md", exact: true }).click();
     const diffTab = page.locator('.workspace-tab[data-kind="diff"]').getByRole("tab", { name: "long-file.go", exact: true });
     await diffTab.click();

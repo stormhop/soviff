@@ -15,7 +15,7 @@ export function PermissionPicker({ mode, modes, provider, onSelect, focusCompose
   const focus = usePickerFocus(focusComposer);
   const selected = approvalModeInfo(mode, provider);
   const menuModes = modes.filter((key) => key !== "own");
-  return <DropdownMenu open={open} onOpenChange={setOpen}>
+  return <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
     <Tooltip>
       <TooltipTrigger asChild>
         <DropdownMenuTrigger asChild disabled={disabled}>

@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
-const { connectSpaces } = require("./lib/task-navigation.cjs");
+const { emptyMergeCard, connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
   const preview = await startTempPreview("soviff-events-", process.env, { fixture: "demo" });
@@ -45,7 +45,7 @@ async function smoke() {
     await page.route("**/api/integrations/status", (r) => r.fulfill({ json: { github: {}, gitlab: {}, jira } }));
     await page.route("**/api/integrations/events-status", (r) => r.fulfill({ json: { GitLab: "No access" } }));
     await page.route("**/api/hosted/source", (r) => r.fulfill({ json: "GitLab" }));
-    await page.route("**/api/hosted/inbox**", (r) => r.fulfill({ json: r.request().url().endsWith("/inbox") ? rows : r.request().url().endsWith("/detail") ? { headRefName: "b0", comments: [], checks: [], reviewers: [], approvals: 0 } : r.request().url().endsWith("/pipelines") ? { pipelines: [], hasMore: false } : [] }));
+    await page.route("**/api/hosted/inbox**", (r) => r.fulfill({ json: r.request().url().endsWith("/inbox") ? rows : r.request().url().endsWith("/detail") ? { headRefName: "b0", comments: [], checks: [], reviewers: [], approvals: 0 } : r.request().url().endsWith("/card") ? emptyMergeCard : r.request().url().endsWith("/pipelines") ? { pipelines: [], hasMore: false } : [] }));
 
     await page.goto(preview.url);
     const footer = page.locator(".ws-footer");

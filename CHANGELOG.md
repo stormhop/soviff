@@ -20,6 +20,8 @@
 - Settings → MCP servers finds the servers already set up in Codex, Claude Code, Antigravity, Gemini CLI, Cursor, Windsurf, Claude Desktop, VS Code and your projects. Add one and it works in every agent. Soviff checks the connection and lists the server's tools. Remote HTTP and SSE servers can be added too.
 - A GitLab merge request shows reactions and who left them, the latest pipeline with its stages and artifacts, and why it cannot be merged. The side panel has assignees, reviewers, linked issues, time tracking and participants, and marks people who cannot merge. You can react and change assignees and reviewers.
 - Activity inbox shows new comments, mentions, review requests, assignments, failed checks, merges and Jira status changes from the services of your spaces. Filter events by source, or turn them off for a service in a space.
+- See what agents do in every space without switching. Spaces where an agent works, needs you, failed or has a new result appear beside the current one at the top of the sidebar. Point at a space to see its chats and open one. Spaces that do not fit are behind +N, and a hidden sidebar shows a dot when an agent needs you.
+- 24 more icons and 5 more colors for spaces. Two spaces cannot have the same icon in the same color, and a new space gets a free combination.
 
 ### Changed
 
@@ -27,12 +29,15 @@
 - The All projects view is gone. Search and Activity inbox still cover every space and show which one a result belongs to.
 - Permission for agents to change Jira, GitLab and GitHub is set for each space.
 - Sidebar menus no longer repeat each other. New groups are in the + menu, new spaces are in the space switcher, and lines show which projects belong to a group.
+- A new failure shows ahead of running chats on projects and Jira cards. After you read the failed chat, running work shows first again.
 
 - Assignees, reviewers, labels and participants of a merge request line up in two columns when the panel is narrow. Fields without a value are hidden there.
 - My work in Jira gives the whole width to the week. Issues are picked in the Log time window, so the separate issue list is gone.
 
 ### Fixed
 
+- The log of a session from another app shows formatted replies with tables and code, without internal Codex markup.
+- Chats open from History right away. Before, every click waited until Git had checked all your projects.
 - Projects in a group no longer show through the project name that stays at the top of the sidebar while you scroll.
 - Drop-down lists scroll with the wheel and a scrollbar, and no longer move by themselves when the pointer rests near an edge.
 - The week in My work no longer has a needless horizontal scrollbar, and the Log time button fits on weekends.
@@ -54,6 +59,18 @@
 - Files and folders can be renamed when only the letter case changes on macOS.
 - Duplicating a folder copies its symbolic links, and a failed copy leaves nothing behind.
 - Chat search shows the text around the match for words with capital letters in Russian and other languages.
+- Removing the open project keeps you in the same space instead of opening a project from another one.
+- Opening a diff no longer stalls the window when several long chats are open.
+- Menus in the sidebar and in chats open faster, and switching spaces is smoother.
+- Scrolling up in a chat with long agent turns no longer jumps or fills the screen with “Loading message…”.
+- The window prepares its memory when you return to it after a break, so the first click is less likely to freeze when the Mac is low on memory.
+- A team review no longer stops when files in the workspace change while it runs. The reviewer checks the new version in the same chat. Committing or staging the reviewed files does not restart it.
+- A chat asks for attention in the sidebar and tabs when its team waits for your decision, such as requested changes or an interrupted review.
+- Antigravity accepts pasted images and shows them above the message field, like other agents. Pasting an image no longer makes the message field jump.
+- Files attached to a sent message are shown by name instead of their full path.
+- Antigravity knows which GitHub, GitLab and Jira accounts are connected in the space and uses them instead of asking you to sign in to `glab`.
+- Links to files in chat are highlighted with the rest of the text, and you can select part of a link without opening it.
+- Text typed right after sending a message stays on the first line, and the message field keeps the focus.
 
 ## [0.1.2] - 2026-12-25
 

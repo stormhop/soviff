@@ -4,7 +4,7 @@ import { ChevronDown, Clock, Flag, LoaderCircle, MessageSquare } from "lucide-re
 import type { Thread } from "../../../entities/session/model/types";
 import { msg } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
-import { SidebarStatus, sidebarState, statusPriority } from "../../../widgets/sidebar/ui/SidebarStatus";
+import { SidebarStatus, topChatState } from "../../../widgets/sidebar/ui/SidebarStatus";
 import { jiraApi } from "./api";
 import { daysSince, groupIssuesByLane } from "./helpers";
 import { sameIssue, type JiraIssueTarget } from "./issue-data";
@@ -22,8 +22,7 @@ export type JiraIssueActions = {
 type Drag = { issue: JiraIssue; lane: string; column: number; transitions?: JiraTransition[] };
 
 export function ChatBadge({ chats }: { chats: readonly Thread[] }) {
-  const state = chats.map((chat) => sidebarState(chat.status, chat.unread))
-    .sort((a, b) => statusPriority(b) - statusPriority(a))[0];
+  const state = topChatState(chats);
   return (
     <span className="flex shrink-0 items-center gap-1.5">
       {state !== "idle" ? <SidebarStatus state={state} /> : <MessageSquare className="size-3" />}

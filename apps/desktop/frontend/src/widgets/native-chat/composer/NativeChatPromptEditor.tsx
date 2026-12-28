@@ -102,7 +102,22 @@ export function NativeChatPromptEditor({ value, placeholder, onChange, disabled,
     };
     return () => { insertTextRef.current = null; };
   }, [editor, disabled, insertTextRef]);
-  useLayoutEffect(() => { editor?.setEditable(!disabled, false); }, [editor, disabled]);
+  const refocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const { dom } = editor.view;
+    if (disabled) {
+      if (editor.isEditable) refocus.current = document.activeElement === dom;
+      editor.setEditable(false, false);
+      return;
+    }
+    editor.setEditable(true, false);
+    if (!refocus.current) return;
+    refocus.current = false;
+    const focused = document.activeElement;
+    const anchor = document.getSelection()?.anchorNode;
+    if (focused === dom || (focused === document.body && (!anchor || dom.contains(anchor)))) editor.view.focus();
+  }, [editor, disabled]);
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed || editor.view.composing) return;
     if (editor.getText({ blockSeparator: "\n" }) === value) {

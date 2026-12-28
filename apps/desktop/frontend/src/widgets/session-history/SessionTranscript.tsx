@@ -11,6 +11,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../shared/ui/dialog";
+import { DetachedTranscript } from "../native-chat/images/ChatGallery";
+import { MarkdownContent } from "../native-chat/transcript/MarkdownContent";
+import "../native-chat/transcript/transcript.css";
 import "./transcript.css";
 
 function roleLabel(value: string) {
@@ -30,7 +33,7 @@ const TranscriptPage = memo(function TranscriptPage({
   messages: LogMessage[];
 }) {
   return (
-    <>
+    <DetachedTranscript.Provider value>
       {messages.map((message, index) => (
         <div
           key={index}
@@ -38,10 +41,12 @@ const TranscriptPage = memo(function TranscriptPage({
           data-role={message.role.toLowerCase()}
         >
           <strong>{roleLabel(message.role)}</strong>
-          <p>{message.text}</p>
+          <div className="session-transcript-text">
+            {message.role.toLowerCase() === "assistant" ? <MarkdownContent text={message.text} /> : <p>{message.text}</p>}
+          </div>
         </div>
       ))}
-    </>
+    </DetachedTranscript.Provider>
   );
 });
 
@@ -142,7 +147,7 @@ export function SessionTranscript({
         </div>
         <div
           ref={scrollRef}
-          className="session-transcript-log"
+          className="session-transcript-log native-chat-appearance"
           role="log"
           aria-label={msg("Session transcript")}
           aria-busy={messages.isFetching}

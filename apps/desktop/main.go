@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/api"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
@@ -172,6 +173,13 @@ func main() {
 	for _, event := range []events.WindowEventType{events.Common.WindowRuntimeReady, events.Common.WindowFullscreen, events.Common.WindowUnFullscreen} {
 		window.OnWindowEvent(event, syncFullscreen)
 	}
+	memory := &webMemory{}
+	window.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { memory.blur(time.Now()) })
+	window.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
+		if memory.focus(time.Now()) {
+			wakeWebMemory(window)
+		}
+	})
 	configureNotifications(srv, app, window, notificationService)
 	activityCtx, stopActivity := context.WithCancel(context.Background())
 	defer stopActivity()

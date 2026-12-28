@@ -80,8 +80,13 @@ function monacoDiff() {
   return {
     name: "monaco-diff",
     transform: {
-      filter: { id: /\/monaco-editor\/esm\/vs\/editor\/browser\/widget\/diffEditor\/(?:components\/diffEditorViewZones\/diffEditorViewZones|utils\/editorGutter)\.js(?:\?.*)?$/ },
+      filter: { id: /\/monaco-editor\/esm\/vs\/editor\/(?:browser\/widget\/diffEditor\/(?:components\/diffEditorViewZones\/diffEditorViewZones|utils\/editorGutter)|contrib\/inlineCompletions\/browser\/view\/inlineCompletionsView)\.js(?:\?.*)?$/ },
       handler(source: string, id: string) {
+        if (id.includes("/inlineCompletionsView.js")) {
+          const sheet = "this._register(createStyleSheetFromObservable(derived(";
+          if (!source.includes(sheet)) throw new Error("Check Monaco ghost text styles after upgrading");
+          return source.replace(sheet, "void ((derived(");
+        }
         if (id.includes("/utils/editorGutter.js")) {
           const reset = "reset(this._domNode);";
           if (!source.includes(reset) || !source.includes("view.gutterItemView.dispose()"))

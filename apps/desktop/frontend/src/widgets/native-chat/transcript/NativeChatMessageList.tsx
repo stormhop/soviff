@@ -100,6 +100,7 @@ import { NativeChatSubagentRow } from "./NativeChatSubagentRow";
 import { NativeChatSubagentPanel } from "./NativeChatSubagentPanel";
 import { useSubagentPanelStore } from "../model/subagent-panel-store";
 import { subagentView, type SubagentView } from "./lib/subagent-view";
+import { shortenStoredReferences } from "../composer/model/file-references";
 
 function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
@@ -209,7 +210,7 @@ type TimelineBlock =
       detail?: string;
     }
   | { kind: "subagent"; id: string; data: SubagentView }
-  | { kind: "history"; id: string; text: string }
+  | { kind: "history"; id: string; text: string; activity: boolean }
   | { kind: "approval"; approval: Approval }
   | { kind: "turn"; id: string }
   | {
@@ -277,6 +278,7 @@ type TurnStatusEntry = {
 type RenderEntry = TimelineEntry | TurnStatusEntry;
 
 const FOLDED_KINDS = new Set(["thinking", "tools", "assistant", "status"]);
+const STANDALONE_ITEMS = new Set(["subagent", "plan", "error", "handoff"]);
 
 function buildBlocks(items: Item[], approvals: Approval[]): TimelineBlock[] {
   const blocks: TimelineBlock[] = [];
@@ -295,7 +297,8 @@ function buildBlocks(items: Item[], approvals: Approval[]): TimelineBlock[] {
       it.kind !== "user_message" &&
       it.kind !== "assistant_message"
     ) {
-      blocks.push({ kind: "history", id: it.id, text: "" });
+      if (it.kind !== "checkpoint" && it.kind !== "approval")
+        blocks.push({ kind: "history", id: it.id, text: "", activity: !STANDALONE_ITEMS.has(it.kind) });
       continue;
     }
     if (it.kind === "user_message") {
@@ -632,7 +635,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
         if (earlier.length) response.earlier = earlier.reverse();
       }
       const isActivity = (block: TimelineEntry, b: number) =>
-        (b < firstAnswer || b > answer) && FOLDED_KINDS.has(block.kind);
+        (b < firstAnswer || b > answer) && (FOLDED_KINDS.has(block.kind) || (block.kind === "history" && block.activity));
       const folding = !liveActivity && turnBlocks.some(isActivity);
       const foldId = folding ? `turn-fold-${turn.id}` : undefined;
       const showStatus =
@@ -1251,7 +1254,7 @@ const MessageBlock = memo(function MessageBlock({
             </details>
           )}
           <NativeChatUserMessageBody
-            text={body}
+            text={shortenStoredReferences(body, block.attachments)}
             open={foldedOpen}
             searching={searching}
             onToggle={() => toggleFold(foldKey)}
