@@ -1,11 +1,12 @@
 import { createContext } from "react";
 import type { Participant } from "../data";
 
-type ImageScope = { accountId: string; spaceId?: string; projectId?: string; repo?: string };
+type ImageScope = { accountId: string; spaceId?: string; jiraSiteId?: string; projectId?: string; repo?: string };
 export const GitLabMedia = createContext<ImageScope | null>(null);
 
 const avatarPath = /^\/uploads\/(?:-\/system\/)?user\/avatar\/\d+\/[^/]+$/;
 const projectUpload = /^\/uploads\/[a-f0-9]{32,64}\/[^/]+$/i;
+const gravatarHost = /^(?:(?:secure|www|[0-2])\.)?gravatar\.com$/;
 
 function mediaURL(host: string, path: string, scope: ImageScope, upload: boolean, user = "") {
   const params = new URLSearchParams({ siteId: scope.accountId, spaceId: scope.spaceId ?? "", host, path });
@@ -14,6 +15,7 @@ function mediaURL(host: string, path: string, scope: ImageScope, upload: boolean
     if (scope.projectId) params.set("projectId", scope.projectId);
   }
   if (user) params.set("user", user);
+  if (user && scope.jiraSiteId) params.set("jiraSiteId", scope.jiraSiteId);
   return "/api/gitlab/image?" + params;
 }
 
@@ -37,7 +39,7 @@ export function avatarSource(raw: string | undefined, reviewUrl: string, scope?:
     const target = new URL(raw, origin);
     if (target.username || target.password) return "";
     const local = avatarPath.test(target.pathname) && origin.protocol === "https:";
-    const gravatar = /^(?:(?:secure|www|[0-2])\.)?gravatar\.com$/.test(target.host);
+    const gravatar = gravatarHost.test(target.host);
     if (local && scope?.accountId) return mediaURL(origin.host, target.pathname, scope, false, user);
     if ((local || gravatar) && target.protocol === "http:") target.protocol = "https:";
     if (target.protocol !== "https:") return "";
@@ -47,6 +49,18 @@ export function avatarSource(raw: string | undefined, reviewUrl: string, scope?:
   } catch {
     return "";
   }
+}
+
+export function avatarImages(raw: string | undefined, reviewUrl: string, scope: ImageScope | null, user: string) {
+  const src = avatarSource(raw, reviewUrl, scope, user);
+  if (!scope?.jiraSiteId || !scope.spaceId || !user || src.startsWith("/") || !URL.canParse(reviewUrl)) return { src };
+  const origin = new URL(reviewUrl);
+  if (origin.protocol !== "https:" || origin.username || origin.password || (raw && !src)) return { src };
+  const jira = mediaURL(origin.host, "", scope, false, user);
+  if (!src) return { src: jira };
+  const image = new URL(src);
+  if (gravatarHost.test(image.host) && image.searchParams.get("d") === "identicon") return { src: jira, fallback: src };
+  return { src, fallback: jira };
 }
 
 export function gitLabUpload(raw: string, reviewUrl: string, scope: ImageScope | null) {

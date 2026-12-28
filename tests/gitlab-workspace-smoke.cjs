@@ -108,99 +108,65 @@ async function run() {
       await q(".gl-table-title").first().click();
       await q(".gl-new-comment").waitFor();
     }
-    await review(801, "pagination");
-    await btn("Open workspace").click();
-    await q('[data-workspace-layout="pagination"]').waitFor();
-    await page.waitForURL(/screen=workspaces.*ws=pagination.*tab=/);
-    assert.ok(!page.url().includes("chat%3A"));
-    assert.ok(diffs.some((req) => req.workspaceId === "pagination" && req.entityId === "diff:working"));
-    await q(".combined-diff .monaco-editor").first().waitFor({ state: "attached" });
-    await shot("existing");
-    await review(802, branch, "", "other/unknown");
-    await btn("Add project", q(".gl-review-actions")).click();
-    const modal = page.getByRole("dialog");
-    await modal.getByText("other/unknown !802").waitFor();
-    assert.equal(await q(".nw-dialog").count(), 0);
-    await shot("missing");
-    await btn("Clone from URL", modal).click();
-    assert.equal(
-      await modal.getByLabel("Git URL", { exact: true }).inputValue(),
-      "https://" + host + "/other/unknown.git",
-    );
+    const modal = page.getByRole("dialog").last();
+    const source = () => ({
+      projectId: row.projectId, name: row.url, runSetup:"skip",
+      source:{kind:"gitlab-mr",value:row.url},expectedSha:row.headSha,
+      branchName:row.fork?"mr/"+row.number:row.branch
+    });
+    const checkChat=async () => {
+      const header=q(".gl-review-actions");
+      assert.equal(await header.getByRole("button",{name:/workspace|Add project/i}).count(),0);
+      await btn("Chat",header).click();
+      await modal.getByLabel("Agent context").waitFor();
+      assert.equal(await modal.getByRole("button",{name:/New workspace|Create workspace/}).count(),0);
+      assert.equal(await modal.getByLabel("Agent context").inputValue(),"Review notes");
+      await shot("chat-"+row.number);
+    };
+    await review(801,"pagination");
+    await checkChat();
+    await modal.getByText("pagination", {exact:true}).first().waitFor();
     await page.keyboard.press("Escape");
-    await review(807, "pagination", "", "team/atlas");
-    await btn("Add project", q(".gl-review-actions")).click();
-    await btn("Open local repository", modal).click();
-    await modal.getByLabel("Project folder path", { exact: true }).fill(project.path);
-    await btn("Open", modal).click();
-    await btn("Open workspace", modal).waitFor();
-    await shot("reuse");
-    await btn("Open workspace", modal).click();
-    await page.waitForURL(/screen=workspaces.*ws=pagination.*tab=/);
-    await q(".combined-diff .monaco-editor").first().waitFor({ state: "attached" });
-    await review(803, "same-name", "atlas", "other/wrong");
-    await btn("Start workspace").click();
-    await modal.getByRole("alert").filter({ hasText: "does not match" }).waitFor();
-    assert.ok(await btn("Create workspace", modal).isDisabled());
+    assert.equal(created.length,0);
+    await review(802,branch,"","other/unknown");
+    await checkChat();
+    await modal.getByText("Without a project", { exact: true }).waitFor();
+    assert.ok(await btn("Open as draft", modal).isEnabled());
+    assert.equal(await btn("Open beside", modal).count(), 0);
+    await modal.getByRole("button",{name:/Repository/}).click();
+    await page.getByRole("option",{name:"Without a project",exact:true}).click();
+    await btn("Open as draft",modal).click();
+    await page.waitForURL(/screen=projectless/);
+    await q('[data-native-chat-prompt-editor]').filter({hasText:"Review this merge request"}).waitFor();
+    await q(".chat-start").getByRole("button",{name:/Remove attachment/}).waitFor();
+    assert.equal(created.length,0);
+    await review(803,"same-name","atlas","other/wrong");
+    await assert.rejects(post("workspace/create/preview",source()),/does not match/);
+    await review(804,"main","atlas","team/atlas",true);
+    assert.equal((await post("workspace/create/preview",source())).branch,"mr/804");
+    await review(806,"feature/from-gitlab");
+    assert.ok((await post("workspace/create/preview",source())).needsFetch);
+    await review(805,branch);
+    const plan=await post("workspace/create/preview",source());
+    assert.equal(plan.branch,branch);
+    assert.ok(plan.existing);
+    await page.setViewportSize({width:910,height:520});
+    await checkChat();
+    const rect=await btn("Open as draft",modal).boundingBox();
+    assert.ok(rect&&rect.y+rect.height<=520);
     await page.keyboard.press("Escape");
-    await review(804, "main", "atlas", "team/atlas", true);
-    await btn("Start workspace").click();
-    await modal.locator(".nw-destination").getByText("mr/804", { exact: true }).waitFor();
-    await page.keyboard.press("Escape");
-    assert.equal(created.length, 0);
-    await review(806, "feature/from-gitlab");
-    await btn("Start workspace").click();
-    await modal.getByText("Fetch and create", { exact: false }).first().waitFor();
-    await modal.getByText(/fetch this revision/).waitFor();
-    await shot("fetch");
-    await btn("Cancel", modal).click();
-    assert.equal(created.length, 0);
-    await review(805, branch);
-    await page.setViewportSize({ width: 910, height: 520 });
-    await btn("Start workspace").click();
-    await modal.locator(".nw-destination").getByText(branch, { exact: true }).waitFor();
-    await modal.getByText("Use existing branch", { exact: false }).first().waitFor();
-    assert.equal(await modal.getByRole("button", { name: "Project", exact: true }).count(), 0);
-    assert.ok((await modal.getByRole("combobox", { name: "Agent", exact: true }).innerText()).includes("No agent"));
-    const create = btn("Create workspace", modal);
-    const rect = await create.boundingBox();
-    assert.ok(rect && rect.y + rect.height <= 520);
-    await shot("create");
-    await btn("Advanced", modal).click();
-    assert.equal(await modal.getByRole("textbox").last().inputValue(), "Review notes");
-    await btn("Advanced", modal).click();
-    const response = page.waitForResponse((r) => r.url().endsWith("/api/workspace/create"));
-    await create.click();
-    const result = await response;
-    assert.ok(result.ok(), await result.text());
-    const workspace = await result.json();
-    assert.equal(created.length, 1);
-    assert.equal(created[0].source.kind, "gitlab-mr");
-    assert.equal(created[0].source.value, row.url);
-    assert.equal(created[0].expectedSha, sha);
-    assert.equal(created[0].projectId, "atlas");
-    assert.equal(created[0].branchName, branch);
-    assert.ok(!created[0].agent);
-    await page.setViewportSize({ width: 1250, height: 780 });
-    await q('[data-workspace-layout="' + workspace.id + '"]').waitFor();
-    await page.getByText("label-view.ts", { exact: true }).first().waitFor();
-    await page.waitForFunction(() => location.hash.includes("tab=") && !location.hash.includes("chat%3A"));
-    assert.ok(diffs.some((req) => req.workspaceId === workspace.id && req.entityId === "diff:branch:main"));
-    assert.equal(git("-C", workspace.path, "rev-parse", "HEAD"), sha);
-    assert.equal(git("-C", workspace.path, "branch", "--show-current"), branch);
-    assert.equal(workspace.linkedItems[0].url, row.url);
-    await q(".combined-diff .monaco-editor").first().waitFor({ state: "attached" });
-    await shot("created");
-    await q('[data-task-source="gitlab"]').click();
-    await btn("Open workspace").click();
-    await q('[data-workspace-layout="' + workspace.id + '"]').waitFor();
-    await q(".combined-diff .monaco-editor").first().waitFor({ state: "attached" });
-    assert.equal(created.length, 1);
-    assert.deepEqual(sends, []);
-    assert.deepEqual(issues, []);
-    console.log(
-      "MR opens the matching branch changes, handles missing and mismatched projects and forks, creates the exact linked worktree without a chat",
-    );
+    assert.equal(created.length,0);
+    const workspace=await post("workspace/create",source());
+    await page.waitForFunction(async id=>(await (await fetch("/api/workspaces/list",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({projectId:"atlas"})
+    })).json()).some(item=>item.id===id&&item.setupState==="ready"),workspace.id);
+    assert.equal(git("-C",workspace.path,"rev-parse","HEAD"),sha);
+    assert.equal(git("-C",workspace.path,"branch","--show-current"),branch);
+    assert.equal(workspace.linkedItems[0].url,row.url);
+    assert.equal((await post("workspace/create/preview",source())).workspaceId,workspace.id);
+    assert.deepEqual(sends,[]);
+    assert.deepEqual(issues,[]);
+    console.log("Chat without workspace controls, projectless review draft, origin checks, fork preview and explicit linked worktree passed");
   } catch (e) {
     await shot("failure");
     console.log(

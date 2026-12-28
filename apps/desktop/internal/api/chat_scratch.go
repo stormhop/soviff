@@ -42,29 +42,61 @@ func ensureChatScratchDir(stateDir, threadID string) (string, error) {
 	if dir == "" {
 		return "", errors.New("Chat scratch directory is unavailable")
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
+	for _, path := range []string{chatScratchRoot(stateDir), dir} {
+		if err := os.Mkdir(path, 0o700); err != nil && !os.IsExist(err) {
+			return "", err
+		}
+		info, err := os.Lstat(path)
+		if err != nil || !info.IsDir() {
+			return "", errors.New("Chat scratch directory is unavailable")
+		}
 	}
 	return dir, nil
 }
 
-func removeChatScratchDir(stateDir, threadID string) {
-	dir := chatScratchDir(stateDir, threadID)
-	if dir == "" {
-		return
+func (h *Harness) projectlessFolder(id string, p Provider, autoTrust, consent bool) (string, error) {
+	if h.store == nil {
+		return "", errors.New("Chat scratch directory is unavailable")
 	}
-	_ = os.RemoveAll(dir)
+	dir, err := ensureChatScratchDir(h.store.Dir, id)
+	if err != nil || autoTrust {
+		return dir, err
+	}
+	err = h.checkChatTrust(p, "", dir, false)
+	if consent && errors.Is(err, errAgentFolderTrustRequired) {
+		key, err := agentFolderTrustKey(dir)
+		if err != nil {
+			return "", err
+		}
+		return dir, h.db.SetSetting(key, "trusted")
+	}
+	return dir, err
 }
 
-func cleanupOrphanedChatScratch(stateDir string, activeThreadIDs map[string]bool) {
+func (h *Harness) chatDirectory(t Thread) string {
+	if t.IsProjectless() && h.store != nil {
+		return chatScratchDir(h.store.Dir, t.ID)
+	}
+	return threadWorkspace(t)
+}
+
+func scratchRootAvailable(stateDir string) bool {
+	info, err := os.Lstat(chatScratchRoot(stateDir))
+	return err == nil && info.IsDir()
+}
+
+func removeChatScratchDir(stateDir, threadID string) {
+	dir := chatScratchDir(stateDir, threadID)
+	if dir != "" && scratchRootAvailable(stateDir) {
+		_ = os.RemoveAll(dir)
+	}
+}
+
+func cleanupOrphanedChatScratch(stateDir string, activeThreadIDs map[string]bool, entries []os.DirEntry) {
+	if !scratchRootAvailable(stateDir) {
+		return
+	}
 	root := chatScratchRoot(stateDir)
-	if root == "" {
-		return
-	}
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return
-	}
 	keep := make(map[string]bool, len(activeThreadIDs))
 	for id := range activeThreadIDs {
 		if strings.TrimSpace(id) != "" {
@@ -84,13 +116,17 @@ func (h *Harness) gcChatScratch() {
 	if h == nil || h.store == nil || h.store.Dir == "" || h.db == nil {
 		return
 	}
-	list, err := h.db.ListThreads("", true)
-	if err != nil {
+	if !scratchRootAvailable(h.store.Dir) {
 		return
 	}
-	active := make(map[string]bool, len(list.Threads))
-	for _, t := range list.Threads {
-		active[t.ID] = true
+	entries, err := os.ReadDir(chatScratchRoot(h.store.Dir))
+	if err != nil || len(entries) == 0 {
+		return
 	}
-	cleanupOrphanedChatScratch(h.store.Dir, active)
+	h.mu.Lock()
+	active, err := h.db.ThreadIDs()
+	h.mu.Unlock()
+	if err == nil {
+		cleanupOrphanedChatScratch(h.store.Dir, active, entries)
+	}
 }

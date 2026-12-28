@@ -46,7 +46,7 @@ async function smoke() {
     const [ws] = await post("workspaces/list", { projectId: project.id });
     const thread = await post("chat/create", { workspaceId: ws.id, title: "Workspace", provider: "fake" });
     await post("settings/set", {
-      patch: { uiLanguage: "en", editorAutoSave: false, gitFileDiffLayout: "unified", collapseUnchanged: false },
+      patch: { onboarding: { done: true }, uiLanguage: "en", editorAutoSave: false, gitFileDiffLayout: "unified", collapseUnchanged: false },
     });
     browser = await engines[engine].launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -71,8 +71,9 @@ async function smoke() {
       if (request.url().endsWith("/api/git/numstat-breakdown")) breakdowns++;
     });
     await page.goto(preview.url + "/#screen=workspaces&ws=" + ws.id + "&tab=chat:" + thread.id);
-    const actions = page.locator(".rs-section-actions:has([data-index-action])").first();
-    await actions.hover();
+    await page.getByRole("navigation", {name: "Workspace panels"}).getByLabel("Git", {exact: true}).click();
+    const actions = page.getByRole("region", {name: "Changes", exact: true});
+    await actions.locator(".rs-section").hover();
     await actions.getByRole("button", { name: "View all", exact: true }).click();
     const pane = page.locator(".combined-diff:visible");
     await pane.getByText("348 changed files", { exact: true }).waitFor();

@@ -342,6 +342,8 @@ func (c hostedCommand) diff(ctx context.Context, number int, path string) (any, 
 			row["oldPath"] = file.Old
 		}
 		switch {
+		case file.Collapsed || file.TooLarge:
+			row["omitted"] = "The diff is too long. Open the file in Changes or read it with git"
 		case file.Patch == "":
 			row["omitted"] = "No text diff is available"
 		case len(file.Patch) > left:

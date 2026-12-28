@@ -111,7 +111,7 @@
 .task-issue-markdown[data-flow] :is(p, li) { white-space: normal; }
 .task-image img { display: block; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md); cursor: zoom-in; }
 .task-image img:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-a .task-image img { cursor: pointer; }
+a .task-image img { cursor: pointer; border: 0; }
 .task-image[data-loading] { min-height: 90px; }
 .task-image[data-loading] img { opacity: 0; }
 .gl-suggestion {
@@ -139,3 +139,77 @@ a .task-image img { cursor: pointer; }
 .gl-suggestion-line > span:first-child { width: 5ch; padding-right: 1ch; text-align: right; }
 .gl-suggestion-line > span:nth-child(2) { width: 2ch; text-align: center; }
 .task-issue-markdown .gl-suggestion-line > code { padding: 0 12px 0 0; background: none; font-size: 1em; white-space: pre; }
+.task-issue-markdown details { margin-block: 0.65em; min-width: 0; }
+.task-issue-markdown details > :not(summary) { margin-top: 0.65em; }
+.task-issue-markdown summary {
+  display: list-item;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--workspace-ink);
+  overflow-wrap: anywhere;
+  list-style-position: outside;
+  margin-inline-start: 1.15em;
+  line-height: 1.6;
+  padding: 2px 0;
+}
+.task-issue-markdown details > summary { margin-top: 0; }
+.task-issue-markdown details > :is(dl, blockquote) { margin-inline-start: 1em; }
+.task-issue-markdown details dd { margin: 0; min-width: 0; }
+.task-issue-markdown details dd > br:first-child { display: none; }
+.task-issue-markdown details dd > * + * { margin-top: .6em; }
+.task-issue-markdown details details { border-left: 1px solid var(--workspace-line); padding-left: .75em; }
+.task-issue-markdown summary::marker { color: var(--workspace-sub); }
+.task-issue-markdown summary:hover { color: var(--text-link, var(--callout-note)); }
+.task-issue-markdown :is(kbd, samp) {
+  background: var(--workspace-side);
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--radius-row);
+  padding: 1px 5px;
+  font-size: .9em;
+}
+.task-issue-markdown hr { margin-block: 1em; border-color: var(--workspace-line); }
+.task-issue-markdown [data-alert] {
+  --alert-tone: var(--callout-note);
+  color: var(--workspace-ink);
+  border-color: var(--alert-tone);
+  padding-block: 4px;
+}
+.task-issue-markdown [data-alert] > strong { color: var(--alert-tone); display: block; margin-bottom: 4px; }
+.task-issue-markdown [data-alert="WARNING"] { --alert-tone: var(--status-warning-foreground); }
+.task-issue-markdown [data-alert="CAUTION"] { --alert-tone: var(--destructive); }
+.task-issue-markdown [data-alert="TIP"] { --alert-tone: var(--status-success-text); }
+.task-issue-markdown [data-alert="IMPORTANT"] { --alert-tone: var(--status-merged); }
+.task-issue-markdown [data-severity] { --finding-color: var(--workspace-ink); color: var(--finding-color); font-weight: 600; }
+.task-issue-markdown :is([data-severity="major"], [data-severity="critical"], [data-severity="high"]) { --finding-color: color-mix(in srgb, var(--destructive) 68%, var(--workspace-ink)); }
+.task-issue-markdown :is([data-severity="minor"], [data-severity="moderate"]) { --finding-color: color-mix(in srgb, var(--status-warning-foreground) 70%, var(--workspace-ink)); }
+.task-issue-markdown p[data-severity] { font-size: var(--text-xs); }
+.task-issue-markdown .review-finding {
+  display: inline-block;
+  margin: 0 5px 3px 0;
+  padding: 1px 7px;
+  border-radius: var(--radius-row);
+  color: var(--workspace-sub);
+  background: var(--workspace-card);
+  font-weight: 500;
+}
+.task-issue-markdown p[data-severity] > .review-finding:first-child {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-weight: 600;
+}
+.task-image[data-small], a .task-image { display: inline-block; vertical-align: middle; margin-block: 0; min-height: 0; }
+.task-image[data-small] img { border: 0; }
+.task-issue-markdown summary .review-finding {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin: 0 .1em 0 0;
+  background: color-mix(in srgb, currentColor 12%, var(--workspace-body));
+  border-radius: 999px;
+  font-size: .92em;
+  font-weight: 600;
+  line-height: 1.5;
+  vertical-align: middle;
+}
+.task-issue-markdown .review-finding[data-severity] { color: var(--finding-color); }

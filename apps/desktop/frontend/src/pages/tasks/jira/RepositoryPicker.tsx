@@ -1,6 +1,6 @@
 import { type ReactElement, useId, useState } from "react";
 import { Check, ChevronsUpDown, GitBranch, Search } from "lucide-react";
-import { msg } from "../../../shared/i18n/use-translate";
+import { useTranslate } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
 import { Input } from "../../../shared/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../shared/ui/popover";
@@ -22,6 +22,7 @@ export function RepositoryPicker({ items, value, onChange, trigger }: {
   onChange: (id: string) => void;
   trigger?: ReactElement;
 }) {
+  const { msg } = useTranslate();
   const id = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

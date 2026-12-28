@@ -23,6 +23,7 @@ import { useSidebarPanel } from "../entities/ui-layout/model/sidebar-panel";
 import { buildSidebarColumn } from "../widgets/sidebar/ui/Sidebar";
 import type { ShellColumn } from "../widgets/app-shell/ui/AppShell";
 import { NativeChatLoadingCue } from "../widgets/native-chat/transcript/NativeChatLoadingCue";
+import { ProjectlessChat } from "../widgets/native-chat/view/ProjectlessChat";
 import { NativeChatView } from "../widgets/native-chat/view/NativeChatView";
 import { useSettingsStore } from "../entities/settings/model/settings-store";
 import { useActiveSpace } from "../entities/space/model/spaces";
@@ -166,6 +167,7 @@ export function useWorkspaceColumns() {
   const space = useActiveSpace();
   const lastWorkspace = useRef<string | undefined>(undefined);
   const workspace = useWorkspacesStore(({ byId }) => {
+    if (route.screen === "projectless") return undefined;
     if (route.screen === "welcome") {
       if (initializing || (onboarding && !onboarding.done)) return undefined;
       const preferred = route.homeWorkspaceId || localStorage.getItem("soviff.focusedWorkspaceId");
@@ -213,6 +215,18 @@ export function useWorkspaceColumns() {
       providers={providersList}
     />
   );
+
+  if (route.screen === "projectless") {
+    columns.push({
+      id: "projectless",
+      kind: "main",
+      minWidth: 420,
+      body: initializing ? <NativeChatLoadingCue label={msg("Opening conversation")} /> : (
+        <ProjectlessChat threadId={route.threadId} providers={providersList} onSetup={setupAgent} />
+      ),
+    });
+    return { columns, workspace };
+  }
 
   if (!active && !home) return { columns, workspace, taskChat };
 

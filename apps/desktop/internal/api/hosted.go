@@ -48,7 +48,7 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 	hostedMu.RLock()
 	accounts, loadErr := loadHosted(ctx)
 	switch route {
-	case "hosted/base", "hosted/inbox/detail", "hosted/reviews", "hosted/thread", "hosted/inbox/thread", "hosted/create-pr", "hosted/create-issue", "hosted/inbox/approval", "hosted/inbox/card", "hosted/inbox/reaction", "hosted/inbox/people", "hosted/inbox/labels/update", "hosted/inbox/pipeline/create", "hosted/inbox/pipeline/retry":
+	case "hosted/inbox/edit", "hosted/inbox/inline", "hosted/inbox/merge", "hosted/inbox/pull", "hosted/inbox/pipeline/approve", "hosted/inbox/issue/comment", "hosted/base", "hosted/inbox/detail", "hosted/reviews", "hosted/thread", "hosted/inbox/thread", "hosted/create-pr", "hosted/create-issue", "hosted/inbox/approval", "hosted/inbox/card", "hosted/inbox/reaction", "hosted/inbox/people", "hosted/inbox/labels/update", "hosted/inbox/pipeline/create", "hosted/inbox/pipeline/retry":
 		defer hostedMu.RUnlock()
 	default:
 		hostedMu.RUnlock()

@@ -316,6 +316,52 @@ func (c Client) ListPriorities(ctx context.Context) ([]Priority, error) {
 	return out, nil
 }
 
+func (c Client) AvatarForLogin(ctx context.Context, username string) (string, error) {
+	if c.AuthType != "server" || username == "" || strings.ContainsAny(username, " \t\r\n/*?") {
+		return "", errors.New("Avatar is unavailable")
+	}
+	type profile struct {
+		Name       string
+		Active     bool
+		AvatarURLs map[string]any
+	}
+	var user profile
+	query := url.Values{"username": {username}}
+	endpoint := c.apiPrefix() + "/user"
+	lookupErr := c.Request(ctx, http.MethodGet, endpoint+"?"+query.Encode(), nil, &user)
+	if lookupErr == nil {
+		return userAvatarURL(user.AvatarURLs), nil
+	}
+	var status *tracker.HTTPStatusError
+	if !errors.As(lookupErr, &status) || status.StatusCode != http.StatusNotFound || strings.Contains(username, "@") {
+		return "", lookupErr
+	}
+	const limit = 20
+	query.Set("maxResults", strconv.Itoa(limit))
+	var candidates []profile
+	if err := c.Request(ctx, http.MethodGet, endpoint+"/search?"+query.Encode(), nil, &candidates); err != nil {
+		return "", err
+	}
+	if len(candidates) >= limit {
+		return "", lookupErr
+	}
+	var match *profile
+	for i, candidate := range candidates {
+		login, domain, ok := strings.Cut(candidate.Name, "@")
+		if !candidate.Active || !ok || domain == "" || strings.Contains(domain, "@") || !strings.EqualFold(login, username) {
+			continue
+		}
+		if match != nil {
+			return "", lookupErr
+		}
+		match = &candidates[i]
+	}
+	if match == nil {
+		return "", lookupErr
+	}
+	return userAvatarURL(match.AvatarURLs), nil
+}
+
 func (c Client) ListAssignableUsers(ctx context.Context, projectKey, query string) ([]User, error) {
 	params := url.Values{}
 	if strings.TrimSpace(projectKey) != "" {

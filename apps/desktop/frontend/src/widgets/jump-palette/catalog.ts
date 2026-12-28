@@ -1,6 +1,7 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
+import { isProjectless, openProjectless } from "../../entities/session/model/projectless";
 import { isUntouchedChat } from "../../entities/session/model/create-chat";
 import { chatDisplayTitle } from "../../entities/provider/model/types";
 import { useThreadsStore } from "../../entities/session/model/threads-store";
@@ -106,29 +107,23 @@ export function catalog() {
   for (const chat of Object.values(threads)) {
     const w = workspaces[chat.workspaceId ?? ""],
       p = w && projects[w.projectId];
-    if (
-      !w ||
-      !p ||
-      w.isArchived ||
-      p.hiddenAt ||
-      chat.archived ||
-      chatIds.has(chat.id)
-    )
-      continue;
+    const projectless = isProjectless(chat);
+    if (chat.archived || chatIds.has(chat.id) || (!projectless && (!w || !p || w.isArchived || p.hiddenAt))) continue;
     targets.push({
       id: "chat:" + chat.id,
       entity: chat.id,
       kind: "agent-session",
       agent: chat.provider,
-      workspace: w.id,
-      project: p.id,
-      space: outside(p.id) ? projectSpaceName(p.id) : undefined,
-      outside: outside(p.id),
+      workspace: w?.id,
+      project: p?.id,
+      space: !projectless && outside(p.id) ? projectSpaceName(p.id) : undefined,
+      outside: !projectless && outside(p.id),
+      current: projectless && route.screen === "projectless" && route.threadId === chat.id,
       section: "Chats",
       title: chatDisplayTitle(chat.title),
       empty: isUntouchedChat(chat),
-      detail: p.displayName + " / " + w.displayName,
-      extra: [w.branch, chat.provider].join(" "),
+      detail: projectless ? msg("Without a project") : p.displayName + " / " + w.displayName,
+      extra: [w?.branch, chat.provider].join(" "),
       time: Date.parse(chat.updatedAt),
       status: chat.status,
     });
@@ -202,6 +197,9 @@ export function sessionTargets(sessions: AgentSession[]) {
 export async function activateTarget(row: Target, split = false) {
   if (row.session) return openAgentSession(row.session);
   const ws = row.workspace;
+  if (!ws && row.entity && isProjectless(useThreadsStore.getState().threadsById[row.entity])) {
+    return openProjectless(row.entity);
+  }
   if (!ws) return;
   await loadLayout(ws);
   const layout = currentLayout(ws)!;

@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const { buildFixture } = require("./lib/temp-preview.cjs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
@@ -22,7 +23,6 @@ async function waitForServer(url, timeoutMs = 15000) {
 (async () => {
   const rootDir = process.cwd();
   const desktopDir = path.join(rootDir, "apps", "desktop");
-  const goBin = process.env.GO_BIN || "/usr/local/go/bin/go";
   const dir = await fs.mkdtemp(
     path.join(os.tmpdir(), "soviff-settings-smoke-"),
   );
@@ -46,10 +46,7 @@ async function waitForServer(url, timeoutMs = 15000) {
   git("commit", "-m", "Initial");
 
   const previewBin = path.join(dir, "preview");
-  execFileSync(goBin, ["build", "-o", previewBin, "./cmd/preview"], {
-    cwd: desktopDir,
-    stdio: "inherit",
-  });
+  buildFixture("preview", previewBin, desktopDir);
   const port = 17421 + Math.floor(Math.random() * 1000);
   const url = `http://127.0.0.1:${port}`;
   const start = () =>
@@ -145,6 +142,10 @@ async function waitForServer(url, timeoutMs = 15000) {
     await page.getByRole("heading", { name: "General", exact: true }).waitFor();
     let nav = page.locator(".set-nav");
     await nav.getByRole("button", { name: "General", exact: true }).waitFor();
+    const gaps = await nav.locator("nav .settings-nav-item + .settings-nav-item").evaluateAll((buttons) =>
+      buttons.map((button) => button.getBoundingClientRect().top - button.previousElementSibling.getBoundingClientRect().bottom),
+    );
+    assert.ok(gaps.length > 3 && gaps.every((gap) => gap >= 2), JSON.stringify(gaps));
     const scope = nav.getByRole("combobox", { name: "Settings scope" });
     await scope.waitFor();
     await page

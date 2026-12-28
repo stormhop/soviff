@@ -73,9 +73,12 @@ async function smoke(engine) {
     await main.getByRole("searchbox").fill("template 69");
     await row("template-69").click();
     await dialog.getByText("Updated by its plugin or agent").waitFor();
+    await dialog.locator('pre[aria-label="SKILL.md"]').filter({ hasText: "template-69" }).waitFor();
+    await dialog.locator(":focus").waitFor();
     assert.equal(await dialog.getByRole("button", { name: "Edit" }).count(), 0);
     assert.equal(await dialog.getByRole("button", { name: "Delete" }).count(), 0);
     await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
     await main.getByRole("searchbox").fill("");
 
     await row("review-go").click();

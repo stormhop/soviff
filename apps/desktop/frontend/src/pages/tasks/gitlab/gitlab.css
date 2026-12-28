@@ -1,4 +1,4 @@
-:is(.gl-browser, .gl-body) {
+:is(.gl-browser, .gl-body, .task-results) {
   display: flex;
   flex: 1;
   min-height: 0;
@@ -24,11 +24,12 @@
   min-width: 0;
   gap: 8px;
 }
-.gl-titlebar { flex-wrap: wrap; min-height: 28px; }
-.gl-titlebar h2 { flex: none; white-space: nowrap; }
+.gl-titlebar { min-height: 28px; }
+.gl-titlebar h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-titlebar > button:last-child { min-width: 116px; }
 .gl-result-count { width: 30px; color: var(--workspace-sub); }
 .gl-result-count .review-count { margin-left: 0; }
-.gl-state-tabs > [role=combobox] { min-width: 155px; }
+.gl-state-tabs > [role=combobox] { width: min(174px, 38%); min-width: 0; }
 :is(.gl-titlebar,.gl-review-heading) h2 {
   font-weight: 600;
   font-size: var(--text-lg);
@@ -43,7 +44,6 @@
 .gl-titlebar [data-slot="toggle-group-item"] { padding-inline: 8px; }
 .gl-state-tabs {
   justify-content: space-between;
-  flex-wrap: wrap;
   min-height: 41px;
   margin-inline: calc(-1 * var(--rail-page-gutter));
   padding-inline: var(--rail-page-gutter);
@@ -51,6 +51,8 @@
 }
 .gl-state-tabs [data-slot="toggle-group"] {
   align-self: stretch;
+  min-width: 0;
+  flex-shrink: 1;
   max-width: 100%;
   height: 40px;
   gap: 19px;
@@ -140,7 +142,14 @@
 .gl-filter-hint { display: flex; align-items: center; gap: 7px; padding: 7px 8px; color: var(--muted-foreground); font-size: var(--text-xs); }
 .gl-filter-options small { font-size: var(--text-xs); color: var(--muted-foreground); }
 .gl-page-note { font-size: var(--text-xs); color: var(--workspace-hint); margin: 0 var(--rail-page-gutter) 8px; }
-.gl-body[data-stale] { opacity: .55; }
+.task-results { position: relative; flex-direction: column; isolation: isolate; }
+.task-results > .jira-progress { animation: none; }
+.task-results > .gl-body[data-stale], .tasks-page [data-stale][inert] {
+  opacity: .55;
+  filter: blur(1.5px);
+  transition: none;
+  pointer-events: none;
+}
 .gl-list { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0 var(--rail-page-gutter) 12px; }
 .gl-table {
   display: flex;
@@ -304,7 +313,7 @@
 .gl-review-actions { margin-left: auto; gap: 5px; }
 .gl-review-heading { margin-top: 9px; align-items: flex-start; gap: 9px; }
 .gl-review-heading .gl-state { margin-top: 1px; }
-.gl-review-heading h2 { overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.gl-review-heading h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .gl-byline { margin-block: 7px 5px; font-size: var(--text-ui); }
 .gl-byline .gl-person { color: var(--workspace-ink); font-weight: 500; }
 .gl-byline code, .gl-pipeline-meta code {
@@ -337,7 +346,8 @@
   margin-top: 15px;
   padding-top: 14px;
 }
-.gl-current-labels { display: flex; max-width: 100%; min-width: 0; text-align: left; }
+.gl-current-labels { display: flex; width: 100%; min-width: 0; text-align: left; }
+.gl-current-labels > .gl-labels { width: 100%; }
 .gl-label-section:has(.gl-current-labels:hover) .gl-label-heading button { background: var(--workspace-hover); color: var(--workspace-ink); }
 .gl-label-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 7px; }
 .gl-label-heading h3 { margin: 0; }
@@ -469,6 +479,9 @@ button.gl-summary-row:hover { background: var(--workspace-card); }
   .gl-table-row > :first-child { display: none; }
   .gl-subline { gap: 4px; }
   .gl-table-results { font-size: var(--text-2xs); }
+  .gl-titlebar { gap: 5px; }
+  .gl-titlebar > button:last-child { min-width: 104px; }
+  .gl-state-tabs > [role=combobox] { width: min(125px, 32%); }
 }
 @container review (width < 835px) {
   .gl-overview { display: flex; flex-direction: column-reverse; gap: 14px; align-items: stretch; }
@@ -509,3 +522,6 @@ button.gl-summary-row:hover { background: var(--workspace-card); }
   .gl-activity .review-message:not(:last-child)::after { left: 12px; }
   .gl-activity-bar h3 { font-size: var(--text-heading); }
 }
+
+.gl-review-actions:has(.gl-edit-error) { flex-wrap: wrap; }
+.gl-edit-error { width: 100%; color: var(--destructive); font-size: var(--text-xs); }

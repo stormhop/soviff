@@ -15,6 +15,21 @@ describe("Task images", () => {
     expect(view.container.querySelector("img")).toBeNull();
     expect(view.container.textContent).toBe("AM");
   });
+  it("tries the fallback once and switches back to the primary image for another account", () => {
+    const view = render(<AvatarImage src="/jira-a" fallback="/gravatar" initials="KN" />);
+    const image = () => view.container.querySelector("img")!;
+    expect(image().getAttribute("src")).toBe("/jira-a");
+    fireEvent.error(image());
+    expect(image().getAttribute("src")).toBe("/gravatar");
+    fireEvent.load(image());
+    expect(view.container.textContent).toBe("");
+    view.rerender(<AvatarImage src="/jira-b" fallback="/gravatar" initials="KN" />);
+    expect(image().getAttribute("src")).toBe("/jira-b");
+    fireEvent.error(image());
+    fireEvent.error(image());
+    expect(image()).toBeNull();
+    expect(view.container.textContent).toBe("KN");
+  });
   it("retries a failed source and reloads when the source changes", () => {
     const image = render(<TaskImage src="/api/jira/attachment?siteId=site-a&key=APP-1&id=7" alt="diagram.png" />);
     const first = screen.getByRole("img", { name: "diagram.png" });

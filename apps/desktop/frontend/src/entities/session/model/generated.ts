@@ -250,6 +250,7 @@ export interface GlobalSettings {
   suppressWhileFocused: boolean;
   notifyBell: boolean;
   notifyChecks: boolean;
+  notifyServices: boolean;
   terminalMiddleClickBehavior: string;
   chatLinkClickBehavior: string;
   notificationSound: string;
@@ -385,10 +386,14 @@ export interface TurnSettings {
   mode?: string;
   effort?: string;
 }
+export const LongContextTokens = 272000;
 export interface Usage {
   inputTokens?: number;
   outputTokens?: number;
   cachedTokens?: number;
+  longInput?: number;
+  longOutput?: number;
+  longCached?: number;
   contextTokens?: number;
   contextWindow?: number;
   costUSD?: number;
@@ -750,14 +755,17 @@ export interface RepoChangedEventData {
   version: number;
 }
 export interface ThreadCreateRequest {
+  projectless?: boolean;
   issue?: LinkedIssue;
-  workspaceId: string;
+  workspaceId?: string;
   title?: string;
   provider?: string;
   model?: string;
   settings?: TurnSettings;
 }
 export interface ThreadSendRequest {
+  projectless?: boolean;
+  trustScratch?: boolean;
   workspaceId?: string;
   teamId?: string;
   teamVersion?: number;

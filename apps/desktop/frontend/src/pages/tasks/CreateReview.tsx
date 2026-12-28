@@ -1,4 +1,4 @@
-import { msg } from "../../shared/i18n/use-translate";
+import { msg } from "../../shared/i18n/english";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getReviewPreferences } from "./preferences";
 import { useEffect, useState } from "react";

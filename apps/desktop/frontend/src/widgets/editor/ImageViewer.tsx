@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ImageOff, Loader2, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
-import { msg } from "../../shared/i18n/use-translate";
+import { useTranslate } from "../../shared/i18n/use-translate";
 import { fileName, formatByteSize } from "./file-types";
 
 const ZOOM_STEP = 1.25;
@@ -67,6 +67,7 @@ export function ImageViewer({
   const [svgUrl, setSvgUrl] = useState<string | null>(null);
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [errorUrl, setErrorUrl] = useState<string | null>(null);
+  const { msg } = useTranslate();
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   const [mode, setMode] = useState<"fit" | "manual">("fit");
   const [manualScale, setManualScale] = useState(1);

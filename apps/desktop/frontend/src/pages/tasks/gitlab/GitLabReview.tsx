@@ -1,35 +1,42 @@
-import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowDown,
   ArrowLeft,
   ArrowRight,
-  ArrowUp,
-  FolderPlus,
-  GitBranch,
+  FileDiff,
+  GitCommitHorizontal,
+  CircleCheck,
   Maximize2,
   MessageSquare,
   MessagesSquare,
   Minimize2,
 } from "lucide-react";
 import { api } from "../../../shared/api/client";
-import { msg, t } from "../../../shared/i18n/use-translate";
+import { msg } from "../../../shared/i18n/english";
 import { Button } from "../../../shared/ui/button";
-import { Hint } from "../../../shared/ui/Hint";
-import { SelectField } from "../../../shared/ui/select";
 import { Bone, SkeletonRows } from "../../../shared/ui/skeleton";
 import { RailPageViews } from "../../rail-page/RailPage";
 import { browse, type Task } from "../data";
 import { formatHostedError } from "../hosted-error";
-import { ReviewComment } from "../ReviewComment";
-import { ReviewDiscussion, threadLocation, type Thread } from "../ReviewDiscussion";
-import type { Detail, ReviewPanelProps, ReviewRequest } from "../ReviewInbox";
+import { isOpen, ReviewActivity } from "../review/ReviewActivity";
+import { threadLocation } from "../ReviewDiscussion";
+import type { Detail, ReviewPanelProps } from "../ReviewInbox";
 import { TaskCopyButton, TaskIconButton, TaskMarkdown } from "../TaskMarkdown";
+import { IssueDialog } from "../IssueDialog";
+import { linkedDiscussion, linkedIssue, ReviewLinks, type DiscussionTarget } from "../review/review-links";
+import { RefreshButton } from "../../../shared/ui/refresh-icon";
+import { DiffStat } from "../../../shared/ui/DiffStat";
+import { Commits, ReviewChanges, type CodeTarget } from "../review/ReviewChanges";
+import { PullDescription, PullSummary } from "../review/PullConversation";
+import { MergeAction } from "../review/ReviewOperations";
+import { refreshReview } from "../review/review-actions";
+import "../review/review.css";
+import { MergeSettingsActions } from "./MergeSettings";
 import { MergeBlock } from "./MergeBlock";
 import { MergePeople } from "./MergePeople";
 import { MergeReactions } from "./MergeReactions";
 import { PipelineCard } from "./PipelineCard";
-import { useMergeCard } from "./merge-card";
+import { mergeBlock, useMergeCard } from "./merge-card";
 import { GitLabPerson, MergeState, PipelineStatus } from "./GitLabBits";
 import { GitLabApproval } from "./GitLabApproval";
 import { GitLabPipelines } from "./GitLabPipelines";
@@ -39,122 +46,7 @@ import { usePipelineHistory } from "./use-pipeline-history";
 import { reviewWords } from "./words";
 import { ReviewAgent, type AgentMaterial } from "./ReviewAgent";
 
-type Activity = "all" | "open" | "resolved" | "comments";
 type Tab = Selection["view"];
-
-function isOpen(thread: Thread) {
-  return !thread.individual && !thread.resolved;
-}
-
-function inActivity(thread: Thread, mode: Activity) {
-  if (mode === "open") return isOpen(thread);
-  if (mode === "resolved") return thread.resolved;
-  if (mode === "comments") return thread.individual;
-  return true;
-}
-
-function ReviewActivity({
-  task,
-  request,
-  comments,
-  openCode,
-  start,
-  ask,
-}: {
-  task: Task;
-  request: ReviewRequest;
-  comments: Thread[];
-  openCode?: () => void;
-  start: (task: Task) => void;
-  ask: (material: AgentMaterial) => void;
-}) {
-  const [mode, setMode] = useState<Activity>("all");
-  const [latest, reverse] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
-  const anchor = useRef<HTMLElement | null>(null);
-  const ordered = latest ? [...comments].reverse() : comments;
-  const visible = ordered.filter((thread) => inActivity(thread, mode));
-  function next(direction: number) {
-    const open = Array.from(list.current?.querySelectorAll<HTMLElement>("[data-open-thread]:not([hidden])") ?? []);
-    if (!open.length) return;
-    const index = anchor.current ? open.indexOf(anchor.current) : -1;
-    const target =
-      open[index === -1 ? (direction > 0 ? 0 : open.length - 1) : (index + direction + open.length) % open.length];
-    anchor.current?.removeAttribute("data-highlighted");
-    target.dataset.highlighted = "true";
-    target.scrollIntoView({ block: "center" });
-    anchor.current = target;
-  }
-  return (
-    <div className="gl-activity" ref={list}>
-      <div className="gl-activity-bar">
-        <h3>
-          {msg("Activity")}
-          <span className="review-count">{comments.length}</span>
-        </h3>
-        <SelectField
-          size="xs"
-          value={mode}
-          aria-label={msg("Filter activity")}
-          onValueChange={(v) => setMode(v as Activity)}
-          options={[
-            { value: "all", label: msg("All discussions") },
-            { value: "open", label: msg("Unresolved threads") },
-            { value: "resolved", label: msg("Resolved threads") },
-            { value: "comments", label: msg("Comments only") },
-          ]}
-        />
-        <TaskIconButton
-          label={latest ? msg("Oldest first") : msg("Newest first")}
-          pressed={latest}
-          onClick={() => reverse(!latest)}
-        >
-          {latest ? <ArrowDown /> : <ArrowUp />}
-        </TaskIconButton>
-        {visible.some(isOpen) && (
-          <span className="gl-open-threads">
-            <MessagesSquare />
-            {visible.filter(isOpen).length}
-            <TaskIconButton label={msg("Previous open thread")} onClick={() => next(-1)}>
-              <ArrowUp />
-            </TaskIconButton>
-            <TaskIconButton label={msg("Next open thread")} onClick={() => next(1)}>
-              <ArrowDown />
-            </TaskIconButton>
-          </span>
-        )}
-      </div>
-      {!visible.length && <p className="py-4 text-xs text-muted-foreground">{msg("No matching discussions")}</p>}
-      {ordered.map((thread) => {
-        const { line } = threadLocation(thread);
-        const context = [thread.path && thread.path + (line ? ":" + Math.abs(line) : ""), thread.context, thread.text]
-          .filter(Boolean)
-          .join("\n\n");
-        return (
-          <ReviewDiscussion
-            key={thread.id}
-            thread={thread}
-            item={task}
-            owner={task.author}
-            hidden={!inActivity(thread, mode)}
-            request={request}
-            url={task.url}
-            openCode={openCode}
-            agent={() =>
-              ask({
-                label: msg("Discussion"),
-                context,
-                prompt: msg("Review this discussion against the code and suggest a fix."),
-              })
-            }
-            start={() => start({ ...task, body: [msg("Fix in workspace"), context, task.url].join("\n\n") })}
-          />
-        );
-      })}
-      <ReviewComment request={request} url={task.url} />
-    </div>
-  );
-}
 
 export function GitLabReview({
   provider,
@@ -162,13 +54,12 @@ export function GitLabReview({
   accountId,
   spaceId,
   attached,
-  openWorkspace,
-  start,
   openJira,
   expand,
   expanded,
   onBack,
   onOpenChat,
+  eventURL,
   initialView,
   rememberTab,
 }: ReviewPanelProps) {
@@ -178,54 +69,99 @@ export function GitLabReview({
     rememberTab?.(view);
   }
   const [agent, ask] = useState<AgentMaterial>();
+  const [target, setTarget] = useState<CodeTarget>();
+  const [workflow, setWorkflow] = useState<{ run: number; job?: number }>();
+  const [related, setRelated] = useState<Task>();
+  const [fullDiscussion, setFullDiscussion] = useState(false);
+  const [reveal, jump] = useState<DiscussionTarget>();
+  const opened = useRef("");
+  const summary = useRef<HTMLDivElement>(null);
+  const client = useQueryClient();
   const words = reviewWords(provider);
   const lab = provider === "GitLab";
-  const request = {
-    provider,
-    account: { siteId: accountId },
-    name: item.repo!,
-    offset: item.number,
-    projectId: item.projectId,
-    spaceId: spaceId ?? "",
-  };
+  const { repo, number, projectId } = item;
+  const request = useMemo(
+    () => ({
+      provider,
+      account: { siteId: accountId },
+      name: repo!,
+      offset: number,
+      projectId,
+      spaceId: spaceId ?? "",
+    }),
+    [provider, accountId, repo, number, projectId, spaceId],
+  );
   const query = useQuery({
-    queryKey: ["review-inbox", "detail", request],
-    queryFn: ({ signal }) => api<Detail>("hosted/inbox/detail", request, signal),
+    queryKey: ["review-inbox", "detail", request, fullDiscussion],
+    queryFn: ({ signal }) => api<Detail>("hosted/inbox/detail", { ...request, fullDiscussion }, signal),
+    initialData: () =>
+      fullDiscussion ? client.getQueryData<Detail>(["review-inbox", "detail", request, false]) : undefined,
+    initialDataUpdatedAt: 0,
     retry: false,
+    refetchInterval: (q) => {
+      if (q.state.error) return false;
+      const data = q.state.data;
+      if (fullDiscussion) return 60_000;
+      if (data?.pull?.mergeState === "UNKNOWN") return 10_000;
+      return data?.state === "merged" || data?.state === "closed" ? 90_000 : 30_000;
+    },
   });
   const card = useMergeCard(request).data;
-  const history = usePipelineHistory(request, tab === "pipelines");
+  const history = usePipelineHistory(request, tab === "pipelines" || (!lab && tab === "overview" && !!query.data));
   const first = history.rows[0];
   const review = query.data;
-  const task = {
-    ...item,
-    ...review?.item,
-    participants: mergeParticipants(item.participants, review?.item?.participants),
-    projectId: item.projectId,
-    url: item.url,
-    title: review?.title || item.title,
-    branch: review?.headRefName || item.branch,
-    state: review?.state || item.state,
-  };
+  const members = card?.members;
+  const task = useMemo(
+    () => ({
+      ...item,
+      ...review?.item,
+      participants: mergeParticipants(mergeParticipants(item.participants, members), review?.item?.participants),
+      projectId: item.projectId,
+      url: item.url,
+      title: review?.title || review?.item?.title || item.title,
+      branch: review?.headRefName || review?.item?.branch || item.branch,
+      headSha: review?.item?.headSha || review?.approval?.sha || item.headSha,
+      state: review?.state || review?.item?.state || item.state,
+    }),
+    [item, review, members],
+  );
+  const pull = review?.pull;
   const workspace = attached(task);
-  const workspaceLabel = workspace
-    ? msg("Open workspace")
-    : task.projectId
-      ? msg("Start workspace")
-      : msg("Add project");
   const jira = [task.branch, task.title, task.body]
     .join(" ")
     .match(/\b[A-Z][A-Z0-9_]+-\d+\b/i)?.[0]
     .toUpperCase();
   const threads = review?.comments ?? [];
   const openCount = threads.filter(isOpen).length;
+  useEffect(() => {
+    if (!review || !eventURL || opened.current === eventURL) return;
+    opened.current = eventURL;
+    jump(linkedDiscussion(threads, eventURL));
+  }, [review, eventURL, threads]);
+  function follow(url: string) {
+    const discussion = linkedDiscussion(threads, url);
+    if (discussion) {
+      show("overview");
+      jump(discussion);
+      return true;
+    }
+    const issue = linkedIssue(task, url);
+    if (!issue) return false;
+    setRelated(issue);
+    return true;
+  }
   const fresh =
     first &&
     first.id >= (task.pipelineId ?? 0) &&
     (first.id !== task.pipelineId ||
       history.waiting === first.id ||
       history.latest.dataUpdatedAt >= query.dataUpdatedAt);
-  const ci = lab && fresh ? first.status : task.checks || (lab ? review?.checks?.[0]?.status : undefined);
+  const needsApproval = !lab && history.rows.some((run) => run.needsApproval && run.sha === task.headSha);
+  const ci = needsApproval
+    ? "approval"
+    : lab && fresh
+      ? first.status
+      : task.checks || (lab ? review?.checks?.[0]?.status : "none");
   const pipelineId = lab && fresh ? first.id : task.pipelineId || (lab ? review?.checks?.[0]?.id : undefined);
   const pipelineCard = card?.pipeline && card.pipeline.id >= Number(pipelineId || 0) ? card.pipeline : undefined;
   useEffect(() => {
@@ -237,7 +173,10 @@ export function GitLabReview({
         document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')
       )
         return;
-      if (e.target instanceof Element && e.target.closest("input, textarea, [contenteditable=true], .task-agent-panel"))
+      if (
+        e.target instanceof Element &&
+        e.target.closest("input, textarea, [contenteditable=true], .task-agent-panel")
+      )
         return;
       onBack?.();
     }
@@ -245,7 +184,7 @@ export function GitLabReview({
     return () => window.removeEventListener("keydown", close);
   }, [onBack]);
   return (
-    <section className="review-detail gl-detail">
+    <section className="review-detail gl-detail" data-provider={provider}>
       <header className="review-heading scrollbar-sleek">
         <div className="gl-breadcrumbs">
           {onBack && (
@@ -271,10 +210,32 @@ export function GitLabReview({
           </button>
           <TaskCopyButton link text={task.url} />
           <div className="gl-review-actions">
+            {onOpenChat && <RefreshButton
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={msg("Refresh review")}
+              pending={query.isFetching}
+              onRefresh={() => refreshReview(client, request)}
+            />}
+            {lab && review?.mergeSettings && <MergeSettingsActions request={request} task={task} settings={review.mergeSettings} />}
+            {!lab && (
+              <Button
+                size="xs"
+                variant="outline"
+                aria-label={msg("Merge status")}
+                onClick={() => {
+                  show("overview");
+                  requestAnimationFrame(() => summary.current?.scrollIntoView({ block: "nearest" }));
+                }}
+              >
+                <PipelineStatus status={ci} compact />
+                <span className="gl-agent-label">{msg("Merge status")}</span>
+              </Button>
+            )}
             <Button
               size="xs"
               variant="outline"
-              aria-label={msg("Ask agent")}
+              aria-label={msg("Chat")}
               onClick={() =>
                 ask({
                   label: words.review,
@@ -286,20 +247,6 @@ export function GitLabReview({
               <MessageSquare />
               <span className="gl-agent-label">{msg("Chat")}</span>
             </Button>
-            <Hint
-              label={workspace ? msg("Open changes in {{workspace}}", { workspace: workspace.label }) : workspaceLabel}
-            >
-              <Button
-                size="xs"
-                variant="outline"
-                aria-label={workspaceLabel}
-                disabled={query.isPending}
-                onClick={() => (workspace ? openWorkspace(workspace.id, task) : start(task))}
-              >
-                {task.projectId || workspace ? <GitBranch /> : <FolderPlus />}
-                <span className="review-workspace-label">{workspaceLabel}</span>
-              </Button>
-            </Hint>
             {expand && (
               <TaskIconButton
                 label={expanded ? msg("Back to reviews") : msg("Expand")}
@@ -311,17 +258,55 @@ export function GitLabReview({
           </div>
         </div>
         <div className="gl-review-heading">
-          <MergeState item={task} />
-          <h2>{task.title}</h2>
+          {lab && <MergeState item={task} />}
+          <h2>
+            {task.title}
+            {!lab && <span className="pull-number"> {task.id}</span>}
+          </h2>
         </div>
         <div className="gl-byline">
+          {!lab && <MergeState item={task} />}
           {task.author && <GitLabPerson user={task.author} item={task} showName />}
-          {task.branch && <code>{task.branch}</code>}
-          {task.targetBranch && (
+          {lab ? (
             <>
-              <ArrowRight />
-              <code>{task.targetBranch}</code>
+              {task.branch && <code>{task.branch}</code>}
+              {task.targetBranch && (
+                <>
+                  <ArrowRight />
+                  <code>{task.targetBranch}</code>
+                </>
+              )}
             </>
+          ) : (
+            task.branch && (
+              <>
+                {!!pull?.commits && task.state !== "closed" && (
+                  <span>
+                    {task.state === "merged"
+                      ? msg("merged {{count}} commits", {
+                          count: pull.commits,
+                          defaultValue_one: "merged {{count}} commit",
+                        })
+                      : msg("wants to merge {{count}} commits", {
+                          count: pull.commits,
+                          defaultValue_one: "wants to merge {{count}} commit",
+                        })}
+                  </span>
+                )}
+                {task.targetBranch && (
+                  <>
+                    <span>{msg("into")}</span>
+                    <code>{task.targetBranch}</code>
+                  </>
+                )}
+                <span>{msg("from")}</span>
+                <code>
+                  {task.fork && pull?.owner && pull.owner + ":"}
+                  {task.branch}
+                </code>
+                <TaskCopyButton text={task.branch} />
+              </>
+            )
           )}
           {jira && openJira && (
             <Button variant="link" size="xs" onClick={() => openJira(jira)}>
@@ -334,83 +319,203 @@ export function GitLabReview({
         <RailPageViews<Tab>
           label={msg("Review details")}
           value={tab}
-          onValueChange={show}
+          onValueChange={(next) => {
+            if (next === "changes") setTarget(undefined);
+            if (next === "pipelines") setWorkflow(undefined);
+            show(next);
+          }}
           items={[
-            { value: "overview", label: msg("Overview") },
+            {
+              value: "overview",
+              label: (
+                <span className="review-tab-name">
+                  <MessagesSquare />
+                  {lab ? msg("Overview") : msg("Conversation")}
+                  <span className="review-count">{review ? pull?.conversationCount || threads.length : ""}</span>
+                </span>
+              ),
+            },
+            {
+              value: "commits",
+              label: (
+                <span className="review-tab-name">
+                  <GitCommitHorizontal />
+                  {msg("Commits")}
+                  {!lab && <span className="review-count">{pull?.commits}</span>}
+                </span>
+              ),
+            },
             {
               value: "pipelines",
               label: (
-                <span className="inline-flex items-center gap-1.5">
+                <span className="review-tab-name">
+                  {ci ? <PipelineStatus compact status={ci} /> : <CircleCheck />}
                   {words.runs}
-                  <PipelineStatus compact status={ci} />
+                  {!lab && <span className="review-count">{pull ? (pull.checks?.length ?? 0) : ""}</span>}
+                </span>
+              ),
+            },
+            {
+              value: "changes",
+              label: (
+                <span className="review-tab-name">
+                  <FileDiff />
+                  {lab ? msg("Changes") : msg("Files changed")}
+                  {!lab && <span className="review-count">{pull?.changedFiles}</span>}
                 </span>
               ),
             },
           ]}
         />
+        {pull && <DiffStat added={pull.additions} deleted={pull.deletions} />}
       </div>
+      {tab === "commits" && <Commits request={request} task={task} />}
+      {tab === "changes" && (
+        <ReviewChanges
+          task={task}
+          request={request}
+          target={target}
+          settings={review?.mergeSettings}
+          threads={threads}
+          onThread={(thread) => {
+            show("overview");
+            jump({ id: thread.id });
+          }}
+        />
+      )}
       <div className="review-scroll scrollbar-sleek" hidden={tab !== "overview"}>
-        <div className="gl-overview">
-          <div className="min-w-0">
-            {task.body && (
-              <div className="gl-description">
-                <TaskMarkdown content={task.body} url={task.url} compactLinks />
-              </div>
-            )}
-            {card && <MergeReactions card={card} request={request} />}
-            <section className="gl-summary">
-              {pipelineCard ? (
-                <PipelineCard
-                  pipeline={pipelineCard}
-                  status={fresh && first.id === pipelineCard.id ? first.status : undefined}
-                  show={() => show("pipelines")}
-                />
-              ) : (
-                <button className="gl-summary-row" onClick={() => show("pipelines")}>
-                  {query.isPending && !ci ? (
-                    <Bone className="loading-cue h-5 w-16" />
-                  ) : (
-                    <PipelineStatus status={ci} />
-                  )}
-                  <b>{pipelineId ? words.runNumber(String(pipelineId)) : words.runs}</b>
-                  <span className="ml-auto text-primary">{words.showRuns}</span>
-                </button>
+        <ReviewLinks value={follow}>
+          <div className="gl-overview">
+            <div className={lab ? "min-w-0" : "pull-timeline"}>
+              {!lab && (review || task.body) && <PullDescription task={task} request={request} pull={pull} />}
+              {lab && task.body && (
+                <div className="gl-description">
+                  <TaskMarkdown content={task.body} url={task.url} compactLinks />
+                </div>
               )}
-              {review && <GitLabApproval review={review} task={task} request={request} open={openCount} />}
-              {card && <MergeBlock card={card} task={task} />}
-            </section>
-            {query.error ? (
-              <div role="alert" className="flex items-center gap-2 text-destructive">
-                <span>{formatHostedError(provider, query.error)}</span>
-                <Button variant="outline" size="xs" onClick={() => void query.refetch()}>
-                  {msg("Retry")}
-                </Button>
-              </div>
-            ) : !review ? (
-              <SkeletonRows rows={5} detail icon />
-            ) : (
-              <ReviewActivity
-                task={task}
-                request={request}
-                comments={threads}
-                openCode={workspace ? () => openWorkspace(workspace.id, task) : undefined}
-                start={workspace ? () => openWorkspace(workspace.id, task) : start}
-                ask={ask}
-              />
-            )}
+              {card && <MergeReactions card={card} request={request} />}
+              {lab && (
+                <section className="gl-summary">
+                  {pipelineCard ? (
+                    <PipelineCard
+                      pipeline={pipelineCard}
+                      status={fresh && first.id === pipelineCard.id ? first.status : undefined}
+                      show={() => show("pipelines")}
+                    />
+                  ) : (
+                    <button className="gl-summary-row" onClick={() => show("pipelines")}>
+                      {query.isPending && !ci ? (
+                        <Bone className="loading-cue h-5 w-16" />
+                      ) : (
+                        <PipelineStatus status={ci} />
+                      )}
+                      <b>{pipelineId ? words.runNumber(String(pipelineId)) : words.runs}</b>
+                      <span className="ml-auto text-primary">{words.showRuns}</span>
+                    </button>
+                  )}
+                  {review && <GitLabApproval review={review} task={task} request={request} open={openCount} />}
+                  {card && <MergeBlock card={card} task={task} />}
+                  {card && card.merge.allowed && !card.merge.autoMerge && task.state.toLowerCase() === "opened" && (
+                    <MergeAction
+                      request={request}
+                      task={task}
+                      settings={review?.mergeSettings}
+                      ready={mergeBlock(card.merge).state === "ready" && card.merge.status === "mergeable"}
+                    />
+                  )}
+                </section>
+              )}
+              {pull?.truncated && (
+                <div className="review-more">
+                  <span>{msg("This discussion is larger than the preview limit.")}</span>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={query.isFetching}
+                    onClick={() => {
+                      if (fullDiscussion) void query.refetch();
+                      else setFullDiscussion(true);
+                    }}
+                  >
+                    {msg("Load full discussion")}
+                  </Button>
+                </div>
+              )}
+              {query.error && (
+                <div role="alert" className="flex items-center gap-2 text-destructive">
+                  <span>{formatHostedError(provider, query.error)}</span>
+                  <Button variant="outline" size="xs" onClick={() => void query.refetch()}>
+                    {msg("Retry")}
+                  </Button>
+                </div>
+              )}
+              {!query.error && !review && <SkeletonRows rows={5} detail icon />}
+              {review && (
+                <ReviewActivity
+                  task={task}
+                  request={request}
+                  comments={threads}
+                  events={pull?.events}
+                  reveal={reveal}
+                  commits={() => show("commits")}
+                  openCode={(thread) => {
+                    const { line } = threadLocation(thread);
+                    setTarget({ path: thread.path, line });
+                    show("changes");
+                  }}
+                  ask={ask}
+                >
+                  {!lab && (
+                    <div ref={summary}>
+                      <PullSummary
+                        request={request}
+                        task={task}
+                        review={review}
+                        runs={history.rows}
+                        open={openCount}
+                        error={history.error ? formatHostedError(request.provider, history.error) : undefined}
+                        onChecks={(run) => {
+                          setWorkflow(run);
+                          show("pipelines");
+                        }}
+                      />
+                    </div>
+                  )}
+                </ReviewActivity>
+              )}
+            </div>
+            <MergePeople item={task} detail={review} request={request} card={card} />
           </div>
-          <MergePeople item={task} detail={review} request={request} card={card} />
-        </div>
+        </ReviewLinks>
       </div>
-      {(tab === "pipelines" || history.latest.data) && (
-        <GitLabPipelines active={tab === "pipelines"} history={history} request={request} item={task} ask={ask} checks={review?.checks ?? []} />
+      {related && (
+        <IssueDialog
+          key={related.url}
+          item={related}
+          accountId={accountId}
+          spaceId={request.spaceId}
+          workspace={attached(related)}
+          onClose={() => setRelated(undefined)}
+          loadDetails
+        />
+      )}
+      {(tab === "pipelines" || (lab && history.latest.data)) && (
+        <GitLabPipelines
+          active={tab === "pipelines"}
+          history={history}
+          request={request}
+          item={task}
+          ask={ask}
+          checks={review?.checks ?? []}
+          headRepo={pull?.headRepo}
+          initialRun={workflow}
+        />
       )}
       {agent && (
         <ReviewAgent
           task={task}
           material={agent}
           workspace={workspace}
-          start={start}
           onOpen={onOpenChat}
           onClose={() => ask(undefined)}
         />

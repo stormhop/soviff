@@ -1,0 +1,395 @@
+.review-dialog .gl-breadcrumbs { padding-right: 33px; }
+.review-dialog .review-detail { background: var(--workspace-body); }
+.review-dialog .review-heading { padding-top: 12px; }
+.review-detail.gl-detail .gl-byline { margin-block: 8px; }
+.review-detail.gl-detail .gl-byline code { padding: 2px 6px; border-radius: var(--radius-md); }
+.review-detail.gl-detail .review-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+.review-detail.gl-detail .review-tabs > [data-slot="toggle-group"] {
+  flex-shrink: 1;
+  min-width: 0;
+  gap: 16px;
+  height: 40px;
+}
+.review-tab-name {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--text-ui);
+  gap: 6px;
+  white-space: nowrap;
+}
+.review-tab-name > svg { width: 15px; height: 15px; }
+.review-tab-name .review-count {
+  min-width: 21px;
+  text-align: center;
+  background: var(--workspace-active);
+  line-height: 17px;
+  font-size: var(--text-xs);
+  margin-left: 0;
+  border-radius: 999px;
+}
+.review-tab-name .review-count:empty { visibility: hidden; }
+.review-tabs > .diff-stat { margin-left: auto; align-self: center; flex: none; }
+.review-detail[data-provider="GitHub"] {
+  --gh-tint: color-mix(in srgb, var(--workspace-side) 70%, var(--workspace-card));
+  --gh-blue: color-mix(in srgb, var(--inbox-accent) 80%, var(--inbox-dot));
+}
+.review-detail[data-provider="GitHub"] .gl-review-heading h2 {
+  font-size: clamp(var(--text-lg), 2.2cqi, var(--text-2xl));
+  font-weight: 600;
+  line-height: 1.28;
+}
+.pull-number { font-weight: 400; color: var(--workspace-hint); }
+.review-detail[data-provider="GitHub"] .gl-byline code {
+  background: var(--inbox-new);
+  color: var(--gh-blue);
+}
+.review-detail[data-provider="GitHub"] .review-tabs > [data-slot="toggle-group"] {
+  gap: 3px;
+  margin-bottom: -1px;
+}
+.review-detail[data-provider="GitHub"] .review-tabs [data-slot="toggle-group-item"] {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  border: 1px solid transparent;
+  padding-inline: 12px;
+}
+.review-detail[data-provider="GitHub"] .review-tabs [data-slot="toggle-group-item"][data-state="on"] {
+  background: var(--workspace-body);
+  border-color: var(--workspace-line);
+  border-bottom-color: var(--workspace-body);
+}
+.review-detail[data-provider="GitHub"] .review-tabs [data-slot="toggle-group-item"]::after { display: none; }
+.review-detail[data-provider="GitHub"] .gl-people-panel {
+  display: flex;
+  flex-direction: column;
+  border-left: none;
+  padding-left: 0;
+}
+.review-detail[data-provider="GitHub"] .gl-people-panel > [data-people="reviewer"] {
+  order: -1;
+  border: none;
+  padding-top: 0;
+  margin-top: 0;
+}
+.review-detail[data-provider="GitHub"] .gl-people-panel > [data-people="assignee"] {
+  margin-top: 15px;
+  padding-top: 14px;
+  border-top: 1px solid var(--workspace-line);
+}
+.pull-timeline {
+  --timeline-offset: 43px;
+  position: relative;
+  min-width: 0;
+  padding-inline-start: var(--timeline-offset);
+}
+.pull-timeline::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--timeline-offset) + 17px);
+  top: 12px;
+  bottom: 60px;
+  width: 2px;
+  background: var(--workspace-line);
+}
+.pull-description { position: relative; }
+.pull-description > .gl-person {
+  position: absolute;
+  left: calc(-1 * var(--timeline-offset));
+  top: 1px;
+}
+.pull-description > .gl-person .gl-avatar { width: 32px; height: 32px; }
+:is(.pull-description > div, .pull-timeline .gl-activity .review-thread, .pull-timeline .pull-summary) {
+  position: relative;
+  background: var(--workspace-body);
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--radius-panel);
+}
+.pull-description > div:has(> header)::before {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  top: 13px;
+  left: -6px;
+  background: var(--gh-tint);
+  border: solid var(--workspace-line);
+  border-width: 0 0 1px 1px;
+  transform: rotate(45deg);
+}
+:is(.pull-description header, .pull-timeline .review-message-meta) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 36px;
+  font-size: var(--text-ui);
+  color: var(--workspace-sub);
+}
+.pull-description header {
+  padding: 8px 14px;
+  background: var(--gh-tint);
+  border-bottom: 1px solid var(--workspace-line);
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+.pull-description .gl-description { padding: 14px 16px 10px; margin: 0; }
+.pull-description header strong, .pull-timeline .review-message-meta strong { color: var(--workspace-ink); }
+.pull-description .pull-tag, .pull-check-list .pull-tag { margin-left: auto; }
+.pull-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--workspace-outline);
+  border-radius: 14px;
+  font-size: var(--text-2xs);
+  color: var(--workspace-sub);
+  white-space: nowrap;
+}
+.pull-timeline .task-issue-markdown { font-size: var(--text-sm); line-height: 1.58; }
+.pull-timeline .task-issue-markdown :is(h1, h2) {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--workspace-line);
+}
+.pull-timeline .task-issue-markdown a { color: var(--gh-blue); }
+.pull-timeline .task-issue-markdown :is(p, li) { white-space: normal; }
+.pull-timeline .gl-description img { max-height: none; }
+.pull-timeline .gl-activity-bar {
+  position: relative;
+  margin: 10px 0 10px 32px;
+  padding-block: 4px;
+}
+.pull-timeline .gl-activity-bar h3 { font-weight: 500; font-size: var(--text-ui); color: var(--workspace-sub); }
+.review-detail :is(.review-thread, .review-message):focus { outline: none; }
+:where(:root:not([data-pointer-focus])) .review-detail :is(.review-thread, .review-message):focus-visible {
+  outline: 2px solid var(--workspace-accent);
+  outline-offset: -2px;
+}
+.pull-timeline .gl-activity .review-thread { margin-block: 13px; }
+.pull-timeline .review-message-meta { min-height: 24px; margin-bottom: 7px; }
+.pull-timeline .review-message-meta time { font-size: var(--text-xs); }
+.review-message-meta [data-review-state="APPROVED"] { color: var(--status-success-text); }
+.review-message-meta [data-review-state="CHANGES_REQUESTED"] { color: var(--destructive); }
+.pull-timeline .review-thread[data-individual] .review-message-meta {
+  padding: 7px 12px 7px 48px;
+  margin: -13px -15px 12px -56px;
+  background: var(--gh-tint);
+  border-bottom: 1px solid var(--workspace-line);
+  min-height: 38px;
+}
+.pull-timeline .review-thread[data-individual] .review-message > .gl-person { top: 6px; left: -4px; }
+.pull-timeline .review-thread[data-individual] .review-message .gl-avatar { width: 25px; height: 25px; }
+.pull-timeline .review-thread[data-individual] .review-message > :is(.task-issue-markdown, .pull-reactions) { margin-left: -41px; }
+.pull-timeline .gl-reactions { margin: 9px 0 0; }
+.pull-timeline .gl-reaction { height: 24px; border-radius: 16px; }
+.pull-event {
+  display: flex;
+  position: relative;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 32px;
+  gap: 7px;
+  margin: 7px 0;
+  padding-left: 39px;
+  color: var(--workspace-sub);
+  font-size: var(--text-ui);
+}
+.pull-event > svg {
+  position: absolute;
+  left: 5px;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--workspace-card);
+}
+.pull-event strong { color: var(--workspace-ink); }
+.pull-event time { font-size: var(--text-xs); color: var(--workspace-hint); }
+.pull-event button { margin-left: auto; font: var(--text-xs) var(--font-mono); color: var(--gh-blue); }
+.pull-event button:hover { text-decoration: underline; }
+.pull-summary { margin-top: 20px; }
+:is(.pull-check-header, .workflow-approval, .review-merge-action, .pull-actions, .review-merge-controls) {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:is(.pull-check-header, .workflow-approval, .review-merge-action) {
+  padding: 12px;
+  border-top: 1px solid var(--workspace-line);
+}
+.pull-check-header { background: var(--gh-tint); }
+.workflow-approval { background: var(--status-warning-background); }
+.workflow-approval > svg { color: var(--status-warning-foreground); }
+.workflow-approval > div { min-width: 130px; }
+.workflow-approval p { color: var(--workspace-sub); font-size: var(--text-xs); }
+.pull-check-list { max-height: 255px; overflow-y: auto; overscroll-behavior: contain; }
+.pull-check-list button {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  min-height: 34px;
+  padding: 5px 13px;
+  font-size: var(--text-xs);
+  border-top: 1px solid var(--workspace-line);
+  color: var(--workspace-sub);
+}
+.pull-check-list button:hover { background: var(--workspace-hover); }
+.pull-check-list strong { font-size: var(--text-ui); font-weight: 500; color: var(--workspace-ink); }
+.pull-actions { position: relative; justify-content: flex-end; background: var(--workspace-body); padding-top: 9px; }
+.pull-actions:empty { display: none; }
+.review-merge-action { justify-content: space-between; background: var(--workspace-side); }
+.review-merge-action svg { width: 15px; height: 15px; }
+.review-merge-controls { gap: 2px; }
+.review-merge-controls .review-merge-button:not(:disabled) { background: var(--review-merge); color: var(--review-on-merge); }
+.review-merge-controls .review-merge-button:not(:disabled):hover { filter: brightness(1.09); }
+.review-merge-controls [role="combobox"] { width: 29px; padding-inline: 6px; height: 28px; }
+.review-merge-controls [data-slot="select-value"] { display: none; }
+.pull-timeline .gl-new-comment { position: relative; background: var(--workspace-body); }
+.pull-timeline .gl-new-comment h3 { font-size: var(--text-sm); font-weight: 600; margin-bottom: 9px; }
+.pull-timeline .gl-editor-modes {
+  margin-bottom: 0;
+  padding: 4px 6px;
+  background: var(--gh-tint);
+  border: 1px solid var(--workspace-outline);
+  border-bottom: none;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+}
+.pull-timeline .gl-editor :is(textarea, .gl-preview) { border-top-left-radius: 0; border-top-right-radius: 0; }
+.pull-timeline .gl-editor-actions { justify-content: flex-end; }
+.review-commits { max-width: 1050px; margin-inline: auto; font-size: var(--text-ui); }
+.review-commits li { display: flex; padding: 12px 10px; gap: 9px; align-items: center; border-bottom: 1px solid var(--workspace-line); }
+.review-commits li > svg { width: 16px; height: 16px; flex: none; color: var(--workspace-sub); }
+.review-commits summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; color: var(--workspace-ink); }
+.review-commits p { white-space: pre-wrap; color: var(--workspace-sub); margin-block: 5px; user-select: text; -webkit-user-select: text; }
+.review-changes {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: clamp(220px, 27%, 328px) minmax(0, 1fr);
+  grid-template-rows: minmax(0,1fr);
+}
+:is(.review-files, .review-file) { display: flex; min-height: 0; min-width: 0; flex-direction: column; }
+.review-files { border-right: 1px solid var(--workspace-line); }
+:is(.review-files > :first-child, .review-file header) {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  align-items: center;
+  min-height: 42px;
+  padding: 6px 10px;
+  gap: 5px;
+  border-bottom: 1px solid var(--workspace-line);
+}
+.review-file header { background: var(--workspace-side); }
+.review-file header > strong { min-width: 0; font: var(--text-xs) var(--font-mono); }
+.review-file header > svg { width: 15px; height: 15px; flex: none; }
+.review-file header .diff-stat { margin-left: auto; flex: none; }
+.review-files > .scrollbar-sleek { min-height: 0; overflow-y: auto; }
+.review-files > .scrollbar-sleek button {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  min-height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  font-size: var(--text-xs);
+  text-align: left;
+}
+.review-files button:hover { background: var(--workspace-hover); }
+.review-files button[aria-current=true] { background: var(--workspace-active); }
+.review-code {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  isolation: isolate;
+  font: var(--text-xs)/22px var(--font-mono);
+  tab-size: 4;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.review-code[data-snippet] { overflow-y: hidden; border-bottom: 1px solid var(--workspace-line); }
+.review-code-line { height: 22px; display: flex; width: max-content; min-width: 100%; }
+.review-code-line[data-kind=add] { background: color-mix(in srgb, var(--status-success) 14%, var(--workspace-body)); }
+.review-code-line[data-kind=del] { background: color-mix(in srgb, var(--destructive) 13%, var(--workspace-body)); }
+.review-code-line[data-target] { box-shadow: inset 3px 0 var(--status-warning); background: var(--status-warning-background); }
+.review-code-line > span { flex: none; text-align: right; width: 7ch; color: var(--workspace-hint); user-select: none; -webkit-user-select: none; }
+.review-code-line > span:nth-child(3) { display: grid; width: 22px; place-items: center; }
+.review-code-line > span:nth-child(4) { text-align: left; width: 2ch; color: var(--workspace-sub); }
+.review-code-line button { padding: 2px; border-radius: var(--radius-row); color: var(--workspace-accent); }
+.review-code-line button svg { width: 14px; height: 14px; }
+.review-code-line .review-code-add { opacity: 0; color: var(--primary-foreground); background: var(--primary); }
+.review-code-line:is(:hover, :focus-within) .review-code-add { opacity: 1; }
+.review-code-line code { font: inherit; padding-right: 1em; white-space: pre; }
+.review-code-gap { height: 22px; background: var(--inbox-new); color: var(--workspace-sub); padding-left: 7ch; }
+.review-line-draft { display: grid; gap: 7px; padding: 10px; border-top: 1px solid var(--workspace-line); max-height: 65%; overflow: auto; }
+@container review (width < 835px) {
+  .review-detail[data-provider="GitHub"] .gl-people-panel {
+    display: grid;
+    padding-bottom: 10px;
+    column-gap: 12px;
+  }
+  .review-detail[data-provider="GitHub"] .gl-people-panel > [data-people="assignee"] { margin-top: 0; padding-top: 0; border: 0; }
+  .review-detail.gl-detail .review-tabs { gap: 4px; }
+  .review-detail[data-provider="GitHub"] .review-tabs [data-slot="toggle-group-item"] { padding-inline: 8px; }
+  .review-tabs > .diff-stat { display: none; }
+}
+@container review (width < 700px) {
+  .review-changes { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(82px, 30%) minmax(0,1fr); }
+  .review-files { border-right: none; border-bottom: 1px solid var(--workspace-line); }
+  .review-tab-name > svg { display: none; }
+  .pull-timeline { --timeline-offset: 0px; }
+  .pull-description > .gl-person, .pull-description > div::before { display: none; }
+}
+@container review (width < 625px) {
+  .pull-timeline .review-thread[data-individual] .review-message-meta { margin-left: -48px; }
+  .pull-timeline .review-thread[data-individual] .review-message > :is(.task-issue-markdown, .pull-reactions) { margin-left: -33px; }
+  .review-tab-name .review-count { display: none; }
+  .review-detail.gl-detail .review-tabs > [data-slot="toggle-group"] { gap: 4px; }
+  .review-tab-name { font-size: var(--text-xs); gap: 4px; }
+}
+
+@container review (width >= 835px) {
+  .review-detail .gl-people-panel { position: sticky; top: 0; }
+}
+.review-detail[data-provider="GitLab"] .gl-review-heading h2 {
+  font-size: clamp(var(--text-lg), 2.05cqi, var(--text-2xl));
+}
+.review-detail[data-provider="GitLab"] .gl-overview { gap: 26px; }
+.review-detail[data-provider="GitLab"] .gl-summary > :first-child { background: var(--workspace-side); }
+.review-detail[data-provider="GitLab"] .gl-merge-block[data-merge="ready"] { background: var(--status-success-background); }
+.review-detail[data-provider="GitLab"] .gl-activity-bar { padding-bottom: 9px; border-bottom: 1px solid var(--workspace-line); }
+.review-detail[data-provider="GitLab"] .review-reply { background: var(--workspace-side); }
+.review-detail[data-provider="GitLab"] .gl-editor-modes { padding: 4px; border: 1px solid var(--workspace-line); border-bottom: 0; margin: 0; background: var(--workspace-side); }
+.review-detail[data-provider="GitLab"] .gl-editor textarea { border-top-left-radius: 0; border-top-right-radius: 0; }
+.review-more {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border-block: 1px solid var(--workspace-line);
+  background: var(--workspace-body);
+  color: var(--workspace-sub);
+}
+.review-commits .gl-avatar { width: 28px; height: 28px; align-self: flex-start; }
+.review-commits summary:hover { color: var(--inbox-accent); text-decoration: underline; }
+.review-commits details[open] + .gl-subline { display: none; }
+.review-commits dl { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 4px 14px; margin-top: 10px; padding: 10px; border-radius: var(--radius-md); background: var(--workspace-side); font-size: var(--text-xs); }
+.review-commits dt { color: var(--workspace-hint); }
+.review-commits dd { overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+@container review (width < 560px) {
+  .review-commits li { flex-wrap: wrap; gap: 6px; }
+  .review-commits li > div { flex-basis: calc(100% - 40px); }
+  .review-commits li > button:first-of-type { margin-left: auto; }
+}

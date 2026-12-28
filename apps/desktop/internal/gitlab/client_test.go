@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -20,6 +21,33 @@ func TestRunReturnsDeadlineInsteadOfProcessError(t *testing.T) {
 	defer cancel()
 	if _, err := Run(ctx, "api", "issues"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected deadline exceeded, got %v", err)
+	}
+}
+
+func TestMergeRequestCLIUsesJSONStdin(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GITLAB_HOST", "git.example.test")
+	testcli.Script(t, filepath.Join(dir, "glab"), `#!/bin/sh
+case "$*" in
+ "api --hostname git.example.test -X PUT projects/a%2Fb/merge_requests/8 -H Content-Type: application/json --input -") cat;;
+ "api --hostname git.example.test -X POST projects/a%2Fb/merge_requests/8/discussions -H Content-Type: application/json --input -") cat;;
+ *) exit 2;;
+esac
+`)
+	testcli.PrependPath(t, dir)
+	for method, fields := range map[string]map[string]any{
+		"PUT":  {"title": "Draft: Changes", "squash": false, "merge_after": nil, "description": "one\ntwo"},
+		"POST": {"body": "See \"line\"\nsecond paragraph", "position": map[string]any{"new_line": float64(90000), "new_path": "dir/a b.ts"}},
+	} {
+		path := itemPath("a/b", 8, true)
+		if method == "POST" {
+			path += "/discussions"
+		}
+		data, err := sendJSON(context.Background(), method, path, fields)
+		var got map[string]any
+		if err != nil || json.Unmarshal(data, &got) != nil || !reflect.DeepEqual(got, fields) {
+			t.Errorf("%s: %v %q", method, err, data)
+		}
 	}
 }
 

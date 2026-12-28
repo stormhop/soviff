@@ -166,6 +166,7 @@ async function smoke() {
     await post("settings/set", { patch: { provider: "fake", mode: "auto", worktree: false, themeMode: "dark" } });
 
     const { composer } = await openChat(page, url, repo, { provider: "fake" });
+    await composer.and(page.locator('[contenteditable="true"]')).waitFor();
     await composer.fill("Summarize the rendering pipeline");
     await composer.press("Enter");
 

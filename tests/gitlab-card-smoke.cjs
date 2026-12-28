@@ -80,6 +80,8 @@ async function smoke() {
       if (!op) return json([row]);
       if (op === "/options") return json([]);
       if (op === "/users") return json({ host, users: [{ username: "kim", name: "Kim Park" }, { username: "sam", name: "Sam Lee" }] });
+      if (op === "/commits") return json({ commits: [{ sha, author: "alex", message: "Add state validation", date: row.updated }], hasMore: false });
+      if (op === "/diff") return json([{ path: "form.ts", patch: "@@ -1 +1 @@\n-save()\n+validateAndSave()" }]);
       if (op === "/card") return failCard ? route.fulfill({ status: 400, json: { error: "GitLab: 404 Not found" } }) : json(card);
       if (op === "/detail")
         return json({
@@ -101,6 +103,10 @@ async function smoke() {
       if (op === "/approval") {
         approved = body.action === "approve";
         card.merge.checks[0].status = approved ? "success" : "failed";
+        return json(true);
+      }
+      if (op === "/merge") {
+        row.state = "merged";
         return json(true);
       }
       return json({ pipelines: [], hasMore: false, headSha: sha, sourceBranch: row.branch, fork: false, canRun: true });
@@ -169,6 +175,26 @@ async function smoke() {
     const panel = detail.locator(".gl-people-panel");
     for (const text of ["State is lost after refresh", "Closes after merge", "Spent 1h 30m", "Estimate 2h"]) await panel.getByText(text).waitFor();
     assert.equal(await panel.locator(".gl-participants .gl-person").count(), 4);
+    const merge = detail.getByRole("button", { name: "Merge", exact: true });
+    assert.equal(await merge.count(), 0);
+    await detail.locator(".review-tabs").getByText("Commits").click();
+    await detail.locator(".review-commits").getByText("Add state validation").waitFor();
+    await detail.locator(".review-tabs").getByText("Changes", { exact: true }).click();
+    await detail.locator(".review-code-line[data-kind=add]").filter({ hasText: "validateAndSave" }).waitFor();
+    await detail.locator(".review-tabs button").filter({ hasText: "Overview" }).click();
+    card.merge = { status: "mergeable", allowed: true, checks: [], autoMerge: false };
+    assert.equal(await detail.getByRole("button", { name: "Refresh review" }).count(), 0);
+    await page.locator(".section-header").getByRole("button", { name: "Refresh", exact: true }).click();
+    await merge.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText(/698fc588/).waitFor();
+    assert.equal(writes.filter((write) => write.op === "/merge").length, 0);
+    await dialog.getByRole("button", { name: "Confirm merge" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await detail.locator(".gl-review-heading").getByText("Merged").waitFor();
+    assert.equal(writes.at(-1).op, "/merge");
+    assert.equal(writes.at(-1).expectedSha, sha);
+    assert.equal(writes.at(-1).targetBranch, row.targetBranch);
 
     failCard = true;
     await page.reload();

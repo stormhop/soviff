@@ -1,3 +1,4 @@
+import { EnglishUI } from "../../shared/i18n/use-translate";
 import { useState } from "react";
 import { GitPullRequest } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
@@ -6,33 +7,21 @@ import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { spaceAccount, useSpaces } from "../../entities/space/model/spaces";
 import { useConnections, type Service } from "../../features/spaces/connections";
 import { ReviewPanel, type ReviewPanelProps } from "./ReviewInbox";
-import { openTaskWorkspace, startTaskWorkspace } from "./data";
 import type { JiraLinkedWorkspace } from "./jira/JiraWorkspaceLinks";
 
 export function ReviewDialog({ close, ...props }: ReviewPanelProps & { close: () => void }) {
   return (
-    <Dialog
+    <EnglishUI value><Dialog
       open
       onOpenChange={(value) => {
         if (!value) close();
       }}
     >
-      <DialogContent className="flex h-[84vh] flex-col overflow-hidden pt-9 sm:max-w-5xl" aria-describedby={undefined}>
+      <DialogContent className="review-dialog flex h-[min(92vh,1120px)] flex-col overflow-hidden p-0 sm:max-w-[min(1280px,94vw)]" aria-describedby={undefined}>
         <DialogTitle className="sr-only">{props.item.title}</DialogTitle>
-        <ReviewPanel
-          {...props}
-          onOpenChat={close}
-          openWorkspace={(id, task) => {
-            close();
-            props.openWorkspace(id, task);
-          }}
-          start={(task) => {
-            close();
-            props.start(task);
-          }}
-        />
+        <ReviewPanel {...props} onOpenChat={close} />
       </DialogContent>
-    </Dialog>
+    </Dialog></EnglishUI>
   );
 }
 
@@ -76,9 +65,7 @@ export function LinkedReview({ workspace }: { workspace: JiraLinkedWorkspace }) 
             labels: [],
             assignees: [],
           }}
-          start={startTaskWorkspace}
           attached={() => ({ id: workspace.id, label: title })}
-          openWorkspace={openTaskWorkspace}
         />
       )}
     </>

@@ -88,6 +88,7 @@ export const settingLabels = {
   notifyDone: "Agent task complete",
   notifyBell: "Terminal bell",
   notifyChecks: "PR check failures",
+  notifyServices: "Jira, GitLab and GitHub inbox events",
   suppressWhileFocused: "Suppress while focused",
   notificationsEnabled: "Enable notifications",
   notificationSound: "Notification sound",

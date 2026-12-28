@@ -14,8 +14,9 @@ import { formatRelativeDate } from "./helpers";
 import { errorText, useJiraIssue, type JiraIssueTarget } from "./issue-data";
 import { EpicChip, IssueTypeIcon, Person, PriorityIcon } from "./JiraBits";
 import type { JiraIssueActions } from "./JiraBoard";
+import { IssueDescription } from "./JiraDescription";
 import { JiraFields } from "./JiraFields";
-import { AssigneePicker, CommentForm, copyWithToast, IssueAttachments, IssueChats, IssueComments, IssueDescription, IssueLoadError, NotSet, PriorityPicker } from "./JiraIssueParts";
+import { AssigneePicker, CommentForm, copyWithToast, IssueAttachments, IssueChats, IssueComments, IssueLoadError, NotSet, PriorityPicker } from "./JiraIssueParts";
 import type { JiraMove } from "./JiraMove";
 import { JiraStatusMenu } from "./JiraStatusMenu";
 import type { JiraLinkedWorkspace } from "./JiraWorkspaceLinks";
@@ -23,10 +24,13 @@ import { formatDuration } from "./time";
 import type { JiraIssue } from "./types";
 
 function Section({ title, count, divided, children }: { title: string; count?: number; divided?: boolean; children: React.ReactNode }) {
+  const [visible, setVisible] = useState(true);
   return (
     <section className="jira-section" data-divided={divided || undefined} aria-label={title}>
-      <h3>{title}{!!count && <small>{count}</small>}</h3>
-      {children}
+      <h3><button type="button" className="jira-section-toggle" aria-expanded={visible} onClick={() => setVisible(!visible)}>
+        <ChevronDown />{title}{!!count && <small>{count}</small>}
+      </button></h3>
+      <div hidden={!visible}>{children}</div>
     </section>
   );
 }
@@ -76,7 +80,10 @@ export function JiraIssuePage({ target, initial, chats, reviews, move, actions, 
       <article className="jira-page-body">
         <div className="-ml-2 flex items-center gap-1 text-ui">
           {back}
-          <span className="truncate text-muted-foreground">{issue.project.name || issue.project.key} / {issue.key}</span>
+          <span className="truncate text-muted-foreground">{issue.project.name || issue.project.key}</span>
+          <span className="text-muted-foreground">/</span>
+          <IssueTypeIcon name={issue.issueType.name} subtask={issue.issueType.subtask} />
+          <span className="font-medium text-primary">{issue.key}</span>
           <Hint label={msg("Copy key")}>
             <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Copy key")} onClick={() => void copyWithToast(issue.key, msg("Key copied"))}><Copy /></Button>
           </Hint>
@@ -87,20 +94,44 @@ export function JiraIssuePage({ target, initial, chats, reviews, move, actions, 
           <JiraStatusMenu issue={issue} move={move} large />
           <Button size="toolbar" onClick={() => actions.chat(issue)}><MessageSquare />{msg("Start chat")}</Button>
           <Button size="toolbar" variant="outline" onClick={() => actions.log(issue)}><Clock />{msg("Log time")}</Button>
-          <Button size="toolbar" variant="outline" disabled={!detail.data} onClick={() => setEditing(true)}><Pencil />{msg("Edit")}</Button>
+          <Button size="toolbar" variant="outline" disabled={!detail.data || !!pendingField} onClick={() => setEditing(true)}><Pencil />{msg("Edit")}</Button>
           <AssigneePicker issue={issue} disabled={!detail.data || !!pendingField} mutate={mutate}>
             <Button size="toolbar" variant="outline">{msg("Assign")}</Button>
           </AssigneePicker>
-          <span className="flex-1" />
-          <FindMergeRequests issue={issue} />
-          <Hint label={msg("Open in Jira")}>
-            <Button size="icon-toolbar" variant="ghost" aria-label={msg("Open in Jira")} onClick={() => void browse(issue.url)}><ExternalLink /></Button>
-          </Hint>
+          <div className="jira-review-links">
+            <FindMergeRequests issue={issue} />
+            <Hint label={msg("Open in Jira")}>
+              <Button size="icon-toolbar" variant="ghost-muted" aria-label={msg("Open in Jira")} onClick={() => void browse(issue.url)}><ExternalLink /></Button>
+            </Hint>
+          </div>
         </div>
         <div className="jira-page-grid">
           <div className="min-w-0">
-            <Section title={msg("Description")}><div className="max-w-[76ch]"><IssueDescription issue={issue} loading={detail.isPending} /></div></Section>
+            <Section title={msg("Description")}>
+              <IssueDescription key={issue.key} issue={issue} loading={!detail.data} busy={!!pendingField} mutate={mutate} />
+            </Section>
             <IssueAttachments issue={issue} />
+            <Section divided title={msg("Comments")} count={comments.data?.length}>
+              <div className="grid gap-4">
+                <IssueComments comments={comments.data ?? []} issueKey={issue.key} attachments={issue.attachments} siteId={issue.siteId} error={comments.error} loading={comments.isFetching} onRetry={() => comments.refetch()} />
+                <CommentForm key={issue.key} issue={issue} />
+              </div>
+            </Section>
+          </div>
+          <div className="jira-properties">
+            <Section title={msg("People")}>
+              <dl className="jira-details">
+                <dt>{msg("Assignee")}</dt><dd>
+                  <AssigneePicker issue={issue} disabled={!detail.data || !!pendingField} mutate={mutate}>
+                    <button className="jira-edit" type="button" aria-label={msg("Change assignee")}>
+                      {issue.assignee ? <Person user={issue.assignee} siteId={issue.siteId} /> : msg("Unassigned")}<ChevronDown />
+                    </button>
+                  </AssigneePicker>
+                </dd>
+                <dt>{msg("Reporter")}</dt><dd>{issue.reporter ? <Person user={issue.reporter} siteId={issue.siteId} /> : <NotSet />}</dd>
+                {!!issue.watchers && <><dt>{msg("Watchers")}</dt><dd>{issue.watchers}</dd></>}
+              </dl>
+            </Section>
             <Section title={msg("Issue details")}>
               <div className="jira-page-details">
                 <dl className="jira-details">
@@ -127,22 +158,7 @@ export function JiraIssuePage({ target, initial, chats, reviews, move, actions, 
                 </dl>
               </div>
             </Section>
-            <Section divided title={msg("Comments")} count={comments.data?.length}>
-              <div className="grid gap-4">
-                <IssueComments comments={comments.data ?? []} issueKey={issue.key} attachments={issue.attachments} siteId={issue.siteId} error={comments.error} loading={comments.isFetching} onRetry={() => comments.refetch()} />
-                <CommentForm key={issue.key} issue={issue} />
-              </div>
-            </Section>
-          </div>
-          <div className="min-w-0">
-            <Section title={msg("Chats")}>{chats.length ? <IssueChats chats={chats} /> : <p className="text-ui text-muted-foreground">{msg("No chats for this issue yet")}</p>}</Section>
-            <Section title={msg("People")}>
-              <dl className="jira-details">
-                <dt>{msg("Assignee")}</dt><dd>{issue.assignee ? <Person user={issue.assignee} siteId={issue.siteId} /> : msg("Unassigned")}</dd>
-                <dt>{msg("Reporter")}</dt><dd>{issue.reporter ? <Person user={issue.reporter} siteId={issue.siteId} /> : <NotSet />}</dd>
-                {!!issue.watchers && <><dt>{msg("Watchers")}</dt><dd>{issue.watchers}</dd></>}
-              </dl>
-            </Section>
+            {chats.length > 0 && <Section title={msg("Chats")}><IssueChats chats={chats} /></Section>}
             <Section title={msg("Time tracking")}>
               <TimeBar label={msg("Estimated")} seconds={issue.originalEstimateSeconds} max={max} tone="estimate" />
               <TimeBar label={msg("Remaining")} seconds={left} max={max} tone="remaining" />

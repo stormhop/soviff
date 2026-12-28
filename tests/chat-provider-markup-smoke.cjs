@@ -64,6 +64,7 @@ async function smoke() {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message + "\n" + error.stack));
     const { composer, thread, workspace } = await openChat(page, url, repo, { provider: "fake" });
+    await composer.and(page.locator('[contenteditable="true"]')).waitFor();
     await composer.fill("Покажи материалы");
     await Promise.all([page.waitForResponse("**/api/thread/send"), page.getByRole("button", { name: "Отправить", exact: true }).click()]);
     const answer = page.locator("[data-native-chat-message-author='agent']").filter({ hasText: "Материалы" }).last();
@@ -170,7 +171,7 @@ async function smoke() {
     assert.deepEqual(errors, []);
     console.log("Provider citations, HTML browser and editor actions, restored transcript and external PDF opening passed");
   } catch (error) {
-    if (page) await shot("provider-markup-failure");
+    if (page) await shot("provider-markup-failure").catch(() => {});
     throw error;
   } finally {
     await browser?.close();

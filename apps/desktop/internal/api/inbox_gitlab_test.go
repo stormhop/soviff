@@ -94,7 +94,7 @@ func TestFilterOptionsCombineRepositories(t *testing.T) {
 	defer server.Close()
 	ctx := tracker.WithHosted(t.Context(), tracker.HostedAccount{ID: "test", Provider: "GitLab", Token: "fixture", Host: strings.TrimPrefix(server.URL, "https://"), HTTP: server.Client()})
 	repos := []string{"team/web", "team/app"}
-	if got, err := filterOptions(ctx, repos, true, "labels", ""); err != nil || !slices.Equal(got, []filterOption{{"bug", "00ff00"}, {"ui", "ff0000"}}) {
+	if got, err := filterOptions(ctx, repos, true, "labels", ""); err != nil || !slices.Equal(got, []filterOption{{Name: "bug", Color: "00ff00"}, {Name: "ui", Color: "ff0000"}}) {
 		t.Fatal(got, err)
 	}
 	if got, err := filterOptions(ctx, repos, true, "milestone", "18"); err != nil || !slices.Equal(got, []filterOption{{Name: "18.0"}}) {

@@ -59,15 +59,14 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
 import sqlite3,sys,datetime
 db=sqlite3.connect(sys.argv[1])
 now=datetime.datetime.now(datetime.timezone.utc)
-for i,(title,provider,model) in enumerate([('Review keyboard navigation','codex','gpt-6.2-sol'),('Improve workspace search','claude','Opus'),('Update release notes','codex','Custom model')]):
+for i,(title,provider,model) in enumerate([('Review keyboard navigation in the project tree and keep the selected file visible while scrolling','codex','gpt-6.3-astra'),('Improve workspace search','claude','Opus'),('Update release notes','codex','Custom model')]):
     chat='sample-'+str(i)
     db.execute("INSERT INTO threads(id,workspace_id,repo,title,provider,model,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",(chat,sys.argv[2],sys.argv[4],title,provider,model,now.isoformat(),now.isoformat()))
     for day in range(38):
         if (day+i)%4==0: continue
         ended=(now-datetime.timedelta(days=day,minutes=i)).strftime('%Y-%m-%dT%H:%M:%SZ')
         tokens=(1+(day*11+i*7)%19)*(4210+900*i)
-        source=['pricing','provider',''][i]
-        db.execute("INSERT INTO usage_turn VALUES(?,?,?,?,?,?,?,?,?,?,?)",(chat+'-'+str(day),chat,ended,provider,model,sys.argv[3],tokens,tokens//5,tokens//3,tokens/90000 if source else None,source))
+        db.execute("INSERT INTO usage_turn(id,thread_id,ended,provider,model,project_id,input,output,cached,cost) VALUES(?,?,?,?,?,?,?,?,?,?)",(chat+'-'+str(day),chat,ended,provider,model,sys.argv[3],tokens,tokens//5,tokens//3,tokens/90000 if i==1 else None))
 db.commit()
 `,
       path.join(preview.state, "soviff.db"),
@@ -82,33 +81,36 @@ db.commit()
       .getByRole("button", { name: "Stats & Usage", exact: true })
       .click();
     const stats = page.locator(".usage-stats");
-    await stats.getByRole("heading", { name: "Recent sessions" }).waitFor();
+    await stats.getByRole("heading", { name: "Breakdown" }).waitFor();
     await stats.getByRole("radiogroup", { name: "Usage period" }).getByRole("radio", { name: "7 d", exact: true }).click();
-    await page.waitForFunction(
-      () =>
-        document.querySelectorAll(".usage-chart [data-usage-day]").length === 7,
-    );
+    const plot = stats.getByRole("slider", { name: "Usage over time" });
+    const lastPoint = (n) => page.waitForFunction((max) => document.querySelector(".usage-chart-plot")?.getAttribute("aria-valuemax") === max, String(n - 1));
+    await lastPoint(7);
     const seven = await post("stats/read", { days: 7 }),
       ninety = await post("stats/read", { days: 90 });
     assert.ok(ninety.sessions[0].turns > seven.sessions[0].turns);
+    assert.ok(ninety.buckets.filter((b) => b.model === "gpt-6.3-astra").every((b) => b.cost > 0 && b.unpriced === 0));
     await stats.getByRole("radiogroup", { name: "Usage period" }).getByRole("radio", { name: "90 d", exact: true }).click();
-    await page.waitForFunction(
-      () =>
-        document.querySelectorAll(".usage-chart [data-usage-day]").length === 90,
-    );
+    await lastPoint(90);
+    const box = await plot.boundingBox();
+    await page.mouse.move(box.x + box.width - 2, box.y + 40);
+    await stats.locator(".usage-chart-tip").getByText("Total", { exact: true }).waitFor();
     const previousViewport = page.viewportSize();
-    await page.setViewportSize({ width: 920, height: 800 });
-    const datesScrollWithBars = await stats.locator(".usage-bars").evaluate(bars => {
-      const timeline = bars.parentElement;
-      const scroller = timeline.parentElement;
-      const axis = timeline.querySelector(".usage-axis");
-      scroller.scrollLeft = 0;
-      const before = axis.getBoundingClientRect().left;
-      scroller.scrollLeft = scroller.scrollWidth;
-      return scroller.scrollLeft > 0 && axis.clientWidth === bars.clientWidth &&
-        Math.abs(before - axis.getBoundingClientRect().left - scroller.scrollLeft) < 1;
-    });
-    assert.ok(datesScrollWithBars);
+    for (const width of [920, 1180, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const view of ["Model", "Project", "Chat", "Day"]) {
+        await stats.getByRole("radio", { name: view, exact: true }).click();
+        const layout = await stats.evaluate((node) => ({
+          overflow: node.scrollWidth - node.clientWidth,
+          wrapped: [...node.querySelectorAll(".usage-table td:not(:nth-child(2))")].filter((cell) => {
+            const range = document.createRange();
+            range.selectNodeContents(cell);
+            return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1;
+          }).length,
+        }));
+        assert.deepEqual(layout, { overflow: 0, wrapped: 0 }, view + " at " + width);
+      }
+    }
     await page.setViewportSize(previousViewport);
     await stats.getByRole("radiogroup", { name: "Usage period" }).getByRole("radio", { name: "30 d", exact: true }).click();
     const shots = process.env.REVIEW_SCREENSHOTS;
@@ -145,6 +147,23 @@ db.commit()
             });
           }
     }
+    if (shots) {
+      await stats.getByLabel("Usage provider").click();
+      await page.getByRole("menuitemradio", { name: "All providers", exact: true }).click();
+      await post("settings/set", { patch: { uiLanguage: "ru", themeMode: "dark" } });
+      await stats.getByRole("radio", { name: "Чат", exact: true }).click();
+      await page.setViewportSize({ width: 1180, height: 1300 });
+      await page.mouse.move(1, 1);
+      await page.screenshot({ path: path.join(shots, "ru-chats.png"), animations: "disabled" });
+      await stats.getByRole("radio", { name: "Токены", exact: true }).click();
+      await stats.getByRole("radio", { name: "Модель", exact: true }).click();
+      const area = await stats.locator(".usage-chart-plot").boundingBox();
+      await page.mouse.move(area.x + area.width * 0.6, area.y + 60);
+      await page.screenshot({ path: path.join(shots, "ru-tokens.png"), animations: "disabled" });
+      await post("settings/set", { patch: { uiLanguage: "en" } });
+      await stats.getByRole("radio", { name: "Cost", exact: true }).click();
+    }
+    await stats.getByRole("radio", { name: "Chat", exact: true }).click();
     const download = page.waitForEvent("download");
     await stats.getByRole("button", { name: "Save summary as PNG" }).click();
     const file = await download;

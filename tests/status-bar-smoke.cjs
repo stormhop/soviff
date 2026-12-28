@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const { buildFixture } = require("./lib/temp-preview.cjs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawn, execFileSync } = require("node:child_process");
@@ -15,9 +16,7 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
   execFileSync("git", ["init", "-q", repo]);
   const desktop = path.resolve("apps/desktop");
   const binary = path.join(dir, "preview");
-  execFileSync("go", ["build", "-o", binary, "./cmd/preview"], {
-    cwd: desktop,
-  });
+  buildFixture("preview", binary, desktop);
   const fake = path.join(dir, "fixture-codex");
   await fs.mkdir(path.join(dir, "codex"));
   await fs.writeFile(path.join(dir, "codex", "fixture-login"), "ok");

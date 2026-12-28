@@ -58,8 +58,10 @@ async function smoke() {
 
     await composer.fill("Покажи результат");
     await Promise.all([page.waitForResponse("**/api/thread/send"), button("Отправить").click()]);
-    const media = page.locator(".native-chat-markdown [data-chat-image]");
+    const media = page.locator('.native-chat-markdown :is([data-chat-image], .md-link[aria-haspopup="dialog"])');
     await media.nth(2).waitFor();
+    assert.equal(await media.count(), 3);
+    assert.equal(await media.nth(1).innerText(), "demo.webm");
     await media.nth(0).locator("img").waitFor();
     await media.nth(2).locator("video").waitFor();
     await page.waitForFunction(() => document.querySelector(".native-chat-markdown video")?.currentTime > 0);

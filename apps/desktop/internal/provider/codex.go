@@ -152,6 +152,18 @@ type codexAppSession struct {
 	goalWaiting       bool
 	goalTimer         *time.Timer
 	strayTurnID       string
+	longUsage         codexLongUsage
+	agentUsage        map[string]*codexAgentUsage
+}
+
+type codexAgentUsage struct {
+	model.AgentUsage
+	total int
+}
+
+type codexLongUsage struct {
+	turnID                       string
+	total, input, cached, output int
 }
 
 type codexTurnError struct {
@@ -1002,14 +1014,29 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 			if ctxTokens == 0 {
 				ctxTokens = p.TokenUsage.Total.TotalTokens
 			}
+			s.mu.Lock()
+			long := &s.longUsage
+			if long.turnID != turnID {
+				*long = codexLongUsage{turnID: turnID, total: long.total}
+			}
+			if last := p.TokenUsage.Last; last.InputTokens > model.LongContextTokens && p.TokenUsage.Total.TotalTokens != long.total {
+				long.input += last.InputTokens
+				long.cached += last.CachedInputTokens
+				long.output += last.OutputTokens
+			}
+			long.total = p.TokenUsage.Total.TotalTokens
 			u := model.Usage{
 				InputTokens:   p.TokenUsage.Total.InputTokens,
 				OutputTokens:  p.TokenUsage.Total.OutputTokens,
 				CachedTokens:  p.TokenUsage.Total.CachedInputTokens,
+				LongInput:     long.input,
+				LongOutput:    long.output,
+				LongCached:    long.cached,
 				ContextTokens: ctxTokens,
 				ContextWindow: p.TokenUsage.ModelContextWindow,
 				CostKnown:     false,
 			}
+			s.mu.Unlock()
 			if s.sink != nil {
 				s.sink.UsageUpdated(turnID, u)
 			}

@@ -4,6 +4,7 @@ import { useLanguage } from "../shared/i18n/language";
 import {useProjectsStore} from "../entities/project/model/projects-store";
 import {ProjectAdmission} from "../pages/onboarding/ProjectAdmission";
 import {useActivityNavigation} from "../pages/activity/use-activity-navigation";
+import { useServicePreview } from "../pages/activity/open-service-event";
 import { CleanupDialogs } from "../features/workspace-cleanup/CleanupDialog";
 import { HostedReviews } from "../pages/tasks/HostedReviews";
 import { NewWorkspaceDialogs } from "../features/new-workspace/NewWorkspaceDialogs";
@@ -21,7 +22,9 @@ import { CommandPalette } from "../widgets/command-palette/ui/CommandPalette";
 import { AppShell } from "../widgets/app-shell/ui/AppShell";
 import type { ToastItem } from "../shared/ui/ToastNotifications";
 
+const InboxPage = lazy(() => import("../widgets/sidebar/ui/SidebarActivityInbox").then(m => ({ default: m.InboxPage })));
 const Tasks = lazy(() => import("../pages/tasks/Tasks").then(m => ({ default: m.Tasks })));
+const ServiceEventDialog = lazy(() => import("../pages/activity/ServiceEventDialog"));
 
 function dismissToast(id: string) {
   const workspace = useWorkspaceStore.getState();
@@ -38,17 +41,18 @@ function AppRoot() {
   const toast = useWorkspaceStore((s) => s.toast);
 
   useActivityNavigation();
+  const event = useServicePreview((s) => s.event);
   useAppUpdateInit();
   const emptyCatalog=useProjectsStore(s=>s.loaded && s.ids.length===0);
   const { columns: agentColumns, workspace, taskChat } = useWorkspaceColumns();
   const welcomeColumns = useWelcomeColumns(agentColumns[0]);
 
-  const page = screen === "tasks" ? <Tasks /> : null;
+  const page = screen === "tasks" ? <Tasks /> : screen === "inbox" ? <InboxPage /> : null;
   const columns = page
     ? [...agentColumns, {
         id: screen,
         kind: "main" as const,
-        minWidth: 480,
+        minWidth: screen === "inbox" ? 350 : 480,
         body: <Suspense fallback={<SkeletonPage />}>{page}</Suspense>,
       }, ...(taskChat ? [taskChat] : [])]
     : (screen === "welcome" && !workspace) || (screen === "workspaces" && emptyCatalog) ? welcomeColumns
@@ -70,6 +74,7 @@ function AppRoot() {
           <SettingsOverlay />
           <CommandPalette />
           <ProjectAdmission/><CleanupDialogs /><NewWorkspaceDialogs /><HostedReviews/>
+          {event && <Suspense fallback={null}><ServiceEventDialog key={event.id} event={event} /></Suspense>}
           <UpdateBanner />
           <WhatsNewDialog />
         </>

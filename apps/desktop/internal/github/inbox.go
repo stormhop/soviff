@@ -33,10 +33,14 @@ func (p Person) AddTo(task *Task) {
 }
 
 type IssueFilter struct {
-	State    string `json:"state"`
-	Assignee string `json:"assignee"`
-	Label    string `json:"label"`
-	PerPage  int    `json:"-"`
+	State     string `json:"state"`
+	Author    string `json:"author"`
+	Assignee  string `json:"assignee"`
+	Label     string `json:"label"`
+	Milestone string `json:"milestone"`
+	OrderBy   string `json:"orderBy"`
+	Sort      string `json:"sort"`
+	PerPage   int    `json:"-"`
 }
 
 func Inbox(ctx context.Context, query string, page int, issues bool) ([]Task, error) {

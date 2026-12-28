@@ -63,7 +63,7 @@ func (h *Harness) HandoffChat(req HandoffRequest) (ThreadSnapshot, error) {
 	if req.Model != nil {
 		modelID = *req.Model
 	}
-	chat, err := h.CreateThread(ThreadCreateRequest{WorkspaceID: snap.Thread.WorkspaceID, Provider: targetProvider.ID, Title: snap.Thread.Title + " (handoff)", Model: modelID, Settings: req.Settings})
+	chat, err := h.CreateThread(ThreadCreateRequest{Projectless: snap.Thread.IsProjectless(), WorkspaceID: snap.Thread.WorkspaceID, Provider: targetProvider.ID, Title: snap.Thread.Title + " (handoff)", Model: modelID, Settings: req.Settings})
 	if err != nil {
 		return ThreadSnapshot{}, err
 	}

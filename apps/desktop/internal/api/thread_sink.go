@@ -155,7 +155,7 @@ func (h *Harness) beginBackgroundTurn(threadID, reason string) (string, error) {
 			_ = sess.Interrupt()
 		}
 	}
-	h.activeWorkspaces[threadID] = threadWorkspace(snap.Thread)
+	h.activeWorkspaces[threadID] = h.chatDirectory(snap.Thread)
 	h.syncAwakeLocked()
 	h.wg.Add(1)
 	return turnID, nil

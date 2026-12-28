@@ -41,68 +41,39 @@
 [data-task-list-scroll] {
   --rail-page-row-end: 20px;
 }
-@container rail-page (width < 790px) {
-  .github-issue-grid {
-    grid-template-columns: 72px minmax(0, 1fr) 80px 84px 118px;
-    column-gap: 8px;
-  }
-  .github-issue-grid > .issue-assignees {
-    display: none;
-  }
+.issue-queue {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--workspace-line);
 }
-@container rail-page (width < 610px) {
-  .github-issue-grid {
-    grid-template-columns: 72px minmax(0, 1fr) 56px 118px;
-  }
-  :is(.github-issue-grid, .gitlab-issue-grid) .issue-title {
-    flex-direction: column;
-    align-items: start;
-    gap: 2px;
-  }
-  :is(.github-issue-grid, .gitlab-issue-grid) .issue-title > * {
-    max-width: 100%;
-  }
-  .github-issue-grid > .issue-updated {
-    display: none;
-  }
-  .gitlab-issue-grid > :nth-child(3) { display: none; }
-  .gitlab-issue-grid {
-    grid-template-columns: 56px minmax(0, 1fr) 56px 76px 56px;
-    column-gap: 6px;
-  }
+.issue-rows .gl-table-row { padding-right: 16px; }
+.issue-rows .review-row {
+  cursor: pointer;
 }
-.hosted-toolbar > :last-child {
-  max-width: 100%;
+.issue-rows [role="button"]:focus-visible {
+  outline: 1px solid var(--workspace-accent);
+  outline-offset: -1px;
 }
-.hosted-toolbar > :last-child > :last-child {
-  flex-shrink: 1;
-}
-.hosted-toolbar [aria-pressed="true"] {
-  background: var(--workspace-active);
-  color: var(--workspace-ink);
-}
-.jira-field [data-slot="select-trigger"] {
+.issue-inline {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   min-width: 0;
-  max-width: 100%;
-}
-.jira-field [data-slot="select-value"] {
-  display: block;
   overflow: hidden;
-  text-overflow: ellipsis;
+  container: issue / inline-size;
 }
-.jira-field-list {
-  isolation: isolate;
-  margin: -4px -16px -4px -4px;
-  padding: 4px 20px 4px 4px;
-  scrollbar-gutter: stable;
-  overscroll-behavior: none;
+@container issue (width < 740px) {
+  .issue-inline > .grid { grid-template-columns: minmax(0, 1fr); }
+  .issue-inline aside { display: none; }
+  .issue-inline .task-issue-scroll .md\:hidden { display: block; }
 }
-.jira-field {
-  overflow-wrap: anywhere;
-}
-.jira-field textarea {
-  min-width: 0;
-  resize: vertical;
+@container rail-page (width < 680px) {
+  .issue-split {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: minmax(92px, 30%) minmax(0, 1fr);
+  }
+  .issue-queue { border: 0; border-bottom: 1px solid var(--workspace-line); }
 }
 .jira-page [data-rail-page-toolbar] > div {
   max-width: 100%;

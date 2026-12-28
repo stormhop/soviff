@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { cleanTrace, jobStages, latestJobs, pipelineDuration, traceMatches, uniqueById, type Job } from "./pipelines";
-import { avatarSource, gitLabUpload } from "./media";
+import { avatarImages, avatarSource, gitLabUpload } from "./media";
 
 it("orders stages and attempts by job ID without mutating reverse chronological input", () => {
   const job = (id: number, stage: string, name: string): Job => ({
@@ -58,6 +58,30 @@ it("limits GitLab avatars to HTTPS on the MR server or the avatar service", () =
   ]) {
     expect(avatarSource(raw, mr)).toBe("");
   }
+});
+
+it("uses the current space's Jira when GitLab has no picture, keeping Gravatar as a fallback", () => {
+  const mr = "https://gitlab.example.test/p/app/-/merge_requests/12";
+  const scope = { accountId: "work", spaceId: "team", jiraSiteId: "jira-work" };
+  const auto = "https://secure.gravatar.com/avatar/123?s=80&d=identicon";
+  const local = avatarImages("/uploads/user/avatar/2/photo.png", mr, scope, "kim");
+  const params = new URL(local.src, "https://soviff.local").searchParams;
+  expect(params.get("path")).toBe("/uploads/user/avatar/2/photo.png");
+  expect(params.get("jiraSiteId")).toBe("jira-work");
+  expect(local.fallback).toBeUndefined();
+  const empty = avatarImages(undefined, mr, scope, "kim");
+  const jira = new URL(empty.src, "https://soviff.local");
+  expect(jira.pathname).toBe("/api/gitlab/image");
+  expect(Object.fromEntries(jira.searchParams)).toEqual({
+    host: "gitlab.example.test", siteId: "work", spaceId: "team", user: "kim", jiraSiteId: "jira-work", path: "",
+  });
+  expect(avatarImages(auto, mr, scope, "kim")).toEqual({ src: empty.src, fallback: auto });
+  expect(avatarImages(auto, mr, { ...scope, jiraSiteId: "" }, "kim")).toEqual({ src: auto });
+  expect(avatarImages(auto, mr, { ...scope, jiraSiteId: "other" }, "kim").src).not.toBe(empty.src);
+  expect(avatarImages("https://evil.example/1", mr, scope, "kim")).toEqual({ src: "" });
+  expect(avatarImages(undefined, mr, scope, "")).toEqual({ src: "" });
+  const external = "https://secure.gravatar.com/avatar/123";
+  expect(avatarImages(external, mr, scope, "kim")).toEqual({ src: external, fallback: empty.src });
 });
 
 it("loads private GitLab avatars and Markdown uploads from the active account", () => {

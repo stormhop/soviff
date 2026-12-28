@@ -2,13 +2,14 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle, Pencil, Search } from "lucide-react";
 import { api } from "../../../shared/api/client";
-import { msg, t } from "../../../shared/i18n/use-translate";
+import { msg, t } from "../../../shared/i18n/english";
 import { Button } from "../../../shared/ui/button";
 import { Checkbox } from "../../../shared/ui/checkbox";
 import { Input } from "../../../shared/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../shared/ui/popover";
 import { SkeletonRows } from "../../../shared/ui/skeleton";
-import { browse, type Task } from "../data";
+import type { Task } from "../data";
+import { useTaskLink } from "../review/review-links";
 import { formatHostedError } from "../hosted-error";
 import { formatDuration } from "../jira/time";
 import type { Detail, Entry, ReviewRequest } from "../ReviewInbox";
@@ -43,6 +44,7 @@ function usePeopleChange(request: ReviewRequest, role: Role) {
       client.setQueriesData<Entry[]>(queues, (rows) =>
         rows?.map((row) => (row.repo === name && row.number === offset ? patch(row) : row)),
       );
+      void client.invalidateQueries(detail);
       void client.invalidateQueries({ queryKey: cardKey(request) });
       void client.invalidateQueries({ queryKey: ["hosted-reviews"] });
     },
@@ -158,7 +160,8 @@ function PeopleSection({
   const [open, setOpen] = useState(false);
   const assign = usePeopleChange(request, role);
   const live = ["open", "opened", "draft"].includes(item.state.toLowerCase());
-  const editable = !!card && !!detail;
+  const pull = detail?.pull;
+  const editable = pull ? (role === "assignee" ? pull.canAssign : live && (pull.canWrite || pull.isAuthor)) : !!card && !!detail;
   return (
     <section data-people={role}>
       <div className="gl-label-heading">
@@ -172,7 +175,7 @@ function PeopleSection({
               </Button>
             </PopoverTrigger>
             <PopoverContent tone="panel" align="start" className="gl-label-menu" aria-label={editLabel}>
-              <EditPeople item={item} request={request} role={role} current={users} close={() => setOpen(false)} />
+              <EditPeople item={item} request={request} role={role} current={pull && role === "reviewer" ? pull.requested ?? [] : users} close={() => setOpen(false)} />
             </PopoverContent>
           </Popover>
         )}
@@ -182,7 +185,8 @@ function PeopleSection({
           item={item}
           users={users}
           approvedBy={detail?.approvedBy}
-          members={live ? card?.members : undefined}
+          members={live && pull ? Object.fromEntries(Object.entries(pull.reviewStates ?? {}).map(([user, state]) =>
+            [user, { review: state === "CHANGES_REQUESTED" ? "requested_changes" : state }])) : live ? card?.members : undefined}
           expanded
         />
       ) : (
@@ -218,14 +222,17 @@ export function MergePeople({
   request: ReviewRequest;
   card?: MergeCard;
 }) {
+  const follow = useTaskLink();
   const has = (part: MergeCard["unavailable"][number]) => !!card && !card.unavailable.includes(part);
   const profiles = { ...item.participants };
   for (const [user, { name, avatarUrl }] of Object.entries(card?.members ?? {}))
     profiles[user] = { name: name || profiles[user]?.name, avatarUrl: avatarUrl || profiles[user]?.avatarUrl };
   const known = { ...item, participants: profiles };
   const shared = { item: known, request, detail, card };
+  const pull = detail?.pull;
+  const participants = pull?.participants ?? (has("participants") ? card?.participants : undefined);
   return (
-    <aside className="gl-people-panel" aria-label={msg("Merge request details")}>
+    <aside className="gl-people-panel" aria-label={request.provider === "GitHub" ? msg("Pull request details") : msg("Merge request details")}>
       <PeopleSection role="assignee" title={msg("Assignee")} editLabel={msg("Edit assignees")} users={item.assignees ?? []} {...shared} />
       <PeopleSection
         role="reviewer"
@@ -234,11 +241,25 @@ export function MergePeople({
         users={detail?.reviewers ?? item.reviewers ?? []}
         {...shared}
       />
-      <MergeLabels item={item} request={request} ready={!!detail} />
-      {(card || item.milestone) && (
+      <MergeLabels item={item} request={request} ready={!!detail && pull?.canLabel !== false} />
+      {(card || pull || item.milestone) && (
         <section data-empty={!item.milestone || undefined}>
           <h3>{msg("Milestone")}</h3>
           {item.milestone || <span className="text-muted-foreground">{msg("None")}</span>}
+        </section>
+      )}
+      {!!pull?.issues?.length && (
+        <section>
+          <h3>{msg("Linked issues")}</h3>
+          <ul className="gl-linked-issues">
+            {pull.issues.map((issue) => (
+              <li key={issue.url} data-closed={issue.state === "CLOSED" || undefined}>
+                <button type="button" onClick={() => follow(issue.url)}>
+                  <span className="text-primary">#{issue.number}</span> {issue.title}
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {has("issues") && (
@@ -248,7 +269,7 @@ export function MergePeople({
             <ul className="gl-linked-issues">
               {card!.issues.map((issue) => (
                 <li key={issue.url} data-closed={issue.state === "closed" || undefined}>
-                  <button type="button" onClick={() => void browse(issue.url)}>
+                  <button type="button" onClick={() => follow(issue.url)}>
                     <span className="text-primary">{issue.id}</span> {issue.title}
                   </button>
                   {issue.closes && <small>{msg("Closes after merge")}</small>}
@@ -265,9 +286,9 @@ export function MergePeople({
           <h3>{msg("Time tracking")}</h3>
           {card.estimate || card.spent ? (
             <span className="tabular-nums">
-              {msg("Spent {{spent}}", { spent: formatDuration(card.spent) })}
+              {msg("Spent {{spent}}", { spent: formatDuration(card.spent, 0, "en") })}
               {!!card.estimate && (
-                <span className="text-muted-foreground"> · {msg("Estimate {{estimate}}", { estimate: formatDuration(card.estimate) })}</span>
+                <span className="text-muted-foreground"> · {msg("Estimate {{estimate}}", { estimate: formatDuration(card.estimate, 0, "en") })}</span>
               )}
             </span>
           ) : (
@@ -275,13 +296,13 @@ export function MergePeople({
           )}
         </section>
       )}
-      {has("participants") && !!card!.participants.length && (
+      {!!participants?.length && (
         <section>
           <h3>
-            {msg("Participants")} <span className="review-count">{card!.participants.length}</span>
+            {msg("Participants")} <span className="review-count">{participants.length}</span>
           </h3>
           <span className="gl-participants">
-            {card!.participants.map((user) => (
+            {participants.map((user) => (
               <GitLabPerson key={user} user={user} item={known} />
             ))}
           </span>

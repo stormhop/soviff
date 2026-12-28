@@ -18,7 +18,7 @@ export function TaskRows({
   children: (item: Task) => ReactNode;
 }) {
   return (
-    <div className={"divide-y " + className}>
+    <div className={className}>
       <VirtualizedList
         rows={rows}
         scrollElement={viewport}

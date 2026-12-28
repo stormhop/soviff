@@ -44,16 +44,18 @@ export type Agent = {
   approvalCommand?: string;
   children: { id: string; name: string; status: string; threadId?: string; workspaceId?: string }[];
 };
-export const useActivity = () =>
+export type ActivitySummary = {
+  unread: number;
+  waiting: Activity[];
+  latest?: Activity;
+};
+
+export const useActivitySummary = () =>
   useQuery({
-    queryKey: ["activity", "list"],
-    queryFn: () => api<Activity[]>("activity/list"),
+    queryKey: ["activity", "summary"],
+    queryFn: ({ signal }) => api<ActivitySummary>("activity/summary", {}, signal),
   });
-export const useUnread = () =>
-  useQuery({
-    queryKey: ["activity", "unread"],
-    queryFn: () => api<number>("activity/unread"),
-  }).data ?? 0;
+
 export const useAgents = () =>
   useQuery({
     queryKey: ["dashboard"],
@@ -62,13 +64,29 @@ export const useAgents = () =>
 export function reportError(error: unknown) {
   useWorkspaceStore.getState().setToast(String(error));
 }
-export const changeActivity = (action: string, ids: string[] = []) =>
-  api("activity/change", { action, ids }).catch(reportError);
+export async function changeActivity(
+  action: "read" | "unread" | "read-all" | "clear" | "restore",
+  items: Activity[] = [],
+  anchor?: string,
+) {
+  const ids = items.map(item => item.id);
+  const versions = Object.fromEntries(items.filter(item => item.service).map(item => [item.id, item.createdAt]));
+  try {
+    await api("activity/change", {action, ids, versions, anchor});
+    refreshActivity("activity.updated");
+    return true;
+  } catch (error) {
+    reportError(error);
+    return false;
+  }
+}
 export function openTarget(workspaceId: string, tabId?: string) {
-  const route = { screen: "workspaces" as const, workspaceId, tabId };
+  const route = !workspaceId && tabId?.startsWith("chat:")
+    ? { screen: "projectless" as const, threadId: tabId.slice(5) }
+    : { screen: "workspaces" as const, workspaceId, tabId };
   if (tasksWindow) {
     if (nativeWindow) {
-      void api("window/open-target", { workspaceId, id: tabId }).catch(reportError);
+      void api("window/open-target", { workspaceId, id: tabId, threadId: "threadId" in route ? route.threadId : undefined }).catch(reportError);
       return;
     }
     if (window.opener && !window.opener.closed) {

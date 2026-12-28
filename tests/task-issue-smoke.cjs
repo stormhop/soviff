@@ -271,7 +271,8 @@ async function run() {
     await screenshot("narrow-bottom", 720);
     const footer = dialog.locator(".task-issue-footer");
     await footer.getByRole("button", { name: /Open in browser|Открыть в браузере/ }).waitFor();
-    await footer.getByRole("button", { name: /Start workspace|Создать рабочее пространство/ }).waitFor();
+    await footer.getByRole("button", { name: "Chat", exact: true }).waitFor();
+    assert.equal(await footer.getByRole("button", { name: /workspace/i }).count(), 0);
     await header.getByRole("button", { name: /Copy URL|Копировать URL/ }).click();
     assert.match(await page.evaluate(() => window.__copiedText), /github.com\/stormhop\/kurlo\/issues\/87/);
     await Promise.all([
@@ -307,7 +308,7 @@ async function run() {
     await emptyDialog.getByText(/Описание не добавлено|No description provided/).waitFor();
     await emptyDialog
       .locator(".task-issue-header")
-      .getByText(language === "ru" ? "Закрыта" : "Closed", { exact: true })
+      .getByText("Closed", { exact: true })
       .waitFor();
     await screenshot("empty", 1440);
     await emptyDialog.getByText(/Комментариев пока нет|No comments/).waitFor();

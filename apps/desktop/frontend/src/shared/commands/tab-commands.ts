@@ -1,3 +1,4 @@
+import { closeProjectless, openProjectless } from "../../entities/session/model/projectless";
 import type { CommandDefinition } from "./types";
 import { reopenFromWelcome, workspaceToReopen } from "../../widgets/tab-group/tab-navigation";
 
@@ -28,10 +29,12 @@ export const tabCommands: CommandDefinition[] = bindings.map(
     group: "View",
     enabled: (ctx) =>
       !ctx.dialogOpen &&
-      (ctx.screen === "welcome"
+      (ctx.screen === "projectless" ? action === "close" || action === "create" :
+       ctx.screen === "welcome"
         ? action === "reopen" && Boolean(workspaceToReopen())
         : ctx.screen === "workspaces" && Boolean(document.querySelector("[data-workspace-layout]"))),
     run: (ctx) => {
+      if (ctx.screen === "projectless") return action === "close" ? closeProjectless() : openProjectless();
       if (ctx.screen === "welcome") return reopenFromWelcome();
       window.dispatchEvent(
         new CustomEvent("workspace-tab-command", { detail: action }),

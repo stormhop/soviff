@@ -1,4 +1,5 @@
-import { FolderOpen, Globe } from "lucide-react";
+import { ProjectlessCreate } from "../../../widgets/sidebar/ui/ProjectlessCreate";
+import { FolderOpen, Globe, MessageSquarePlus } from "lucide-react";
 import type { Space } from "../../../entities/session/model/generated";
 import { spaceName } from "../../../entities/space/model/spaces";
 import { SpaceIcon } from "../../../entities/space/ui/SpaceIcon";
@@ -15,10 +16,11 @@ export function EmptySpace({ space }: { space: Space }) {
           <span className="space-tile size-10!"><SpaceIcon space={space} className="size-5" /></span>
           <div className="min-w-0">
             <h1 className="truncate text-heading font-semibold">{spaceName(space)}</h1>
-            <p className="text-xs text-muted-foreground">{msg("Add a project to start the first chat.")}</p>
+            <p className="text-xs text-muted-foreground">{msg("Start a chat or add a project.")}</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <ProjectlessCreate><Button variant="outline"><MessageSquarePlus />{msg("New chat without a project")}</Button></ProjectlessCreate>
           <Button onClick={() => showAdmission("existing")}><FolderOpen />{msg("Browse folder…")}</Button>
           <Button variant="outline" onClick={() => showAdmission("clone")}><Globe />{msg("Clone from URL…")}</Button>
         </div>

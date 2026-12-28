@@ -431,6 +431,7 @@
   min-height: 28px;
   color: color-mix(in srgb,var(--foreground) 78%,var(--muted-foreground));
 }
+.settings-nav-item + .settings-nav-item { margin-block-start: var(--navigation-gap); }
 .settings-nav-item svg {
   @apply size-4 shrink-0 text-muted-foreground;
 }

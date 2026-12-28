@@ -6,7 +6,8 @@ import { tasksWindow, useRouterStore } from "../../shared/router/hash-router";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { api } from "../../shared/api/client";
 import { registerWorkspaceAction } from "../../shared/commands/workspace-views";
-import { reportError } from "../../shared/api/activity";
+import { reportError, type Activity } from "../../shared/api/activity";
+import { closeServiceEvent, openServiceEvent, useServicePreview } from "./open-service-event";
 export function playNotificationSound() {
   const { notificationSound: s, notificationVolume: v } = useSettingsStore.getState().settings;
   if (!s || s === "System Default" || s === "Silent") return;
@@ -32,6 +33,21 @@ export function useActivityNavigation() {
     let queue = Promise.resolve();
     let leaving = false;
     const pending = new AbortController();
+    let request = 0;
+    function openNotification(e: Event) {
+      const id = (e as CustomEvent).detail;
+      if (!id || typeof id !== "string") return;
+      const current = ++request;
+      void api<Activity | null>("activity/service", { id }, pending.signal)
+        .then((event) => {
+          if (current !== request || pending.signal.aborted) return;
+          if (event) openServiceEvent(event);
+          else openActivity();
+        })
+        .catch((error) => {
+          if (!pending.signal.aborted && current === request) reportError(error);
+        });
+    }
     function pageHide() {
       leaving = true;
       void api<void>("activity/presence", { workspaceId: "", always: false }, undefined, true).catch(() => undefined);
@@ -54,6 +70,7 @@ export function useActivityNavigation() {
           : "";
       const data = {
         workspaceId,
+        threadId: r.screen === "projectless" ? r.threadId : undefined,
         always: document.hasFocus() && !document.hidden,
       };
       const key = JSON.stringify(data);
@@ -69,7 +86,13 @@ export function useActivityNavigation() {
         });
     }
     presence();
-    const unsub = useRouterStore.subscribe(presence);
+    const unsub = useRouterStore.subscribe((next, prev) => {
+      if (next.route !== prev.route) {
+        request++;
+        if (useServicePreview.getState().event) closeServiceEvent();
+      }
+      presence();
+    });
     const stopRepo = useWorkspaceStore.subscribe((s, prior) => {
       if (s.activeRepo !== prior.activeRepo) presence();
     });
@@ -80,6 +103,7 @@ export function useActivityNavigation() {
     window.addEventListener("blur", presence);
     document.addEventListener("visibilitychange", presence);
     window.addEventListener("soviff:notification-sound", playNotificationSound);
+    window.addEventListener("soviff:service-event", openNotification);
     return () => {
       leaving = true;
       pending.abort();
@@ -93,6 +117,7 @@ export function useActivityNavigation() {
       window.removeEventListener("blur", presence);
       document.removeEventListener("visibilitychange", presence);
       window.removeEventListener("soviff:notification-sound", playNotificationSound);
+      window.removeEventListener("soviff:service-event", openNotification);
     };
   }, []);
 }

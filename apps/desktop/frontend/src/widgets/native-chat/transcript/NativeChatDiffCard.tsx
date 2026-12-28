@@ -3,8 +3,7 @@ import { ArrowUpRight, Check, ChevronRight, Copy, FileMinus2, FilePen, FilePlus2
 import { msg } from "../../../shared/i18n/use-translate";
 import { copyText } from "../../../shared/lib/clipboard";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
-import { useHighlightedLines } from "../../../shared/highlight/client";
-import { detectLanguageFromPath } from "../../../shared/highlight/languages";
+import { usePatchHighlight } from "../../../shared/highlight/use-patch-highlight";
 import { renderHighlightTokens } from "../../../shared/highlight/render";
 import type { HighlightLine } from "../../../shared/highlight/types";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
@@ -52,10 +51,11 @@ function DiffRow({ line, gutter, tokens }: { line: EditLine; gutter: number; tok
 
 const lineKey = (_: EditLine, index: number) => String(index);
 
-function PatchRows({ lines, gutter, tokens }: { lines: EditLine[]; gutter: number; tokens?: HighlightLine[] | null }) {
+function PatchRows({ lines, gutter, path }: { lines: EditLine[]; gutter: number; path: string }) {
+  const { tokens, onVisibleIndex } = usePatchHighlight(lines, path);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const render = (line: EditLine, index: number) => (
-    <DiffRow key={index} line={line} gutter={gutter} tokens={tokens?.[index]} />
+    <DiffRow key={index} line={line} gutter={gutter} tokens={tokens(index, line.kind)} />
   );
   if (lines.length <= 120) return <>{lines.map(render)}</>;
   return (
@@ -65,6 +65,7 @@ function PatchRows({ lines, gutter, tokens }: { lines: EditLine[]; gutter: numbe
         getRowKey={lineKey}
         renderRow={render}
         estimateRowHeightPx={20}
+        onVisibleIndex={onVisibleIndex}
         scrollElement={container?.parentElement ?? null}
       />
     </div>
@@ -72,24 +73,18 @@ function PatchRows({ lines, gutter, tokens }: { lines: EditLine[]; gutter: numbe
 }
 
 function PatchBody({ path, lines, gutter }: { path: string; lines: EditLine[]; gutter: number }) {
-  const code = useMemo(() => {
-    if (lines.length > 300 || lines.some((line) => line.kind !== "gap" && line.text.length > 1200)) return "";
-    const text = lines.map((line) => line.kind === "gap" ? "" : line.text).join("\n");
-    return text.length <= 32768 ? text : "";
-  }, [lines]);
-  const tokens = useHighlightedLines(code, detectLanguageFromPath(path));
   return (
     <div data-native-chat-code-content tabIndex={0}
       className="chat-patch-body scrollbar-sleek max-h-72 overflow-auto font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-      <PatchRows lines={lines} gutter={gutter} tokens={tokens} />
+      <PatchRows lines={lines} gutter={gutter} path={path} />
     </div>
   );
 }
 
-export function NativeChatDiffLines({ diff }: { diff: string }) {
+export function NativeChatDiffLines({ diff, path = "" }: { diff: string; path?: string }) {
   const lines = useMemo(() => parseEditDiff(diff), [diff]);
   const gutter = useMemo(() => editGutterChars(lines), [lines]);
-  return <PatchRows lines={lines} gutter={gutter} />;
+  return <PatchRows lines={lines} gutter={gutter} path={path || /^\+\+\+ (?:b\/)?([^\n\t]+)/m.exec(diff)?.[1] || ""} />;
 }
 
 function CopyDiffButton({ text }: { text: string }) {

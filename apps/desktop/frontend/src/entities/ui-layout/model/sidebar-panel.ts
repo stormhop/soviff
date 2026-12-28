@@ -4,7 +4,7 @@ import { useWorkspaceStore } from "./ui-layout-store";
 export type SidebarPanel = "workspaces" | "activity";
 
 const usePanelState = create<{ panel: SidebarPanel }>(() => ({
-  panel: localStorage.getItem("sidebar.panel") === "activity" ? "activity" : "workspaces",
+  panel: typeof localStorage !== "undefined" && localStorage.getItem("sidebar.panel") === "activity" ? "activity" : "workspaces",
 }));
 
 export function useSidebarPanel() {
@@ -14,7 +14,7 @@ export function useSidebarPanel() {
 }
 
 export function selectSidebarPanel(panel: SidebarPanel) {
-  localStorage.setItem("sidebar.panel", panel);
+  if (typeof localStorage !== "undefined") localStorage.setItem("sidebar.panel", panel);
   usePanelState.setState({ panel });
 }
 

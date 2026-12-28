@@ -133,13 +133,28 @@ func openChatMedia(path string) (*os.File, os.FileInfo, error) {
 	return file, info, nil
 }
 
+func (h *Harness) chatFileWorkspace(workspaceID, threadID string) (model.Workspace, error) {
+	if h == nil || h.db == nil || h.store == nil {
+		return model.Workspace{}, errors.New("Thread store is unavailable")
+	}
+	if workspaceID != "" {
+		return h.availableWorkspace(workspaceID)
+	}
+	t, err := h.db.ThreadMetadata(threadID)
+	if err != nil || !t.IsProjectless() {
+		return model.Workspace{}, errors.New("Chat is unavailable")
+	}
+	dir, err := ensureChatScratchDir(h.store.Dir, threadID)
+	return model.Workspace{Path: dir}, err
+}
+
 func (a *API) serveChatVideo(w http.ResponseWriter, r *http.Request) {
 	if a.Harness == nil || a.Harness.DB() == nil {
 		http.Error(w, "Workspace store unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	query := r.URL.Query()
-	ws, err := a.Harness.availableWorkspace(query.Get("workspaceId"))
+	ws, err := a.Harness.chatFileWorkspace(query.Get("workspaceId"), query.Get("threadId"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -174,7 +189,7 @@ func (a *API) saveChatMedia(r Request) (string, error) {
 		}
 		source = bytes.NewReader(data)
 	} else {
-		ws, err := a.Harness.availableWorkspace(r.WorkspaceID)
+		ws, err := a.Harness.chatFileWorkspace(r.WorkspaceID, r.ThreadID)
 		if err != nil {
 			return "", err
 		}

@@ -1,6 +1,6 @@
 import type { ComponentProps, ComponentType } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { EyeOff, Plug, Settings2 } from "lucide-react";
+import { Clock3, EyeOff, Plug, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { pausedAccount, spaceConnected, spaceName, useActiveSpace } from "../../../entities/space/model/spaces";
@@ -10,10 +10,13 @@ import { serviceIcons, services, useConnections, useRejected, type Service } fro
 import { preloadSettings } from "../../../pages/settings/ui/SettingsOverlay";
 import { formatKeys } from "../../../app/platform";
 import { reportError } from "../../../shared/api/activity";
+import { leaveInbox, openInboxTab, resetInbox } from "./inbox/model";
+import "./inbox/inbox.css";
 import { getCommandShortcut } from "../../../shared/commands";
 import { msg } from "../../../shared/i18n/use-translate";
 import { underlyingRoute, useRouterStore } from "../../../shared/router/hash-router";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "../../../shared/ui/context-menu";
+import { Hint } from "../../../shared/ui/Hint";
 import { ActivityIcon, SettingsIcon } from "../../../shared/ui/rail-icons";
 
 function NavRow({ label, command, icon: Icon, children, ...props }: {
@@ -83,26 +86,61 @@ export function SidebarNav() {
   );
 }
 
-export function SidebarFooter({ unread, waiting, activityOpen, toggleActivity }: {
+export function SidebarFooter({
+  unread,
+  waiting,
+  activityOpen,
+  toggleActivity,
+}: {
   unread: number;
   waiting: number;
   activityOpen: boolean;
   toggleActivity: () => void;
 }) {
-  const badge = [
-    waiting > 0 && msg("{{count}} needs you", { count: waiting }),
-    unread > 0 && msg("Unread") + ": " + unread,
-  ].filter(Boolean).join(" · ");
-  const count = waiting || unread;
+  const toggle = () => {
+    if (activityOpen) leaveInbox(false);
+    else {
+      resetInbox();
+      toggleActivity();
+    }
+  };
   return (
     <footer className="ws-footer">
-      <NavRow label={msg("Activity inbox")} icon={ActivityIcon} aria-pressed={activityOpen} onClick={toggleActivity}>
-        {badge && (
-          <span className="ws-nav-count" role="img" aria-label={badge} data-waiting={waiting > 0 || undefined}>
-            {count > 99 ? "99+" : count}
-          </span>
+      <div className="inbox-signal inbox-signal-line">
+        <NavRow
+          label={msg("Inbox")}
+          aria-label={msg("Activity inbox")}
+          icon={ActivityIcon}
+          aria-pressed={activityOpen}
+          onClick={toggle}
+        />
+        {waiting > 0 && (
+          <Hint label={msg("{{count}} needs you", { count: waiting })}>
+            <button
+              type="button"
+              className="inbox-wait"
+              data-compact={waiting >= 10 || unread >= 10 || undefined}
+              aria-label={msg("{{count}} needs you", { count: waiting })}
+              onClick={() => openInboxTab("waiting")}
+            >
+              <Clock3 size={12} />
+              {waiting > 99 ? "99+" : waiting}
+            </button>
+          </Hint>
         )}
-      </NavRow>
+        {unread > 0 && (
+          <Hint label={msg("Unread") + ": " + unread}>
+            <button
+              type="button"
+              className="inbox-count"
+              aria-label={msg("Unread") + ": " + unread}
+              onClick={() => openInboxTab("unread")}
+            >
+              {unread > 99 ? "99+" : unread}
+            </button>
+          </Hint>
+        )}
+      </div>
       <NavRow
         label={msg("Settings")}
         command="open-settings"

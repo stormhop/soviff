@@ -89,7 +89,7 @@ export function AgentLaunchSubmenu({
   const [search, setSearch] = useState("");
   const [selectedModel, setSelectedModel] = useState(initial?.model ?? (agent.model || ""));
   const [selectedEffort, setSelectedEffort] = useState(initial?.effort ?? (agent.effort || ""));
-  const [selectedTier, setSelectedTier] = useState<string | undefined>(undefined);
+  const [selectedTier, setSelectedTier] = useState(initial?.serviceTier);
   const [olderOpen, setOlderOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
 
@@ -100,7 +100,9 @@ export function AgentLaunchSubmenu({
   );
   const activeModel = controls.model;
   const activeEffort = controls.effort ?? "";
-  const activeTier = selectedTier ?? controls.defaultTier;
+  const activeTier = selectedTier === "default" || controls.tiers.some((tier) => tier.id === selectedTier)
+    ? selectedTier
+    : controls.defaultTier;
 
   const { models, pending, saved, older, hidden } = usePickerModels(
     agent, catalog, activeModel, open, isFetching, refetch,
@@ -123,7 +125,7 @@ export function AgentLaunchSubmenu({
   const buildOptions = (): NewChatOptions => ({
     model: activeModel || undefined,
     effort: activeEffort || undefined,
-    serviceTier: activeTier && activeTier !== "default" ? activeTier : undefined,
+    serviceTier: controls.tiers.length && (activeTier !== "default" || selectedTier === "default") ? activeTier : undefined,
     prompt: prompt.trim() || undefined,
   });
 
@@ -213,7 +215,14 @@ export function AgentLaunchSubmenu({
           onTier={setSelectedTier}
         />
       )}
-      {!onPick && (
+      {!onPick && !onLaunchTerminal && onLaunchChat && (
+        <div className="border-t border-border p-2">
+          <Button type="button" className="w-full" onClick={() => onLaunchChat(buildOptions())}>
+            {msg("Start chat")}
+          </Button>
+        </div>
+      )}
+      {!onPick && onLaunchTerminal && (
       <div className="border-t border-border p-2">
         <textarea
           rows={2}
@@ -256,16 +265,18 @@ export function AgentLaunchSubmenu({
   );
 }
 
-function AgentProviderRow({
+export function AgentProviderRow({
   agent,
   repo,
+  initial,
   onLaunchChat,
   onLaunchTerminal,
 }: {
   agent: Provider;
   repo: string;
+  initial?: NewChatOptions;
   onLaunchChat: (options?: NewChatOptions) => void;
-  onLaunchTerminal: (options?: NewChatOptions) => void;
+  onLaunchTerminal?: (options?: NewChatOptions) => void;
 }) {
   const [subOpen, setSubOpen] = useState(false);
   const displayName = providerDisplayName(agent.name);
@@ -276,6 +287,7 @@ function AgentProviderRow({
     >
       <DropdownMenuItem
         variant="launch"
+        aria-label={agent.name}
         className="min-w-0 flex-1 rounded-r-none px-2 py-1.5 focus:bg-transparent dark:focus:bg-transparent"
         onSelect={() => onLaunchChat()}
       >
@@ -308,6 +320,7 @@ function AgentProviderRow({
             agent={agent}
             repo={repo}
             open={subOpen}
+            initial={initial}
             onLaunchChat={onLaunchChat}
             onLaunchTerminal={onLaunchTerminal}
           />

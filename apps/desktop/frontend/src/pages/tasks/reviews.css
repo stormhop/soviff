@@ -161,9 +161,6 @@
   padding-block: 5px;
   border-top: 1px solid var(--border);
 }
-@container review (width < 660px) {
-  .review-workspace-label { display: none; }
-}
 @container review (width < 500px) {
   .review-heading, .review-scroll, .review-tabs { --review-pad: 10px; }
   .review-tabs > [data-slot="toggle-group"] { gap: 12px; }

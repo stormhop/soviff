@@ -82,6 +82,7 @@ async function smoke() {
           if (previous?.anchor === anchor) {
             window.motion.push({
               move: top - previous.top,
+              width: feed.clientWidth,
               pipes: [...blocks].some((el) => /^\s*\|/.test(el.textContent)),
               headings: feed.querySelectorAll(".native-chat-markdown :is(h1, h2)").length,
               fading: [...feed.querySelectorAll("[data-word]")].filter((el) => {
@@ -129,6 +130,7 @@ async function smoke() {
       end: Math.round(end),
     };
     console.log(JSON.stringify(report));
+    assert.equal(new Set(frames.map((frame) => frame.width)).size, 1, "the scrollbar changed the reading width");
     assert.ok(report.travelled > 500);
     assert.ok(report.largest <= 16, "the feed moved by more than 16 px in one frame");
     assert.equal(report.backwards, 0, "the feed moved backwards");

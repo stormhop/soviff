@@ -627,3 +627,27 @@ describe("bounded chat history", () => {
     expect(state.itemsById.it.payload).toEqual({ text: "" });
   });
 });
+
+it("keeps the global draft and each chat independent of project drafts and reloads", ({ onTestFinished }) => {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  });
+  const state = useThreadsStore.getState();
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    state.reset();
+  });
+  state.setDraft("", "projectless", { prompt: "new", attachment: null });
+  state.setDraft("", "first", { prompt: "follow-up", attachment: null });
+  state.setDraft("/repo", "first", { prompt: "project", attachment: null });
+  state.reset();
+  expect(state.getDraft("", "projectless").prompt).toBe("new");
+  expect(state.getDraft("", "first").prompt).toBe("follow-up");
+  state.clearDraft("", "first");
+  expect(state.getDraft("", "first").prompt).toBe("");
+  expect(state.getDraft("", "projectless").prompt).toBe("new");
+  expect(state.getDraft("/repo", "first").prompt).toBe("project");
+});

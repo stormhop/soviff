@@ -14,11 +14,11 @@ import {
   SkipForward,
   TriangleAlert,
 } from "lucide-react";
-import { msg, t } from "../../../shared/i18n/use-translate";
+import { msg, t } from "../../../shared/i18n/english";
 import { Hint } from "../../../shared/ui/Hint";
 import { AvatarImage } from "../TaskImage";
 import type { Participant, Task } from "../data";
-import { GitLabMedia, avatarSource } from "./media";
+import { GitLabMedia, avatarImages } from "./media";
 import { ciGroup } from "./filters";
 import type { CardMember } from "./merge-card";
 
@@ -36,6 +36,12 @@ export function runStatus(status?: string) {
       return { label: msg("Canceled"), tone: "muted", Icon: CircleSlash };
     case "skipped":
       return { label: msg("Skipped"), tone: "muted", Icon: SkipForward };
+    case "expected":
+      return { label: msg("Expected"), tone: "warning", Icon: Clock3 };
+    case "none":
+      return { label: msg("No checks"), tone: "muted", Icon: CircleDashed };
+    case "approval":
+      return { label: msg("Waiting for approval"), tone: "warning", Icon: CirclePause };
     case "manual":
       return { label: msg("Manual"), tone: "warning", Icon: CirclePause };
     case "running":
@@ -122,12 +128,12 @@ export function GitLabAvatar({
   approved?: boolean;
   member?: CardMember;
 }) {
-  const src = avatarSource(avatar, url, useContext(GitLabMedia), user);
+  const images = avatarImages(avatar, url, useContext(GitLabMedia), user);
   const parts = name.split(/[\s._-]/).filter(Boolean);
   const initials = (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase();
   return (
-    <span className="gl-avatar" data-hue={(user.charCodeAt(0) + user.length) % 4}>
-      <AvatarImage src={src} initials={initials} />
+    <span className="gl-avatar" data-hue={((user || name).charCodeAt(0) + (user || name).length) % 4}>
+      <AvatarImage {...images} initials={initials} />
       {approved ? (
         <Check className="gl-approved" aria-hidden />
       ) : (

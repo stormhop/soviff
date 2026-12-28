@@ -1,46 +1,41 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { Plus, UserRoundCheck } from "lucide-react";
 import type { Space } from "../../entities/session/model/generated";
 import { useProjectsStore, useProjectIds } from "../../entities/project/model/projects-store";
 import { pausedAccount, projectSpaceId, spaceAccount, spaceConnected, spaceName, useActiveSpace, useSpaces } from "../../entities/space/model/spaces";
-import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
+import { useAttachedWorkspace } from "./use-task-workspaces";
 import { reportAccount, services, useConnections, useRejected, type Service } from "../../features/spaces/connections";
 import { switchService } from "../../features/spaces/connect-account";
 import { openSpaceDialog } from "../../features/spaces/space-dialogs";
 import { SpaceConnection } from "../../features/spaces/SpaceConnection";
-import { mergeWorkspaceBranch } from "../../features/new-workspace/linked-source";
 import { reportError } from "../../shared/api/activity";
 import { api } from "../../shared/api/client";
-import { msg, t } from "../../shared/i18n/use-translate";
+import { EnglishUI, msg as localMsg } from "../../shared/i18n/use-translate";
+import { msg, t } from "../../shared/i18n/english";
 import { isTaskSource, underlyingRoute, useRouterStore } from "../../shared/router/hash-router";
 import { Button } from "../../shared/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../../shared/ui/dialog";
 import { Field } from "../../shared/ui/field";
-import { Hint } from "../../shared/ui/Hint";
 import { Input } from "../../shared/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover";
 import { SkeletonRows } from "../../shared/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "../../shared/ui/toggle-group";
 import { useRefresh } from "@/components/ui/refresh-icon";
 import { SelectField } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
 import {
   RailPage,
   RailPageBody,
-  RailPageFilterButton,
   RailPageHeader,
-  RailPagePrimaryButton,
   RailPageRefreshButton,
-  RailPageSearchInput,
-  RailPageToolbar,
 } from "../rail-page/RailPage";
-import { browse, openItem, openTaskWorkspace as openWorkspace, source, startTaskWorkspace as start, useTaskDialog, type Task } from "./data";
-import { GitHubTaskList, type AttachedWorkspaceInfo } from "./GitHubTaskList";
+import { source, useTaskDialog, type Task } from "./data";
+import { TaskResults, useListTransition } from "./TaskResults";
+import { IssueList } from "./IssueList";
+import { HostedFilters } from "./gitlab/GitLabFilters";
+import { defaultMergeQuery, forRole, roleAfterEdit, serverFilter, type MergeQuery } from "./gitlab/filters";
+import { mergeScope } from "./gitlab/merge-view";
 import { GitLabMergeRequests } from "./gitlab/GitLabMergeRequests";
 import { GitLabMedia } from "./gitlab/media";
 import { reviewWords } from "./gitlab/words";
-import { GitLabTaskList } from "./GitLabTaskList";
 import { formatHostedError } from "./hosted-error";
 import { IssueDialog } from "./IssueDialog";
 import { JiraTasksView } from "./jira/JiraTasksView";
@@ -55,32 +50,16 @@ import "./tasks.css";
 const providerKey = "soviff.tasks.provider.v1";
 const wholeAccount = "account";
 
-function FilterChip({ label, active, onSelect }: { label: string; active: boolean; onSelect: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onSelect}
-      className={cn(
-        "rounded-md border px-2 py-1 text-xs font-medium transition",
-        active
-          ? "border-border/50 bg-foreground/90 text-background shadow-xs"
-          : "border-border/60 bg-background text-foreground hover:bg-muted/60",
-      )}
-    >
-      {label}
-    </button>
-  );
-}
-
 function ServiceEmpty({ service, retry, children }: { service: Service; retry?: () => void; children: React.ReactNode }) {
   return (
-    <RailPage className="tasks-page">
-      <RailPageHeader title={service} scope={<SpaceConnection service={service} />}>
-        {retry && <RailPageRefreshButton label={msg("Refresh")} busy={false} onRefresh={retry} />}
-      </RailPageHeader>
-      {children}
-    </RailPage>
+    <EnglishUI value={service !== "Jira"}>
+      <RailPage className="tasks-page">
+        <RailPageHeader title={service} scope={<SpaceConnection service={service} />}>
+          {retry && <RailPageRefreshButton label={service === "Jira" ? localMsg("Refresh") : msg("Refresh")} busy={false} onRefresh={retry} />}
+        </RailPageHeader>
+        {children}
+      </RailPage>
+    </EnglishUI>
   );
 }
 
@@ -95,6 +74,7 @@ export function Tasks() {
     (isTaskSource(saved) && spaceConnected(space, saved) ? saved : undefined) ??
     services.find((name) => spaceConnected(space, name)) ??
     "Jira";
+  const label = service === "Jira" ? localMsg : msg;
   const connection = useConnections().of(space, service);
   const rejected = useRejected(space, service);
   useEffect(() => {
@@ -117,15 +97,15 @@ export function Tasks() {
           kind={service === "Jira" ? "issues" : "reviews"}
           {...(pausedAccount(space, service)
             ? {
-                title: msg("{{provider}} is off in “{{space}}”", { provider: service, space: spaceName(space) }),
-                description: msg("The account is saved. Other spaces are not affected."),
-                action: msg("Turn on"),
+                title: label("{{provider}} is off in “{{space}}”", { provider: service, space: spaceName(space) }),
+                description: label("The account is saved. Other spaces are not affected."),
+                action: label("Turn on"),
                 onAction: () => void switchService(client, space.id, service, true).catch(reportError),
               }
             : {
-                title: msg("{{provider}} is not connected to “{{space}}”", { provider: service, space: spaceName(space) }),
-                description: msg("Choose an account from another space or sign in with a new one."),
-                action: msg("Connect {{provider}}", { provider: service }),
+                title: label("{{provider}} is not connected to “{{space}}”", { provider: service, space: spaceName(space) }),
+                description: label("Choose an account from another space or sign in with a new one."),
+                action: label("Connect {{provider}}", { provider: service }),
                 onAction: () => openSpaceDialog({ kind: "connect", spaceId: space.id, service }),
               })}
         />
@@ -136,9 +116,9 @@ export function Tasks() {
       <ServiceEmpty service={service} retry={() => reportAccount(service, spaceAccount(space, service), null)}>
         <TaskEmpty
           kind="error"
-          title={msg("{{host}} did not accept the token", { host: connection?.host ?? service })}
-          description={msg("The token may have expired. Update it for the space “{{space}}”. Projects and chats work as usual.", { space: spaceName(space) })}
-          action={msg("Update token")}
+          title={label("{{host}} did not accept the token", { host: connection?.host ?? service })}
+          description={label("The token may have expired. Update it for the space “{{space}}”. Projects and chats work as usual.", { space: spaceName(space) })}
+          action={label("Update token")}
           onAction={() => openSpaceDialog({ kind: "token", spaceId: space.id, service })}
         />
       </ServiceEmpty>
@@ -150,7 +130,7 @@ export function Tasks() {
         <JiraTasksView key={space.id + accountId} siteId={accountId} spaceId={space.id} />
       </RailPage>
     );
-  return <HostedTasks key={[space.id, service, accountId].join()} space={space} provider={service} accountId={accountId} issues={route.screen === "tasks" && !!route.issues} />;
+  return <EnglishUI value><HostedTasks key={[space.id, service, accountId].join()} space={space} provider={service} accountId={accountId} issues={route.screen === "tasks" && !!route.issues} /></EnglishUI>;
 }
 
 function HostedTasks({ space, provider, accountId, issues }: { space: Space; provider: "GitHub" | "GitLab"; accountId: string; issues: boolean }) {
@@ -158,18 +138,18 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
   const client = useQueryClient();
   const projects = useProjectsStore((s) => s.byId);
   const spaces = useSpaces();
-  const workspacesById = useWorkspacesStore((s) => s.byId);
+  const getAttachedWorkspace = useAttachedWorkspace();
   const ids = allIds.filter((id) => projects[id] && projectSpaceId(projects[id], spaces) === space.id);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const connection = useConnections().of(space, provider);
   const scopeKey = "soviff.tasks.repository." + space.id + "." + provider;
   const [linked, link] = useState("");
   const [chosen, choose] = useState(() => localStorage.getItem(scopeKey) ?? "");
   const [text, search] = useState("");
   const [query, setQuery] = useState("");
-  const [state, status] = useState("");
-  const [label, tag] = useState("");
-  const [person, assign] = useState("");
-  const [mine, setMine] = useState(false);
+  const [options, setOptions] = useState<MergeQuery>({ ...defaultMergeQuery, state: "all", role: "all" });
+  const [split, setSplit] = useState(() => localStorage.getItem("soviff.tasks.issues.layout") === "split");
+  const { role, state, sort, filters } = options;
+  const mine = role === "assigned";
   const [page, paginate] = useState(1);
   const [creating, create] = useState(false);
   const item = useTaskDialog((s) => s.item);
@@ -181,20 +161,6 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
     }, 220);
     return () => clearTimeout(timer);
   }, [text]);
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
-        if (e.target instanceof Element && e.target.closest(".task-agent-panel")) return;
-        if (creating || item || !searchInputRef.current || document.querySelector('[role="dialog"]')) return;
-        e.preventDefault();
-        searchInputRef.current.focus();
-        searchInputRef.current.select();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [creating, item]);
-
   const sources = useQueries({
     queries: ids.map((id) => ({
       queryKey: ["hosted-source", id],
@@ -213,14 +179,23 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
 
   const results = useQueries({
     queries: (!issues || sourcesPending ? [] : [repo]).map((projectId) => {
+      const order = serverFilter(state, filters, sort);
       const params = {
         provider,
         spaceId: space.id,
         account: { siteId: accountId },
         projectId,
         projectIds,
-        action: mine ? "assigned" : "all",
-        issueFilter: { state: state || "all", assignee: person, label },
+        action: role,
+        issueFilter: {
+          state: state === "opened" ? "open" : state,
+          assignee: filters.assignee,
+          label: filters.labels,
+          author: filters.author,
+          milestone: filters.milestone,
+          orderBy: order.orderBy,
+          sort: order.sort,
+        },
         offset: page,
         query,
       };
@@ -228,6 +203,7 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
         queryKey: ["tasks", params],
         queryFn: ({ signal }: { signal: AbortSignal }) => api<Task[]>("hosted/inbox/issues", params, signal),
         retry: false,
+        refetchInterval: 60_000,
       };
     }),
   });
@@ -238,92 +214,55 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
   const { refresh, refreshing } = useRefresh(() =>
     Promise.all([
       ...sources.map((q) => q.refetch()),
-      client.invalidateQueries({ queryKey: [issues ? "tasks" : "review-inbox"] }),
+      ...(issues ? ["tasks", "task-issue", "task-comments"] : ["review-inbox"]).map((key) =>
+        client.invalidateQueries({ queryKey: [key] }),
+      ),
     ]),
   );
-  const loaded = [...(issueResult?.data ?? [])].sort((a, b) => b.updated.localeCompare(a.updated));
+  const loaded = issueResult?.data ?? [];
   const error = issueResult?.error ? formatHostedError(provider, issueResult.error) : undefined;
   const isLoading = !issueResult || issueResult.isPending;
   const lastIssues = useRef<Task[]>([]);
   useEffect(() => {
     if (issues && !isLoading) lastIssues.current = loaded;
   });
-  const stale = isLoading && lastIssues.current.length > 0;
-  const rows = stale ? lastIssues.current : loaded;
+  const rows = isLoading ? lastIssues.current : loaded;
+  const transition = useListTransition(
+    JSON.stringify([issues, scopeKey, chosen, projectIds, page, options, query]),
+    !!issueResult?.isFetching,
+  );
+  const busy = isLoading || transition || refreshing || query !== text.trim();
 
   function resetFilters() {
     search("");
     setQuery("");
-    status("");
-    assign("");
-    tag("");
-    setMine(false);
+    setOptions({ ...defaultMergeQuery, state: "all", role: "all" });
     paginate(1);
   }
   function changeRepository(value: string) {
     choose(value);
     localStorage.setItem(scopeKey, value);
-    assign("");
-    tag("");
+    setOptions({ ...options, filters: defaultMergeQuery.filters });
+    lastIssues.current = [];
     paginate(1);
   }
 
+  const media = useMemo(() => ({ accountId, spaceId: space.id }), [accountId, space.id]);
   const repoNameById = useMemo(
     () => Object.fromEntries(Object.entries(projects).map(([id, project]) => [id, project.displayName])),
     [projects],
   );
-  const workspaces = useMemo(() => Object.values(workspacesById), [workspacesById]);
-  const getAttachedWorkspace = (task: Task): AttachedWorkspaceInfo | null => {
-    const project = projects[task.projectId];
-    if (task.kind === "MR" || task.kind === "PR") {
-      const branch = mergeWorkspaceBranch(task);
-      if (!project || project.hiddenAt || project.pathUnavailable || !ids.includes(project.id)) return null;
-      const match = workspaces.find((ws) => {
-        if (ws.projectId !== project.id || ws.isArchived || ws.hiddenAt || ws.pathUnavailable) return false;
-        if (branch) return ws.branch === branch;
-        return !!task.url && (ws.review?.url === task.url || ws.linkedItems?.some((link) => link.url === task.url));
-      });
-      return match ? { id: match.id, label: match.displayName || match.branch || match.path } : null;
-    }
-    const url = (task.url || "").toLowerCase();
-    const branch = (task.branch || "").toLowerCase();
-    const match = workspaces.find((ws) =>
-      !ws.isArchived && !ws.hiddenAt && ids.includes(ws.projectId) && (!task.projectId || ws.projectId === task.projectId) &&
-      ((url && (ws.linkedItems?.some((linked) => linked.url?.toLowerCase() === url) || ws.review?.url.toLowerCase() === url)) ||
-        (task.projectId && branch && ws.branch?.toLowerCase() === branch)));
-    return match ? { id: match.id, label: match.displayName || match.branch || match.path } : null;
-  };
-
-  function filterSelect(name: string, value: string, set: (v: string) => void, values: string[]) {
-    return (
-      <SelectField
-        aria-label={msg(name)}
-        value={value}
-        onValueChange={(next) => {
-          set(next);
-          paginate(1);
-        }}
-        size="xs"
-        options={[
-          { value: "", label: msg(name) },
-          ...[...new Set([...values, value].filter(Boolean))].map((v) => ({ value: v, label: v })),
-        ]}
-      />
-    );
-  }
-
-  const activeFilterCount = [state, person, label].filter(Boolean).length;
-  const filtered = !!query || activeFilterCount > 0 || page > 1;
+  const filtered = !!query || state !== "all" || role === "author" || Object.values(filters).some(Boolean) || page > 1;
   function emptyIssueAction() {
     if (filtered || mine) return { action: msg("Reset filters"), onAction: resetFilters };
     if (repo) return { action: msg("All repositories"), onAction: () => changeRepository("") };
     if (targets.length) return { action: t("tasks.hosted.new", "New issue"), onAction: () => create(true) };
-    return { action: msg("Refresh"), onAction: () => void refresh() };
+    return {};
   }
   const sourceError = !available.length && ids.length ? sources.find((q) => q.error)?.error : undefined;
 
   return (
-    <GitLabMedia value={{ accountId, spaceId: space.id }}>
+    <GitLabMedia value={media}>
       <RailPage className="tasks-page">
         <RailPageHeader
           title={provider}
@@ -361,73 +300,50 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
             <ToggleGroupItem value="reviews" aria-label={reviewWords(provider).reviews}>{provider === "GitLab" ? "MR" : "PR"}</ToggleGroupItem>
             <ToggleGroupItem value="issues">{msg("Issues")}</ToggleGroupItem>
           </ToggleGroup>
-          {issues && targets.length > 0 && (
-            <RailPagePrimaryButton label={t("tasks.hosted.new", "New issue")} icon={<Plus className="size-3.5" />} onClick={() => create(true)} />
-          )}
           <RailPageRefreshButton label={msg("Refresh")} busy={refreshing} onRefresh={() => void refresh()} />
         </RailPageHeader>
 
         {issues && (
-          <RailPageToolbar
-            className="hosted-toolbar"
-            start={<h2 className="self-center text-ui font-semibold">{msg("Issues")}</h2>}
-            end={
-              <>
-                <Hint label={msg("Assigned to me")}>
-                  <Button
-                    size="toolbar"
-                    variant={mine ? "secondary" : "outline"}
-                    aria-pressed={mine}
-                    aria-label={msg("Assigned to me")}
-                    onClick={() => {
-                      assign("");
-                      setMine(!mine);
-                      paginate(1);
-                    }}
-                  >
-                    <UserRoundCheck className="size-3.5" />
-                    <span className="@max-[32rem]/rail-page:hidden">{msg("Assigned to me")}</span>
-                  </Button>
-                </Hint>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <RailPageFilterButton activeCount={activeFilterCount} />
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="grid w-64 gap-2.5 p-3 text-xs">
-                    <div className="flex flex-wrap gap-1.5">
-                      {(["", "open", "closed"] as const).map((value) => (
-                        <FilterChip
-                          key={value}
-                          label={value === "open" ? t("tasks.filter.open", "Open") : value ? msg("Closed") : msg("All")}
-                          active={state === value}
-                          onSelect={() => {
-                            status(value);
-                            paginate(1);
-                          }}
-                        />
-                      ))}
-                    </div>
-                    {!mine && filterSelect("Assignee", person, assign, loaded.flatMap((t) => t.assignees ?? []))}
-                    {filterSelect("Label", label, tag, loaded.flatMap((t) => t.labels ?? []))}
-                    {activeFilterCount > 0 && <Button variant="ghost" size="sm" onClick={resetFilters}>{msg("Reset filters")}</Button>}
-                  </PopoverContent>
-                </Popover>
-                <RailPageSearchInput
-                  inputRef={searchInputRef}
-                  value={text}
-                  onChange={search}
-                  onClear={() => search("")}
-                  placeholder={msg("Search Issues") + "…"}
-                  ariaLabel={msg("Search Issues")}
-                />
-              </>
-            }
+          <HostedFilters
+            key={scopeKey + chosen}
+            value={options}
+            text={text}
+            search={search}
+            split={split}
+            toggle={(next) => {
+              setSplit(next);
+              localStorage.setItem("soviff.tasks.issues.layout", next ? "split" : "list");
+            }}
+            rows={loaded}
+            count={!isLoading && !error && page === 1 && loaded.length < 30 ? loaded.length : undefined}
+            userScope={{
+              provider, accountId, spaceId: space.id,
+              projectId: repo || (projectIds?.length === 1 ? projectIds[0] : undefined),
+              projectIds, login: connection?.login,
+            }}
+            scope={"issues." + mergeScope(provider, space.id, accountId, chosen)}
+            byProject={!everything}
+            createProjects={targets}
+            createIssue={() => create(true)}
+            update={(patch) => {
+              const next = { ...options, ...patch };
+              if (patch.role) next.filters = forRole(next.role, next.filters);
+              if (patch.filters) next.role = roleAfterEdit(next.role, next.filters);
+              setOptions(next);
+              paginate(1);
+            }}
+            apply={(entry) => {
+              search(entry.text);
+              setQuery(entry.text);
+              setOptions(entry.options);
+              paginate(1);
+            }}
           />
         )}
 
         <RailPageBody>
           {sourcesPending ? (
-            <SkeletonRows rows={8} detail trailing className="px-(--rail-page-gutter) py-2" />
+            <TaskResults busy stale={false}><SkeletonRows rows={8} detail trailing className="px-(--rail-page-gutter) py-2" /></TaskResults>
           ) : sourceError ? (
             <TaskEmpty
               kind="error"
@@ -444,13 +360,14 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
               projectId={repo}
               projectIds={projectIds}
               createProjects={targets}
+              refreshing={refreshing}
               accountId={accountId}
               openJira={openJira}
-              start={start}
               attached={getAttachedWorkspace}
-              openWorkspace={openWorkspace}
             />
-          ) : !isLoading && !rows.length ? (
+          ) : (
+            <TaskResults busy={busy} stale={busy && (!isLoading || rows.length > 0)}>
+            {!isLoading && !rows.length ? (
             <TaskEmpty
               kind={error ? "error" : filtered ? "search" : "issues"}
               title={error ? msg("Could not load issues") : filtered ? msg("No matching issues") : mine ? msg("No issues assigned to you") : msg("No issues here yet")}
@@ -466,28 +383,26 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
               }
               {...(error ? { action: msg("Retry"), onAction: () => void refresh() } : emptyIssueAction())}
             />
-          ) : provider === "GitLab" ? (
-            <GitLabTaskList rows={rows} loading={isLoading} stale={stale} error={error} onOpenItem={openItem} onStartWorkspace={start} onOpenExternal={(url) => void browse(url)} />
           ) : (
-            <GitHubTaskList
+            <IssueList
+              key={scopeKey + chosen}
+              provider={provider}
+              accountId={accountId}
+              spaceId={space.id}
               rows={rows}
-              mode="issues"
               loading={isLoading}
-              stale={stale}
               error={error}
-              multiRepo={targets.length > 1 || everything}
+              split={split}
               repoNameById={repoNameById}
-              getAttachedWorkspace={getAttachedWorkspace}
-              onOpenItem={openItem}
-              onOpenWorkspace={openWorkspace}
-              onStartWorkspace={start}
-              onOpenExternal={(url) => void browse(url)}
+              attached={getAttachedWorkspace}
             />
+            )}
+            </TaskResults>
           )}
-          {issues && <PaginationBar page={page} hasNext={loaded.length >= 30} disabled={isLoading} onPageChange={paginate} />}
+          {issues && <PaginationBar page={page} hasNext={rows.length >= 30} disabled={busy} onPageChange={paginate} />}
         </RailPageBody>
 
-        {linked && jiraSite && <LinkedJiraIssue issueKey={linked} siteId={jiraSite} close={() => link("")} />}
+        {linked && jiraSite && <EnglishUI value={false}><LinkedJiraIssue issueKey={linked} siteId={jiraSite} close={() => link("")} /></EnglishUI>}
         {item && (item.kind === "MR" || item.kind === "PR") && item.repo ? (
           <ReviewDialog
             key={item.url}
@@ -497,11 +412,9 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
             accountId={spaceAccount(space, item.provider)}
             close={() => useTaskDialog.setState({ item: null })}
             attached={getAttachedWorkspace}
-            openWorkspace={openWorkspace}
-            start={start}
           />
         ) : item && (
-          <IssueDialog key={item.url} item={item} accountId={spaceAccount(space, item.provider)} spaceId={space.id} workspace={getAttachedWorkspace(item)} openWorkspace={openWorkspace} />
+          <IssueDialog key={item.url} item={item} accountId={spaceAccount(space, item.provider)} spaceId={space.id} workspace={getAttachedWorkspace(item)} />
         )}
         {creating && (
           <Issue

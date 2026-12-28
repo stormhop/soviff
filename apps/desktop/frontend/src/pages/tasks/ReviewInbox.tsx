@@ -3,20 +3,24 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { VirtualizedList } from "../../shared/ui/virtualized-list";
 import { useQuery } from "@tanstack/react-query";
 import { MessagesSquare } from "lucide-react";
+import { spaceAccount, useSpaces } from "../../entities/space/model/spaces";
 import type { Thread } from "./ReviewDiscussion";
-import { msg } from "../../shared/i18n/use-translate";
+import { msg } from "../../shared/i18n/english";
 import { api } from "../../shared/api/client";
 import type { Task } from "./data";
 import { formatRelativeDate } from "./jira/helpers";
 import { TaskEmpty } from "./TaskEmpty";
 import { formatHostedError } from "./hosted-error";
-import type { AttachedWorkspaceInfo } from "./GitHubTaskList";
+import type { AttachedWorkspaceInfo } from "./use-task-workspaces";
 
 import { GitLabPerson, MergeState, PipelineStatus } from "./gitlab/GitLabBits";
 import { GitLabMedia } from "./gitlab/media";
+import type { MergeSettings } from "./gitlab/MergeSettings";
 import { GitLabReview } from "./gitlab/GitLabReview";
 import type { MergeRequestFilter, PipelineFilter } from "./gitlab/filters";
 import { matchesPage } from "./gitlab/filters";
+import type { Selection } from "./gitlab/merge-view";
+import type { PullInfo, CheckResult } from "./review/review-actions";
 import "./reviews.css";
 
 export type ReviewProps = {
@@ -25,10 +29,15 @@ export type ReviewProps = {
   provider: string;
   accountId: string;
 
-  start: (task: Task) => void;
   attached: (task: Task) => AttachedWorkspaceInfo | null;
-  openWorkspace: (id: string, review?: Task) => void;
 };
+
+export function useReviewMedia({ spaceId, accountId, provider }: ReviewProps) {
+  const space = useSpaces().find((item) => item.id === spaceId);
+  const jiraSiteId = provider === "GitLab" ? spaceAccount(space, "Jira") : undefined;
+  return useMemo(() => ({ spaceId, accountId, jiraSiteId }), [spaceId, accountId, jiraSiteId]);
+}
+
 export type ReviewRequest = {
   provider: string;
   account: { siteId: string };
@@ -38,6 +47,8 @@ export type ReviewRequest = {
   spaceId?: string;
 };
 export type Detail = {
+  mergeSettings?: MergeSettings;
+  pull?: PullInfo;
   item?: Task;
   approval?: { sha: string; allowed: boolean; approved: boolean; reauthenticate: boolean; remaining?: number };
   approvedBy?: string[];
@@ -47,7 +58,7 @@ export type Detail = {
   reviewers: string[];
   approvals: number;
   comments: Thread[] | null;
-  checks: { id?: string; name: string; status: string; url: string; run?: string }[] | null;
+  checks: CheckResult[] | null;
 };
 export type Entry = Task & { openThreads?: number };
 const reviewKey = (entry: Entry) => entry.url;
@@ -77,6 +88,7 @@ export function useReviewQueue(
     queryKey: ["review-inbox", "queue", params],
     queryFn: ({ signal }) => api<Entry[]>("hosted/inbox", params, signal),
     retry: false,
+    refetchInterval: 60_000,
     placeholderData: (previous, old) => {
       const last = old?.queryKey[2] as typeof params | undefined;
       return last?.provider === provider && last.spaceId === params.spaceId && last.account.siteId === accountId ? previous : undefined;
@@ -215,7 +227,7 @@ export function ReviewInbox({
                 <span className="review-repo">{x.repo}</span>
                 <span className="shrink-0 font-mono text-2xs">{x.id}</span>
                 <time className="ml-auto shrink-0 text-2xs" dateTime={x.updated}>
-                  {formatRelativeDate(x.updated)}
+                  {formatRelativeDate(x.updated, "en")}
                 </time>
               </span>
               <strong className="line-clamp-2 text-ui leading-[17px] font-medium">
@@ -248,20 +260,17 @@ export type ReviewPanelProps = ReviewProps & {
   expand?: (value: boolean) => void;
   onBack?: () => void;
   onOpenChat?: () => void;
-  initialView?: "overview" | "pipelines";
-  rememberTab?: (tab: "overview" | "pipelines") => void;
+  eventURL?: string;
+  initialView?: Selection["view"];
+  rememberTab?: (tab: Selection["view"]) => void;
 };
 
 export function ReviewPanel(props: ReviewPanelProps) {
+  const scope = useReviewMedia(props);
+  const { projectId, repo } = props.item;
+  const media = useMemo(() => ({ ...scope, projectId, repo }), [scope, projectId, repo]);
   return (
-    <GitLabMedia
-      value={{
-        accountId: props.accountId,
-        spaceId: props.spaceId,
-        projectId: props.item.projectId,
-        repo: props.item.repo,
-      }}
-    >
+    <GitLabMedia value={media}>
       <GitLabReview {...props} />
     </GitLabMedia>
   );

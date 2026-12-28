@@ -18,7 +18,7 @@ type Item struct {
 
 var ErrPullRequest = errors.New("This number is a pull request")
 
-func ReadItem(ctx context.Context, repo string, number int, pull bool) (Item, error) {
+func ReadItemHeader(ctx context.Context, repo string, number int, pull bool) (Item, error) {
 	resource := "issues"
 	if pull {
 		resource = "pulls"
@@ -48,7 +48,16 @@ func ReadItem(ctx context.Context, repo string, number int, pull bool) (Item, er
 	for _, user := range v.Assignees {
 		item.Assignees = append(item.Assignees, user.Login)
 	}
-	if data, err = Run(ctx, "", "api", fmt.Sprintf("repos/%s/issues/%d/comments?per_page=100", repo, number)); err != nil {
+	return item, nil
+}
+
+func ReadItem(ctx context.Context, repo string, number int, pull bool) (Item, error) {
+	item, err := ReadItemHeader(ctx, repo, number, pull)
+	if err != nil {
+		return Item{}, err
+	}
+	data, err := Run(ctx, "", "api", fmt.Sprintf("repos/%s/issues/%d/comments?per_page=100", repo, number))
+	if err != nil {
 		return Item{}, err
 	}
 	var comments []struct {

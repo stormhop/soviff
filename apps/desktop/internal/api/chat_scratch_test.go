@@ -81,7 +81,7 @@ func TestPerChatScratchDirLifecycle(t *testing.T) {
 	if err := os.MkdirAll(orphan, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	cleanupOrphanedChatScratch(dir, map[string]bool{thread.ID: true})
+	h.gcChatScratch()
 	if _, err := os.Stat(orphan); !os.IsNotExist(err) {
 		t.Fatalf("expected orphan scratch dir to be removed, err=%v", err)
 	}

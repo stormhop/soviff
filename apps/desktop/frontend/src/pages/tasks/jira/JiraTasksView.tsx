@@ -107,7 +107,9 @@ export function JiraTasksView({ siteId: site, spaceId }: { siteId: string; space
   });
 
   const { refresh, refreshing } = useRefresh(() =>
-    client.refetchQueries({ type: "active", predicate: ({ queryKey }) => String(queryKey[0]).startsWith("jira-") }));
+    client.refetchQueries({ type: "active", predicate: ({ queryKey }) =>
+      String(queryKey[0]).startsWith("jira-") && !["jira-edit", "jira-edit-inline", "jira-description-preview"].includes(String(queryKey[0]))
+    }));
 
   const actions: JiraIssueActions = {
     select: (issue) => {
@@ -202,7 +204,7 @@ export function JiraTasksView({ siteId: site, spaceId }: { siteId: string; space
                 {view === "time" ? (
           <JiraMyWork key={site} siteId={site} onEntry={(next) => setEntry({ siteId: site, entry: next })} />
         ) : choosing ? (
-          boards.isLoading ? <JiraBoardSkeleton /> : (
+          boards.isLoading ? <><JiraProgress active /><JiraBoardSkeleton /></> : (
             <div className="m-auto grid w-full max-w-sm gap-3 p-6 text-center">
               <JiraIcon className="mx-auto size-7 text-muted-foreground" />
               <h2 className="text-heading font-semibold">{msg("Choose your Jira board")}</h2>
@@ -215,8 +217,8 @@ export function JiraTasksView({ siteId: site, spaceId }: { siteId: string; space
         ) : (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {onBoard
-              ? <JiraBoardView key={site + board!.id} siteId={site} boardId={board!.id} selected={selected} move={move} chatsFor={chatsFor} actions={actions} />
-              : <JiraIssueBrowser key={view + site} siteId={site} projectKey={projectKey} view={view} selected={selected} move={move} chatsFor={chatsFor} actions={actions} />}
+              ? <JiraBoardView refreshing={refreshing} key={site + board!.id} siteId={site} boardId={board!.id} selected={selected} move={move} chatsFor={chatsFor} actions={actions} />
+              : <JiraIssueBrowser refreshing={refreshing} key={view + site} siteId={site} projectKey={projectKey} view={view} selected={selected} move={move} chatsFor={chatsFor} actions={actions} />}
           </div>
         )}
         {selected && view !== "time" && (

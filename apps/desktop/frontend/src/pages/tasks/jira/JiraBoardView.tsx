@@ -1,3 +1,4 @@
+import { useListTransition } from "../TaskResults";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { msg } from "../../../shared/i18n/use-translate";
@@ -16,7 +17,8 @@ import type { JiraBoardScope } from "./types";
 
 const VISIBLE_FILTERS = 8;
 
-export function JiraBoardView({ siteId, boardId, selected, move, chatsFor, actions }: {
+export function JiraBoardView({ siteId, boardId, selected, move, chatsFor, actions, refreshing }: {
+  refreshing?: boolean;
   siteId: string;
   boardId: number;
   selected: JiraIssueTarget | null;
@@ -97,7 +99,9 @@ export function JiraBoardView({ siteId, boardId, selected, move, chatsFor, actio
   }, [board, allFilters, filters]);
   const hidden = (board?.quickFilters.length ?? 0) - shown.length;
   const data = issues.data;
-  const stale = issues.isPlaceholderData;
+  const transition = useListTransition(JSON.stringify([siteId, boardId, sprint, filters, query]), issues.isFetching);
+  const busy = !!refreshing || config.isLoading || issues.isLoading || transition || issues.isPlaceholderData || search.trim() !== query;
+  const stale = busy && !!data;
   const rows = useMemo(() => withStatusTimes(data?.issues ?? [], times.data), [data, times.data]);
 
   if (config.error)
@@ -135,8 +139,8 @@ export function JiraBoardView({ siteId, boardId, selected, move, chatsFor, actio
           <RefreshButton variant="outline" size="xs" onRefresh={() => issues.refetch()} pending={issues.isFetching}>{msg("Retry")}</RefreshButton>
         </div>
       )}
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-busy={stale || undefined}>
-        <JiraProgress active={stale} />
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-busy={busy || undefined}>
+        <JiraProgress active={busy} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-stale={stale || undefined} inert={stale}>
           {!data || !board ? (
             !issues.error && <JiraBoardSkeleton key="skeleton" names={board?.columns.map((column) => column.name)} />

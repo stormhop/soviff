@@ -1,14 +1,9 @@
-import { mergeWorkspaceBranch } from "../../features/new-workspace/linked-source";
-import { openReviewChanges, reviewNavigationError } from "../../features/new-workspace/review-changes";
-import { openNewWorkspace } from "../../shared/commands/new-workspace";
-import { t } from "../../shared/i18n/use-translate";
-import { getReviewPreferences } from "./preferences";
+import { t } from "../../shared/i18n/english";
 import { queryClient } from "../../shared/api/query-client";
 import { create } from "zustand";
 import { api } from "../../shared/api/client";
 import { activeSpaceId, outsideActiveSpace, showSpace, spaceAccount, spaceConnected } from "../../entities/space/model/spaces";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
-import { showAdmission } from "../onboarding/admission";
 import { openJiraIssue } from "./jira/jira-target";
 import { isTaskSource, useRouterStore } from "../../shared/router/hash-router";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
@@ -92,45 +87,3 @@ registerJumpTaskSource({
     }));
   },
 });
-
-export function openTaskWorkspace(id: string, review?: Task) {
-  if (review?.kind === "MR" || review?.kind === "PR") {
-    void openReviewChanges(id, review.targetBranch).catch(reviewNavigationError);
-    return;
-  }
-  useRouterStore.getState().navigate({screen:"workspaces", workspaceId:id});
-}
-
-export const startTaskWorkspace = (item: Task) => {
-  useTaskDialog.setState({ item: null });
-  if (item.provider === "GitLab" && item.kind === "MR") {
-    openNewWorkspace(item.projectId, item.url, mergeWorkspaceBranch(item), (item.body ?? "").slice(0, 16000), "", {
-      repo: item.repo ?? "",
-      number: item.number,
-      title: item.title,
-      sourceBranch: item.branch ?? "",
-      targetBranch: item.targetBranch,
-      headSha: item.headSha,
-    });
-    return;
-  }
-  if (item.kind === "PR" && !item.projectId && URL.canParse(item.url)) {
-    showAdmission(
-      "clone",
-      (project) => startTaskWorkspace({ ...item, projectId: project.id }),
-      undefined,
-      new URL(item.url).origin + "/" + item.repo + ".git",
-    );
-    return;
-  }
-  openNewWorkspace(
-    item.projectId === "Jira" ? "" : item.projectId,
-    item.url,
-    item.provider === "Jira"
-      ? getReviewPreferences().jiraCasing === "uppercase"
-        ? item.id.toUpperCase()
-        : item.id.toLowerCase()
-      : item.branch,
-    [item.title, item.body].filter(Boolean).join("\n\n").slice(0, 16000),
-  );
-};

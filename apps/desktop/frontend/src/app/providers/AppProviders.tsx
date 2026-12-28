@@ -35,6 +35,7 @@ import {
 } from "../../shared/commands";
 import { routedThreadId, useRouterStore, type Route } from "../../shared/router/hash-router";
 import { useReviewStore } from "../../entities/diff/model/review-store";
+import { isProjectless } from "../../entities/session/model/projectless";
 import { readChat, relocateProjectChats, useThreadsStore } from "../../entities/session/model/threads-store";
 import { resolveAppTheme, resolveLightTheme, useSettingsStore } from "../../entities/settings/model/settings-store";
 import { needsProjectRestore, openProject } from "../../entities/workspace/model/workspace-actions";
@@ -132,6 +133,10 @@ function RouterSync() {
         const snapshot = await readChat(targetId);
         if (!snapshot || !isCurrent()) return;
         thread = snapshot.thread;
+      }
+      if (isProjectless(thread)) {
+        useRouterStore.getState().navigate({ screen: "projectless", threadId: thread.id }, { replace: true });
+        return;
       }
       if (workspaceId && thread.workspaceId && thread.workspaceId !== workspaceId && !route.threadId)
         await loadLayout(workspaceId);
@@ -241,6 +246,7 @@ function WorkspaceBootstrap() {
   const pending = useRef(new Set<string>());
   const projects = useMemo(() => {
     const paths = new Set(selectProjects({ activeRepo, recent }));
+    paths.add("");
     for (const project of Object.values(catalog)) if (!project.hiddenAt) paths.add(project.path);
     return [...paths];
   }, [activeRepo, recent, catalog]);
@@ -257,6 +263,7 @@ function WorkspaceBootstrap() {
         const route = getRoute();
         const needsWorkspace = isWorkspaceLanding(route);
         if (!needsWorkspace && (!isCurrent() || route.screen === "workspaces" || route.screen === "welcome")) return;
+        if (route.screen === "projectless") return;
         if (route.screen === "review") {
           if (p.repo) return openProject(p.repo, false, { keepRoute: true, isCurrent });
           return;
@@ -543,7 +550,7 @@ function EventStreamSync() {
             const projects = Object.values(useProjectsStore.getState().byId);
             await Promise.all([
               refreshLayouts(workspaces.map((w) => w.id)),
-              useThreadsStore.getState().loadRepoThreads(projects.map((p) => p.path)),
+              useThreadsStore.getState().loadRepoThreads(["", ...projects.map((p) => p.path)]),
             ]);
             const threads = useThreadsStore.getState();
             if (threads.activeThreadId && !requested && next !== revision) {

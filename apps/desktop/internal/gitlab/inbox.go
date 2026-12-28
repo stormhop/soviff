@@ -99,6 +99,7 @@ func MergeRequests(ctx context.Context, repo, scope, search string, page int, fi
 func Inbox(ctx context.Context, repo, scope, search string, page int, issues bool, filter github.IssueFilter) ([]github.Task, error) {
 	return listInbox(ctx, repo, scope, search, page, issues, MergeRequestFilter{
 		State: filter.State, Assignee: filter.Assignee, Labels: filter.Label, PerPage: filter.PerPage,
+		Author: filter.Author, Milestone: filter.Milestone, OrderBy: filter.OrderBy, Sort: filter.Sort,
 	})
 }
 
@@ -137,7 +138,7 @@ func listInbox(ctx context.Context, repo, scope, search string, page int, issues
 	if !issues {
 		q.Set("with_labels_details", "true")
 	}
-	if !issues && repo != "" && strings.HasPrefix(search, "!") {
+	if repo != "" && strings.HasPrefix(search, prefix) {
 		if iid, err := strconv.ParseUint(search[1:], 10, 63); err == nil && iid > 0 {
 			q.Del("search")
 			q.Set("iids[]", strconv.FormatUint(iid, 10))
@@ -231,9 +232,12 @@ type inboxItem struct {
 	Target     string `json:"target_branch"`
 	Created    string `json:"created_at"`
 	Conflicts  bool   `json:"has_conflicts"`
-	Milestone  *struct{ Title string }
-	Notes      *int `json:"user_notes_count"`
-	WIP        bool `json:"work_in_progress"`
+	Milestone  *struct {
+		ID    int64
+		Title string
+	}
+	Notes *int `json:"user_notes_count"`
+	WIP   bool `json:"work_in_progress"`
 }
 
 func draftFilterUnsupported(err error) bool {
@@ -275,8 +279,8 @@ func (v inboxItem) task(name, prefix, kind string) github.Task {
 	for _, a := range v.Assignees {
 		t.Assignees = append(t.Assignees, a.Username)
 	}
+	t.Created = v.Created
 	if kind == "MR" {
-		t.Created = v.Created
 		t.TargetBranch = v.Target
 		t.Conflicts = v.Conflicts
 		t.NotesCount = v.Notes

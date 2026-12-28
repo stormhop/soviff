@@ -1,5 +1,5 @@
 import { Download, TriangleAlert } from "lucide-react";
-import { msg } from "../../../shared/i18n/use-translate";
+import { msg } from "../../../shared/i18n/english";
 import { relativeTime } from "../../../shared/lib/relative-time";
 import { Button } from "../../../shared/ui/button";
 import {
@@ -17,7 +17,7 @@ import { reviewWords } from "./words";
 
 export function PipelineCard({ pipeline, status, show }: { pipeline: CardPipeline; status?: string; show: () => void }) {
   const words = reviewWords("GitLab");
-  const age = pipeline.updatedAt && relativeTime(pipeline.updatedAt);
+  const age = pipeline.updatedAt && relativeTime(pipeline.updatedAt, Date.now(), "en");
   return (
     <div className="gl-summary-row gl-pipeline-card">
       <PipelineStatus compact status={status || pipeline.status} />

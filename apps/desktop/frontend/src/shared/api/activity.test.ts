@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { refreshActivity } from "./activity";
+import { useRouterStore } from "../router/hash-router";
+import { openTarget, refreshActivity } from "./activity";
 import { queryClient } from "./query-client";
 
 beforeEach(() => {
@@ -34,4 +35,11 @@ it("shows status changes without waiting for the tool timer", () => {
   refreshActivity("thread.status");
   vi.advanceTimersByTime(50);
   expect(count()).toBe(1);
+});
+
+it("opens a global activity in its chat without changing the selected workspace", () => {
+  openTarget("", "chat:standalone");
+  expect(useRouterStore.getState().route).toEqual({ screen: "projectless", threadId: "standalone" });
+  openTarget("project", "chat:other");
+  expect(useRouterStore.getState().route).toEqual({ screen: "workspaces", workspaceId: "project", tabId: "chat:other" });
 });

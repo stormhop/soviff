@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Bookmark, Check, X } from "lucide-react";
-import { msg } from "../../../shared/i18n/use-translate";
+import { msg } from "../../../shared/i18n/english";
 import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
 import { Input } from "../../../shared/ui/input";

@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const { buildFixture } = require("./lib/temp-preview.cjs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
@@ -56,11 +57,10 @@ async function smoke() {
     git("add", ".");
     git("commit", "-m", "Initial");
 
-    const goBin = process.env.GO_BIN || "/usr/local/go/bin/go";
     const previewBin = path.join(dir, "preview");
     const fakeBin = path.join(dir, "fakeagent");
-    execFileSync(goBin, ["build", "-o", previewBin, "./cmd/preview"], { cwd: desktop, stdio: "inherit" });
-    execFileSync(goBin, ["build", "-o", fakeBin, "./cmd/fakeagent"], { cwd: desktop, stdio: "inherit" });
+    buildFixture("preview", previewBin, desktop);
+    buildFixture("fakeagent", fakeBin, desktop);
 
     const retryScenario = path.join(dir, "retry.jsonl");
     await fs.writeFile(retryScenario, [

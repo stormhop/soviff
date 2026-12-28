@@ -1,3 +1,4 @@
+import { EnglishUI } from "../../shared/i18n/use-translate";
 import { useVisibleReviews } from "./visible";
 import { lazy, Suspense, useMemo, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -48,7 +49,7 @@ export function HostedReviews() {
       {[...projects].map(([project, ids]) => (
         <Watch key={project} project={project} keys={ids.sort().join(",")} focused={focused} />
       ))}
-      {creating && <Suspense fallback={null}><CreateReview key={creating.id} {...creating} close={resetHostedReviews} /></Suspense>}
+      {creating && <Suspense fallback={null}><EnglishUI value><CreateReview key={creating.id} {...creating} close={resetHostedReviews} /></EnglishUI></Suspense>}
     </>
   );
 }

@@ -1,0 +1,83 @@
+.projectless {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: var(--workspace-tab-bar-height);
+  max-height: min(38vh, 45%);
+  margin: 0 8px;
+  border-bottom: 1px solid var(--workspace-line);
+  color: var(--workspace-sub);
+}
+.projectless .ws-heading { padding: 6px 0; gap: var(--navigation-gap); }
+.projectless .ws-heading-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  color: var(--workspace-hint);
+  font-weight: 600;
+}
+.ws-sidebar .projectless h2 button {
+  width: 100%;
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 0 8px;
+  gap: 7px;
+  color: inherit;
+}
+.projectless h2 [aria-expanded="true"] > svg { transform: rotate(90deg); }
+.projectless .ws-list-search { margin: 3px 0 5px; }
+.projectless-list { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: none; }
+.projectless-list:not(:empty) { margin-bottom: 8px; }
+.projectless-entry { padding-top: var(--navigation-gap); }
+.projectless-list h3 {
+  padding: 7px 8px 5px;
+  line-height: 16px;
+  color: var(--workspace-hint);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+}
+.projectless-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-md);
+  font-size: var(--text-ui);
+}
+.projectless-row:hover { background: var(--workspace-hover); color: var(--workspace-ink); }
+.projectless-row[data-current] { background: var(--workspace-active); color: var(--workspace-ink); }
+.projectless-row > button:first-child {
+  min-width: 0;
+  min-height: 32px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  line-height: 18px;
+  text-align: left;
+}
+.projectless-row[data-current] > button:first-child > svg { color: var(--workspace-accent); }
+.projectless-row :is(time, small) {
+  color: var(--workspace-hint);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs);
+  line-height: 16px;
+}
+.projectless-row time { flex: none; min-width: 36px; text-align: right; white-space: nowrap; }
+.projectless-row mark { background: var(--workspace-active); color: var(--workspace-accent); font-weight: 600; }
+.projectless-row > .projectless-actions {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+}
+.projectless-row:is(:hover, :has(> .projectless-actions:is(:focus-visible, [data-state="open"]))) time {
+  visibility: hidden;
+}
+.projectless-row:hover > .projectless-actions,
+.projectless-row > .projectless-actions:is(:focus-visible, [data-state="open"]) {
+  opacity: 1;
+  pointer-events: auto;
+}

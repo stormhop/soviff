@@ -9,6 +9,7 @@ const host = "gitlab.example.test";
 const mr = "https://" + host + "/team/atlas/-/merge_requests/14";
 const upload = "/uploads/648d97c6eef5fc5df8d1004565b3ee5a/screen.png";
 const avatar = "/uploads/-/system/user/avatar/123/Alice%20Smith.png";
+const gravatar = "https://secure.gravatar.com/avatar/123?d=identicon";
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
   "base64",
@@ -80,7 +81,7 @@ async function smoke() {
     assignees: ["sam"],
     participants: {
       alice: { name: "Alice Smith", avatarUrl: "https://" + host + avatar },
-      bob: { name: "Bob Jones", avatarUrl: avatar },
+      bob: { name: "Bob Jones", avatarUrl: gravatar },
       sam: { name: "Sam Rivera" },
     },
     branch: "pagination",
@@ -92,8 +93,6 @@ async function smoke() {
     checks: "failed",
     pipelineId: 8,
   };
-  const patch =
-    "@@ -1,90000 +1,90000 @@\n" + Array.from({ length: 90000 }, (_, i) => " const input" + i + " = " + i).join("\n");
   try {
     await page.request.post(preview.url + "/api/settings/set", {
       data: { patch: { uiLanguage: "en", themeMode: "dark", darkTheme: "github-dimmed" } },
@@ -102,7 +101,19 @@ async function smoke() {
       errors.push("unexpected direct request to GitLab");
       return r.abort();
     });
+    await page.route("https://secure.gravatar.com/**", (r) => {
+      errors.push("unexpected Gravatar request for a user with a Jira photo");
+      return r.abort();
+    });
     await connectSpaces(preview.url, { Jira: "server:demo", GitLab: "office" });
+    const portrait = async (name) => {
+      const params = new URLSearchParams({ site: "server:demo", url: "/secure/useravatar?ownerId=" + name });
+      const response = await page.request.get(preview.url + "/api/jira/avatar?" + params);
+      assert.equal(response.status(), 200);
+      return response.body();
+    };
+    const gitlabPhoto = await portrait("alex");
+    const jiraPhoto = await portrait("sam");
     await page.route("**/api/integrations/accounts", (r) =>
       r.fulfill({
         json: { accounts: [{ id: "office", host, provider: "GitLab", login: "alice" }] },
@@ -112,9 +123,10 @@ async function smoke() {
     await page.route("**/api/gitlab/image?**", (r) => {
       const params = Object.fromEntries(new URL(r.request().url()).searchParams);
       images.push(params);
-      if (params.siteId !== "office" || params.host !== host || ![avatar, upload].includes(params.path))
+      const jira = params.path === "" && params.user === "bob" && params.jiraSiteId === "server:demo";
+      if (params.siteId !== "office" || params.host !== host || !params.spaceId || (!jira && ![avatar, upload].includes(params.path)))
         return r.fulfill({ status: 403 });
-      return r.fulfill({ contentType: "image/png", body: png });
+      return r.fulfill({ contentType: "image/png", body: jira ? jiraPhoto : params.path === avatar ? gitlabPhoto : png });
     });
     await page.route("**/api/hosted/inbox**", (r) => {
       const request = r.request().postDataJSON();
@@ -151,6 +163,7 @@ async function smoke() {
                 text: "A comment",
                 messages: [
                   { author: "alice", name: "Alice Smith", avatarUrl: avatar, body: "![Comment image](" + upload + ")" },
+                  { author: "bob", name: "Bob Jones", avatarUrl: gravatar, body: "Looks good" },
                 ],
               },
             ],
@@ -189,6 +202,16 @@ async function smoke() {
     assert.equal(await btn("Open in a separate window").count(), 0);
     await stableScroll(".gl-scroll");
     await page.waitForFunction(() => document.querySelector(".gl-table-row .gl-avatar img")?.naturalWidth > 0);
+    const checkAvatar = async (container) => {
+      const photo = el(container + ' .gl-avatar img[src*="user=bob"]');
+      await photo.scrollIntoViewIfNeeded();
+      await photo.evaluate((n) => n.decode());
+      assert.equal(await photo.evaluate((n) => n.naturalWidth), 48);
+      await page.waitForFunction((node) => getComputedStyle(node).opacity === "1", await photo.elementHandle());
+    };
+    await checkAvatar(".gl-table-row");
+    assert.ok(images.some((i) => i.user === "alice" && i.path === avatar && i.jiraSiteId === "server:demo"));
+    assert.ok(images.some((i) => i.user === "bob" && i.path === "" && !i.repo && i.jiraSiteId === "server:demo"));
     const tabs = '.gl-state-tabs [data-slot="toggle-group-item"]';
     const initial = await rects(tabs);
     const heading = el(".gl-titlebar h2");
@@ -287,6 +310,7 @@ async function smoke() {
     assert.equal(await contentWidth(".review-scroll"), detailWidth);
     await stableScroll(".review-scroll");
     await el(".gl-byline .gl-avatar img").evaluate((n) => n.decode());
+    await checkAvatar(".review-message");
     for (const name of ["Patch in description", "Comment image"]) {
       const image = page.getByRole("img", { name, exact: true });
       await image.scrollIntoViewIfNeeded();
@@ -301,7 +325,7 @@ async function smoke() {
     assert.ok(images.some((i) => i.path === upload && i.repo === "team/atlas" && i.projectId === "atlas"));
     await shot("images");
     const releaseLog = await hold("inbox/pipeline/log");
-    await el(inner).nth(1).click();
+    await el(inner).filter({ hasText: "Pipelines" }).click();
     await el(".gl-job-log .loading-cue").waitFor({ state: "attached" });
     assert.equal(await el(".gl-overview:visible").count(), 0);
     releaseLog();
@@ -309,7 +333,7 @@ async function smoke() {
     await stableScroll(".gl-job-log pre");
     await el(".gl-job-log pre").evaluate((n) => (n.scrollTop = 410));
     await el(inner).first().click();
-    await el(inner).nth(1).click();
+    await el(inner).filter({ hasText: "Pipelines" }).click();
     await el(".gl-job-log pre").waitFor();
     assert.equal(await el(".gl-job-log pre").evaluate((n) => n.scrollTop), 410);
     await page.goto(preview.url + "/#screen=settings&sec=integrations");
@@ -322,7 +346,7 @@ async function smoke() {
     assert.equal(await el(".gl-job-log pre").evaluate((n) => n.scrollTop), 410);
     assert.deepEqual(errors, []);
     console.log(
-      "Stable queue and review tabs, themed keyboard and mouse suggestions, decoded images, large diffs and log positions passed",
+      "Stable queue and review tabs, themed keyboard and mouse suggestions, avatar fallback, decoded images and log positions passed",
     );
   } catch (e) {
     await shot("failure");

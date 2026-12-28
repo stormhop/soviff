@@ -15,9 +15,10 @@ import { jiraApi } from "./api";
 import { errorText, useJiraIssue, type JiraIssueTarget } from "./issue-data";
 import { EpicChip, IssueTypeIcon, Person, PriorityIcon } from "./JiraBits";
 import type { JiraIssueActions } from "./JiraBoard";
-import { AssigneePicker, CommentForm, copyWithToast, IssueAttachments, IssueChats, IssueComments, IssueDescription, IssueLoadError, NotSet, PriorityPicker } from "./JiraIssueParts";
+import { AssigneePicker, CommentForm, copyWithToast, IssueAttachments, IssueChats, IssueComments, IssueLoadError, NotSet, PriorityPicker } from "./JiraIssueParts";
 import type { JiraMove } from "./JiraMove";
 import { JiraStatusMenu } from "./JiraStatusMenu";
+import { IssueDescription } from "./JiraDescription";
 import { JiraFields } from "./JiraFields";
 import type { JiraLinkedWorkspace } from "./JiraWorkspaceLinks";
 import { formatDay, formatDuration, formatWeekday } from "./time";
@@ -93,7 +94,7 @@ export function JiraIssuePanel({ target, initial, chats, reviews, move, actions,
         {tab === "issue" && (
           <>
             <IssueLoadError error={detail.error} onRetry={() => detail.refetch()} />
-            <section className="jira-section"><h3>{msg("Description")}</h3><IssueDescription issue={issue} loading={detail.isPending} /></section>
+            <section className="jira-section"><h3>{msg("Description")}</h3><IssueDescription key={issue.key} issue={issue} loading={!detail.data} busy={!!pendingField} mutate={mutate} /></section>
             <IssueAttachments issue={issue} />
             {chats.length > 0 && <section className="jira-section"><h3>{msg("Chats")}</h3><IssueChats chats={chats} /></section>}
             <section className="jira-section">

@@ -19,7 +19,7 @@ const source = [
   "",
 ].join("\n");
 
-async function smoke() {
+async function smoke(large = false) {
   const preview = await startTempPreview("soviff-md-diff-");
   let browser;
   try {
@@ -27,7 +27,10 @@ async function smoke() {
     await fs.mkdir(repo);
     execFileSync("git", ["init", "-qb", "main", repo]);
     execFileSync("git", ["-C", repo, "-c", "user.name=Review", "-c", "user.email=review@example.test", "commit", "-qm", "Initial", "--allow-empty"]);
-    await fs.writeFile(path.join(repo, "Guide.md"), source);
+    if (large) {
+      const entries = Array.from({ length: 25000 }, (_, i) => 'def entry' + (i + 1) + ' = "Line ' + (i + 1) + '"');
+      await fs.writeFile(path.join(repo, "Example.gradle"), entries.join("\n"));
+    } else await fs.writeFile(path.join(repo, "Guide.md"), source);
     await post(preview.url, "settings/set", {
       patch: { onboarding: { done: true }, uiLanguage: "en", themeMode: "dark", darkTheme: "catppuccin-mocha" },
     });
@@ -51,12 +54,33 @@ async function smoke() {
     page.setDefaultTimeout(15000);
     await page.goto(preview.url + "/#screen=workspaces&ws=" + ws.id + "&tab=changes");
     const line = (text) => page.locator(".monaco-diff-editor .modified .view-line").filter({ hasText: text }).first();
-    await line("Goal").waitFor();
     const styles = (text) => line(text).evaluate((node) =>
       [...node.querySelectorAll("span span")].map((el) => {
         const style = getComputedStyle(el);
         return { text: el.textContent.replaceAll("\u00a0", " "), color: style.color, weight: style.fontWeight };
       }).filter((part) => part.text.trim()));
+    if (large) {
+      const load = page.getByRole("button", { name: /Load changes/ });
+      await load.or(line("entry1")).first().waitFor();
+      if (await load.isVisible()) await load.click();
+      for (const n of [1, 25000]) {
+        if (n > 1) await page.locator(".diff-scroll").evaluate(el => { el.scrollTop = el.scrollHeight; });
+        const key = "entry" + n;
+        await line(key).waitFor();
+        const until = Date.now() + 7000;
+        let colors;
+        do {
+          colors = new Set((await styles(key)).map(part => part.color));
+          if (colors.size >= 3) break;
+          await page.waitForTimeout(50);
+        } while (Date.now() < until);
+        assert.ok(colors.size >= 3, "Missing Gradle syntax on line " + n);
+      }
+      if (process.env.SMOKE_SHOTS) await page.screenshot({ path: path.join(process.env.SMOKE_SHOTS, "local-25000.png") });
+      console.log("Gradle diff colors on the first and last of 25,000 lines passed");
+      return;
+    }
+    await line("Goal").waitFor();
     const blue = "rgb(86, 156, 214)";
     const deadline = Date.now() + 10000;
     let heading;
@@ -78,7 +102,7 @@ async function smoke() {
   }
 }
 
-smoke().catch((error) => {
+smoke().then(() => smoke(true)).catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });

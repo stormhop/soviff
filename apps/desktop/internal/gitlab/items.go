@@ -16,7 +16,7 @@ func itemPath(repo string, number int, merge bool) string {
 	return endpoint(repo) + resource + strconv.Itoa(number)
 }
 
-func ReadItem(ctx context.Context, repo string, number int, merge bool) (github.Item, error) {
+func ReadItemHeader(ctx context.Context, repo string, number int, merge bool) (github.Item, error) {
 	path := itemPath(repo, number, merge)
 	data, err := Run(ctx, "api", path)
 	if err != nil {
@@ -34,7 +34,17 @@ func ReadItem(ctx context.Context, repo string, number int, merge bool) (github.
 	for _, user := range v.Assignees {
 		out.Assignees = append(out.Assignees, user.Username)
 	}
-	if data, err = Run(ctx, "api", path+"/notes?sort=asc&per_page=100"); err != nil {
+	return out, nil
+}
+
+func ReadItem(ctx context.Context, repo string, number int, merge bool) (github.Item, error) {
+	out, err := ReadItemHeader(ctx, repo, number, merge)
+	if err != nil {
+		return github.Item{}, err
+	}
+	path := itemPath(repo, number, merge)
+	data, err := Run(ctx, "api", path+"/notes?sort=asc&per_page=100")
+	if err != nil {
 		return github.Item{}, err
 	}
 	var notes []discussionNote

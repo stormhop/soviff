@@ -20,10 +20,10 @@ const serviceActions: Record<string, () => string> = {
   "service.status": () => msg("Status changed"),
 };
 
-export function serviceAction(a: Activity) {
+export function serviceAction(a: Activity, withActor = true) {
   const count = a.count ?? 1;
   const action = a.kind === "service.comment" && count > 1 ? msg("New comments: {{count}}", { count }) : (serviceActions[a.kind]?.() ?? msg("New activity"));
-  return [action, a.actor].filter(Boolean).join(" · ");
+  return withActor && a.actor ? action + " · " + a.actor : action;
 }
 
 export function activityCopy(a: Activity) {

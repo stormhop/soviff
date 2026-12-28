@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
 const { once } = require("node:events");
+const { buildFixture } = require("./lib/temp-preview.cjs");
 
 function playwrightModule() {
   if (process.env.PLAYWRIGHT_MODULE) return process.env.PLAYWRIGHT_MODULE;
@@ -22,9 +23,10 @@ const out = process.env.REVIEW_SCREENSHOTS || path.join(root, "reports/ui/agent-
 async function start(dir) {
   const binary = path.join(dir, "preview");
   const frontend = path.join(desktop, "frontend");
-  const assets = path.join(dir, "dist");
-  execFileSync(process.execPath, [path.join(frontend, "node_modules/vite/bin/vite.js"), "build", "--outDir", assets, "--logLevel", "error"], { cwd: frontend, stdio: "inherit" });
-  execFileSync("go", ["build", "-o", binary, "./cmd/preview"], { cwd: desktop });
+  const assets = process.env.SOVIFF_SMOKE_ASSETS || path.join(dir, "dist");
+  if (!process.env.SOVIFF_SMOKE_ASSETS)
+    execFileSync(process.execPath, [path.join(frontend, "node_modules/vite/bin/vite.js"), "build", "--outDir", assets, "--logLevel", "error"], { cwd: frontend, stdio: "inherit" });
+  buildFixture("preview", binary, desktop);
   const proc = spawn(binary, ["-assets", assets, "-listen", "127.0.0.1:0", "-fixture", "agent-cycle", "-state", path.join(dir, "state")], { cwd: desktop, stdio: ["ignore", "pipe", "inherit"] });
   const closed = once(proc, "exit");
   const url = await Promise.race([
@@ -146,7 +148,15 @@ async function post(url, method, data) {
     await page.setViewportSize({ width: 1280, height: 820 });
     await open("cyc-limit");
     await view().locator("[data-native-chat-usage-card]").getByText("Claude limit hit", { exact: true }).waitFor();
-    await view().locator("[data-native-chat-usage-card]").getByText(/^Back at /).waitFor();
+    const resetAt = (await post(preview.url, "thread/get", { id: "cyc-limit" })).thread.usageLimitResetAt;
+    const resetText = await page.evaluate((iso) => {
+      const reset = new Date(iso);
+      const time = { hour: "numeric", minute: "2-digit" };
+      return reset.toDateString() === new Date().toDateString()
+        ? "Back at " + reset.toLocaleTimeString("en", time)
+        : "Back " + reset.toLocaleString("en", { weekday: "short", ...time });
+    }, resetAt);
+    await view().locator("[data-native-chat-usage-card]").getByText(resetText, { exact: true }).waitFor();
     assert.equal(await errorsRows.count(), 0);
     await view().getByText(/^Failed after /).waitFor();
     await page.screenshot({ path: path.join(out, "4-usage-limit.png"), animations: "disabled", caret: "hide", clip: await transcript().boundingBox() });
@@ -273,7 +283,7 @@ async function post(url, method, data) {
 
     assert.deepEqual(errors, []);
     await page.close();
-    console.log("PASS: agent cycle rows render; screenshots in reports/ui/agent-cycle/soviff");
+    console.log("Agent cycle rows passed");
   } finally {
     await browser.close();
     await preview.close();

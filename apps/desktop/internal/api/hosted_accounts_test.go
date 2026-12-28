@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/github"
+	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
@@ -110,7 +111,7 @@ func TestHostedAccountScope(t *testing.T) {
 			}
 			fmt.Fprint(w, `{"data":{"project":{"b0":{"nodes":[{"iid":"31","title":"Test","state":"opened"}]}}}}`)
 		case "/api/v4/projects/org/group/repo/merge_requests/31":
-			fmt.Fprintf(w, `{"iid":31,"state":"opened","sha":%q,"web_url":"https://%s/org/group/repo/-/merge_requests/31","diff_refs":{"base_sha":%q,"start_sha":%q,"head_sha":%q}}`, strings.Repeat("a", 40), r.Host, strings.Repeat("b", 40), strings.Repeat("c", 40), strings.Repeat("a", 40))
+			fmt.Fprintf(w, `{"iid":31,"title":%q,"state":"opened","sha":%q,"web_url":"https://%s/org/group/repo/-/merge_requests/31","diff_refs":{"base_sha":%q,"start_sha":%q,"head_sha":%q}}`, login, strings.Repeat("a", 40), r.Host, strings.Repeat("b", 40), strings.Repeat("c", 40), strings.Repeat("a", 40))
 		case "/api/v4/projects/org/group/repo/merge_requests/31/approvals":
 			fmt.Fprint(w, `{"user_can_approve":true,"user_has_approved":false,"approved_by":[]}`)
 		case "/api/v4/projects/org/group/repo/merge_requests/31/diffs":
@@ -181,7 +182,8 @@ func TestHostedAccountScope(t *testing.T) {
 	r.Offset = 31
 	r.Name = rows[0].Repo
 	result, err = a.hostedRoute(ctx, "hosted/inbox/detail", r)
-	if err != nil || len(result.(github.Review).Comments) != 1 || !result.(github.Review).Approval.Allowed {
+	detail, ok := result.(gitlab.ReviewDetail)
+	if err != nil || !ok || detail.Settings.Title != "first" || len(detail.Comments) != 1 || !detail.Approval.Allowed {
 		t.Fatal(result, err)
 	}
 	r.ID = "one"

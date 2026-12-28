@@ -104,6 +104,7 @@ func discussions(ctx context.Context, dir, repo string, r *github.Review, all bo
 				messages = append(messages, n.Author.Username+": "+n.Body)
 				message := github.CommentMessage{Author: n.Author.Username, Body: n.Body, CreatedAt: n.CreatedAt}
 				if all {
+					message.ID = strconv.Itoa(n.ID)
 					message.Name = n.Author.Name
 					message.AvatarURL = n.Author.AvatarURL
 					for _, s := range n.Suggestions {

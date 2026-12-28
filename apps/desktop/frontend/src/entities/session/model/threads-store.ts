@@ -764,7 +764,7 @@ export function relocateProjectChats(previous: string, next: string) {
 }
 
 function readSessionDraft(repo: string, threadId: string): SessionDraft {
-  if (!repo) return EMPTY_DRAFT;
+  if (!repo && !threadId) return EMPTY_DRAFT;
   try {
     const raw =
       typeof localStorage !== "undefined"
@@ -797,7 +797,7 @@ function draftSaveError() {
 }
 
 function writeSessionDraft(repo: string, threadId: string, next: SessionDraft) {
-  if (!repo || typeof localStorage === "undefined") return;
+  if ((!repo && !threadId) || typeof localStorage === "undefined") return;
   const key = draftStorageKey(repo, threadId);
   try {
     const previous = useThreadsStore.getState().drafts[key] ?? readSessionDraft(repo, threadId);
@@ -1184,20 +1184,20 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
     };
   },
   getDraft: (repo, threadId) => {
-    if (!repo) return EMPTY_DRAFT;
+    if (!repo && !threadId) return EMPTY_DRAFT;
     const key = draftStorageKey(repo, threadId);
     const cached = get().drafts[key];
     if (cached) return cached;
     return readSessionDraft(repo, threadId);
   },
   setDraft: (repo, threadId, next) => {
-    if (!repo) return;
+    if (!repo && !threadId) return;
     const key = draftStorageKey(repo, threadId);
     writeSessionDraft(repo, threadId, next);
     set((state) => ({ drafts: { ...state.drafts, [key]: next } }));
   },
   clearDraft: (repo, threadId) => {
-    if (!repo) return;
+    if (!repo && !threadId) return;
     const key = draftStorageKey(repo, threadId);
     writeSessionDraft(repo, threadId, EMPTY_DRAFT);
     set((state) => ({ drafts: { ...state.drafts, [key]: EMPTY_DRAFT } }));

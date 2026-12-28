@@ -31,6 +31,9 @@ export async function openChatFile(
   href: string,
 ) {
   const ws = thread?.workspaceId;
+  if (!ws && thread?.repo === "" && !thread.worktree) {
+    return api("system/open-file", { threadId: thread.id, path: href });
+  }
   if (!ws) throw new Error(msg("Chat workspace unavailable"));
   const origin = { threadId: thread.id, id: item, text: href };
   const target = await api<{path: string; directory: boolean; relative?: string}>("fs/link-target", {workspaceId: ws, ...origin});
@@ -56,12 +59,12 @@ function linkActions(href: string, file: boolean, source: HTMLElement) {
   const shortcut = formatKeys(["mod"]);
   const alternate = formatKeys(["shift", "mod"]);
   if (file) {
-    const root = thread?.workspacePath || thread?.worktree || thread?.repo || useWorkspaceStore.getState().activeRepo || "";
+    const root = thread ? thread.workspacePath || thread.worktree || thread.repo : useWorkspaceStore.getState().activeRepo;
     const { path } = fileTarget(href, root);
     const item = source.closest<HTMLElement>("[data-chat-link-item]")?.dataset.chatLinkItem
       || source.closest<HTMLElement>("[data-native-chat-message-id]")?.dataset.nativeChatMessageId;
     const openFile = () => openChatFile(thread, item, href);
-    const open = (text: string) => api("system/open-file", { repo: root, path: href, text });
+    const open = (text: string) => api("system/open-file", { repo: root, threadId: !root ? thread?.id : undefined, path: href, text });
     const reveal: Action = {
       label: osPlatform === "mac" ? msg("Reveal in Finder") : msg("Reveal in file manager"),
       icon: ExternalLink,

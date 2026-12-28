@@ -1,6 +1,7 @@
 package gitlab
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -47,9 +48,30 @@ func run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	if CLIHost() == "" {
 		return nil, errors.New("Invalid GitLab CLI host")
 	}
+	return runCLI(ctx, dir, nil, args...)
+}
+
+func sendJSON(ctx context.Context, method, path string, fields map[string]any) ([]byte, error) {
+	if account := tracker.Hosted(ctx); account.ID != "" {
+		return account.Request(ctx, method, path, fields, "", false)
+	}
+	if CLIHost() == "" {
+		return nil, errors.New("Invalid GitLab CLI host")
+	}
+	body, err := json.Marshal(fields)
+	if err != nil {
+		return nil, err
+	}
+	return runCLI(ctx, "", body, "api", "-X", method, path, "-H", "Content-Type: application/json", "--input", "-")
+}
+
+func runCLI(ctx context.Context, dir string, body []byte, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	cmd := glabCommand(ctx, dir, args...)
+	if body != nil {
+		cmd.Stdin = bytes.NewReader(body)
+	}
 	data, err := cmd.Output()
 	if err != nil && ctx.Err() != nil {
 		return nil, ctx.Err()

@@ -1,5 +1,5 @@
 import { createTaskDraft, showTaskChat } from "../task-chat";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
@@ -7,7 +7,7 @@ import type { Thread, ThreadSnapshot } from "../../../entities/session/model/typ
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { workspaceSettings } from "../../../entities/space/model/spaces";
 import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
-import { useTaskWorkspaces } from "../use-task-workspaces";
+import { TaskSpace, useTaskWorkspaces } from "../use-task-workspaces";
 import { api } from "../../../shared/api/client";
 import { useProvidersQuery } from "../../../shared/api/query-client";
 import { msg } from "../../../shared/i18n/use-translate";
@@ -40,6 +40,7 @@ export function JiraStartChat({ issue: initial, onClose, onOpen }: { issue: Jira
   const client = useQueryClient();
   const projects = useProjectsStore((state) => state.byId);
   const workspaces = useTaskWorkspaces();
+  const previewSpace = useContext(TaskSpace);
   const providers = useProvidersQuery().data ?? [];
   const chats = useIssueChats()(initial);
   const siteId = initial.siteId ?? "";
@@ -106,6 +107,7 @@ export function JiraStartChat({ issue: initial, onClose, onOpen }: { issue: Jira
       const attachment = { kind: "issue", label: issue.key + " · " + issue.title, content: context };
       const chat = await createTaskDraft({
         workspaceId: selected.id,
+        spaceId: previewSpace,
         provider,
         prompt: text,
         attachment,
@@ -123,7 +125,7 @@ export function JiraStartChat({ issue: initial, onClose, onOpen }: { issue: Jira
           .finally(() => void refreshIssue(client, issue));
       }
       saveJiraState("repository", siteId + "." + initial.project.key, selected.id);
-      await showTaskChat(chat, beside);
+      await showTaskChat(chat, beside, previewSpace);
       onClose();
       onOpen?.();
       if (!send) return;
@@ -220,7 +222,7 @@ export function JiraStartChat({ issue: initial, onClose, onOpen }: { issue: Jira
             {error && <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
           </DialogBody>
           <DialogFooter>
-            {!tasksWindow && <Button type="button" variant="outline" disabled={busy || loading || !selected || !provider} onClick={() => void start(false, true)}>{msg("Open beside")}</Button>}
+            {!tasksWindow && !previewSpace && <Button type="button" variant="outline" disabled={busy || loading || !selected || !provider} onClick={() => void start(false, true)}>{msg("Open beside")}</Button>}
             <Button type="button" variant="outline" disabled={busy || loading || !selected || !provider} onClick={() => void start(false)}>{msg("Open as draft")}</Button>
             <Button type="submit" disabled={busy || loading || !selected || !provider || !prompt.trim()} aria-busy={busy || loading || undefined}>{(busy || loading) && <BusyIcon />}{msg("Start chat")}</Button>
           </DialogFooter>

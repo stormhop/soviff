@@ -20,7 +20,7 @@ export function syncVerifiedPipeline(
   const key = historyKey(request);
   function update(page: HistoryPage, updatedAt: number) {
     const row = page.pipelines.find((p) => p.id === detail.id && p.sha === detail.sha);
-    if (!row || (row.status === detail.status && row.canRetry === detail.canRetry)) return page;
+    if (!row || (row.status === detail.status && row.canRetry === detail.canRetry && row.canApprove === detail.canApprove)) return page;
     const listedAt = Date.parse(row.updatedAt ?? "");
     const verifiedAt = Date.parse(detail.updatedAt ?? "");
     const dated = Number.isFinite(listedAt) && Number.isFinite(verifiedAt) && listedAt !== verifiedAt;
@@ -54,7 +54,8 @@ export function usePipelineHistory(request: PipelineRequest, enabled: boolean) {
     retry: false,
     staleTime: 5000,
     refetchInterval: (q) =>
-      enabled && !q.state.error && q.state.data?.pipelines.some((p) => running(p.status)) ? 15_000 : false,
+      !enabled || q.state.error ? false :
+        q.state.data?.pipelines.some((p) => running(p.status) || p.needsApproval) ? 15_000 : 60_000,
   });
   const older = useInfiniteQuery({
     queryKey: [...key, "earlier"],
@@ -108,7 +109,7 @@ export function usePipelineHistory(request: PipelineRequest, enabled: boolean) {
   }, [submitted, enabled, waiting, loading, error, refresh]);
   const first = rows[0];
   useEffect(() => {
-    if (!first || !enabled) return;
+    if (!first || !enabled || request.provider !== "GitLab") return;
     client.setQueriesData<Entry[]>(
       {
         predicate: ({ queryKey }) => {
@@ -124,7 +125,7 @@ export function usePipelineHistory(request: PipelineRequest, enabled: boolean) {
             : row,
         ),
     );
-  }, [client, enabled, first, request.account.siteId, request.name, request.offset]);
+  }, [client, enabled, first, request.provider, request.account.siteId, request.name, request.offset]);
   return {
     latest,
     rows,

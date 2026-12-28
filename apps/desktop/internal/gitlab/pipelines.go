@@ -26,32 +26,41 @@ var mrMutationState = struct {
 }{active: map[string]struct{}{}}
 
 type Pipeline struct {
-	ID        int64    `json:"id"`
-	Name      string   `json:"name,omitempty"`
-	SHA       string   `json:"sha"`
-	Ref       string   `json:"ref"`
-	Status    string   `json:"status"`
-	WebURL    string   `json:"webUrl"`
-	CreatedAt string   `json:"createdAt"`
-	UpdatedAt string   `json:"updatedAt,omitempty"`
-	Duration  *float64 `json:"duration,omitempty"`
-	Source    string   `json:"source,omitempty"`
-	Username  string   `json:"username,omitempty"`
-	CanRetry  bool     `json:"canRetry"`
-	External  bool     `json:"external"`
-	projectID int64
+	NeedsApproval bool     `json:"needsApproval,omitempty"`
+	CanApprove    bool     `json:"canApprove,omitempty"`
+	ID            int64    `json:"id"`
+	Name          string   `json:"name,omitempty"`
+	SHA           string   `json:"sha"`
+	Ref           string   `json:"ref"`
+	Status        string   `json:"status"`
+	WebURL        string   `json:"webUrl"`
+	CreatedAt     string   `json:"createdAt"`
+	UpdatedAt     string   `json:"updatedAt,omitempty"`
+	Duration      *float64 `json:"duration,omitempty"`
+	Source        string   `json:"source,omitempty"`
+	Username      string   `json:"username,omitempty"`
+	CanRetry      bool     `json:"canRetry"`
+	External      bool     `json:"external"`
+	projectID     int64
+}
+
+type JobStep struct {
+	Name     string   `json:"name"`
+	Status   string   `json:"status"`
+	Duration *float64 `json:"duration,omitempty"`
 }
 
 type Job struct {
-	ID           int64    `json:"id"`
-	Name         string   `json:"name"`
-	Stage        string   `json:"stage"`
-	Status       string   `json:"status"`
-	AllowFailure bool     `json:"allowFailure"`
-	WebURL       string   `json:"webUrl"`
-	Duration     *float64 `json:"duration,omitempty"`
-	StartedAt    string   `json:"startedAt,omitempty"`
-	FinishedAt   string   `json:"finishedAt,omitempty"`
+	Steps        []JobStep `json:"steps,omitempty"`
+	ID           int64     `json:"id"`
+	Name         string    `json:"name"`
+	Stage        string    `json:"stage"`
+	Status       string    `json:"status"`
+	AllowFailure bool      `json:"allowFailure"`
+	WebURL       string    `json:"webUrl"`
+	Duration     *float64  `json:"duration,omitempty"`
+	StartedAt    string    `json:"startedAt,omitempty"`
+	FinishedAt   string    `json:"finishedAt,omitempty"`
 }
 
 type PipelinePage struct {
@@ -71,6 +80,18 @@ type JobPage struct {
 
 type mergeRequest struct {
 	inboxItem
+	LockVersion        *int   `json:"lock_version"`
+	MergeAfter         string `json:"merge_after"`
+	AllowCollaboration bool   `json:"allow_collaboration"`
+	RemoveSourceBranch bool   `json:"should_remove_source_branch"`
+	ForceRemove        bool   `json:"force_remove_source_branch"`
+	Squash             bool   `json:"squash"`
+	DiscussionLocked   bool   `json:"discussion_locked"`
+	DiffRefs           struct {
+		Base  string `json:"base_sha"`
+		Start string `json:"start_sha"`
+		Head  string `json:"head_sha"`
+	} `json:"diff_refs"`
 	SHA                 string `json:"sha"`
 	DetailedMergeStatus string `json:"detailed_merge_status"`
 	SourceProjectID     int64  `json:"source_project_id"`

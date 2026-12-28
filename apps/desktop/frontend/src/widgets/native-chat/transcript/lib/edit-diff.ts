@@ -9,12 +9,17 @@ export function parseEditDiff(diff: string): EditLine[] {
   let oldLine: number | undefined;
   let newLine: number | undefined;
   let sawHunk = false;
+  let header = true;
   const rows = diff.replace(/\n$/, "").split("\n");
-  for (const raw of rows) {
-    if (raw.startsWith("diff --git") || raw.startsWith("index ") || raw.startsWith("--- ") || raw.startsWith("+++ ")) {
+  for (const [index, raw] of rows.entries()) {
+    if (raw.startsWith("diff --git ") || (raw.startsWith("--- ") && rows[index + 1]?.startsWith("+++ ") && rows[index + 2]?.startsWith("@@ "))) {
+      header = true;
+    }
+    if (header && (raw.startsWith("diff --git") || raw.startsWith("index ") || raw.startsWith("--- ") || raw.startsWith("+++ "))) {
       continue;
     }
     if (raw.startsWith("\\ ")) continue;
+    if (raw.startsWith("@@")) header = false;
     const hunk = HUNK.exec(raw);
     if (hunk) {
       if (sawHunk) lines.push({ kind: "gap" });

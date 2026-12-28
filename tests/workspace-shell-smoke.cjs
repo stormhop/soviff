@@ -66,11 +66,13 @@ strftime('%Y-%m-%dT%H:%M:%SZ','now','-'||(801-2*i)||' minutes') FROM n;
 WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<800)
 INSERT INTO items(id,thread_id,turn_id,seq_order,kind,status,payload_json)
 SELECT 'line-'||i,'notes','read-'||((i+1)/2),i,iif(i%2,'user_message','assistant_message'),'completed',
-json_object('text', printf('Message %04d · ', i) || CASE i%4
+json_object('text', printf('Message %04d · ', i) || CASE WHEN i=600
+THEN replace(hex(zeroblob(9000)), '00', 'Checked the release build and all dependent modules in the workspace. ')
+ELSE CASE i%4
 WHEN 0 THEN 'Verify that the current message keeps its position when the user changes projects and opens a different session.'
 WHEN 1 THEN 'How do I restore my previous session and all my files in their original project?'
 WHEN 2 THEN 'Inspect release items'
-ELSE 'Please keep my open files and messages on the original branch. I also need to restore tabs from a different project and recover an unsent draft.' END)
+ELSE 'Please keep my open files and messages on the original branch. I also need to restore tabs from a different project and recover an unsent draft.' END END)
 FROM n;
 COMMIT;`;
 
@@ -438,10 +440,13 @@ async function smoke(engine) {
     await patch.locator('[data-native-chat-diff-line="add"]').filter({ hasText: "pageSize = 50" }).waitFor();
     const body = patch.locator(".chat-patch-body");
     const lines = body.locator("[data-native-chat-diff-line]");
+    await lines.filter({ hasText: "pageSize = 50" }).locator(".shiki-tok").first().waitFor();
+    await lines.filter({ hasText: "pageSize = 20" }).locator(".shiki-tok").first().waitFor();
     assert.ok(await lines.count() < 80);
     await body.hover();
     await page.mouse.wheel(0, 100000);
     await lines.filter({ hasText: "value2399" }).waitFor();
+    await lines.filter({ hasText: "value2399" }).locator(".shiki-tok").first().waitFor();
     assert.ok(await lines.count() < 80);
     await body.evaluate((el) => { el.scrollTop = 0; });
     await lines.filter({ hasText: "pageSize = 50" }).waitFor();

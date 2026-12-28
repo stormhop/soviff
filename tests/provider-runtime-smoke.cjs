@@ -1,6 +1,7 @@
 const { openChat } = require("./lib/workspace-smoke.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const { buildFixture } = require("./lib/temp-preview.cjs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
@@ -48,7 +49,6 @@ async function stopPreview(proc) {
 (async () => {
   const rootDir = process.cwd();
   const desktopDir = path.join(rootDir, "apps", "desktop");
-  const goBin = process.env.GO_BIN || "/usr/local/go/bin/go";
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-provider-smoke-"));
   const repo = path.join(dir, "repo");
   const stateDir = path.join(dir, "state");
@@ -59,8 +59,8 @@ async function stopPreview(proc) {
 
   const previewBin = path.join(dir, "preview");
   const fakeBin = path.join(dir, "fakeagent");
-  execFileSync(goBin, ["build", "-o", previewBin, "./cmd/preview"], { cwd: desktopDir, stdio: "inherit" });
-  execFileSync(goBin, ["build", "-o", fakeBin, "./cmd/fakeagent"], { cwd: desktopDir, stdio: "inherit" });
+  buildFixture("preview", previewBin, desktopDir);
+  buildFixture("fakeagent", fakeBin, desktopDir);
 
   const git = (...args) =>
     execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
@@ -233,6 +233,8 @@ async function stopPreview(proc) {
     const stopped = await interrupt;
     assert.equal(stopped.status(), 200, await stopped.text());
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 5000 });
+    await page.locator('[data-native-chat-turn-status="settled"]').filter({ hasText: /^Interrupted after / }).waitFor();
+    assert.equal((await apiPost("thread/get", { id: thread.id })).thread.status, "stopped");
 
     await model.click();
     await page.getByRole("radio", { name: "Ultra", exact: true }).click();

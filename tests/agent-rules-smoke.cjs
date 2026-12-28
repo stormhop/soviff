@@ -47,7 +47,9 @@ async function smoke() {
     await tasks.getByRole("heading", { name: /^(GitHub|GitLab)$/ }).first().waitFor();
     assert.equal(await tasks.locator(".ws-sidebar").count(), 0);
     assert.equal(await tasks.getByRole("button", { name: "Открыть в отдельном окне" }).count(), 0);
-    await tasks.getByRole("button", { name: "Обновить", exact: true }).first().waitFor();
+    const refresh = tasks.getByRole("button", { name: "Refresh", exact: true });
+    await refresh.waitFor();
+    assert.equal(await refresh.count(), 1);
     await shot(tasks, "tasks-window");
     await tasks.evaluate(() => { location.hash = "#screen=workspaces&ws=pagination"; });
     await page.waitForURL(/ws=pagination/);

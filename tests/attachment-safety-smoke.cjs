@@ -119,7 +119,7 @@ async function smoke() {
     assert.equal(sent[2].attachments.length, 15);
     assert.ok(sent[2].attachments.every(a => a.kind === "image" && a.content.startsWith("iVBOR")));
     await page.reload();
-    await composer.waitFor();
+    await composer.and(page.locator('[contenteditable="true"]')).waitFor();
     assert.equal(await images.count(), 0);
     assert.equal((await composer.innerText()).trim(), "");
     const largeImage = {

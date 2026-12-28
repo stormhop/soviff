@@ -3,6 +3,19 @@ const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
+const { copyFileSync, existsSync } = require("node:fs");
+
+function buildFixture(name, output, desktop = path.resolve("apps/desktop"), go = process.env.GO_BIN || "go") {
+  const shared = process.env.SOVIFF_SMOKE_DIR;
+  const file = name + (process.platform === "win32" ? ".exe" : "");
+  const binary = shared ? path.join(shared, file) : output;
+  if (!shared || !existsSync(binary)) {
+    const target = shared && process.env.SOVIFF_SMOKE_CACHE ? path.join(process.env.SOVIFF_SMOKE_CACHE, file) : binary;
+    execFileSync(go, ["build", "-o", target, "./cmd/" + name], { cwd: desktop, stdio: "inherit" });
+    if (binary !== target) copyFileSync(target, binary, fs.constants.COPYFILE_FICLONE);
+  }
+  if (shared) copyFileSync(binary, output, fs.constants.COPYFILE_FICLONE);
+}
 
 async function freePort() {
   const server = net.createServer();
@@ -39,11 +52,15 @@ async function startTempPreview(prefix = "soviff-smoke-", env = process.env, opt
   const url = `http://${address}`;
   await fs.mkdir(state);
   try {
-    execFileSync(process.env.GO_BIN || "go", ["build", "-o", previewBin, "./cmd/preview"], {
-      cwd: desktop,
-      stdio: "inherit",
-    });
-    await fs.cp(path.join(desktop, "frontend", "dist"), assets, { recursive: true, mode: fs.constants.COPYFILE_FICLONE });
+    buildFixture("preview", previewBin, desktop);
+    if (options.devServer) {
+      await fs.mkdir(assets);
+      await fs.copyFile(path.join(desktop, "frontend", "index.html"), path.join(assets, "index.html"));
+    } else if (process.env.SOVIFF_SMOKE_ASSETS) {
+      await fs.symlink(process.env.SOVIFF_SMOKE_ASSETS, assets, process.platform === "win32" ? "junction" : "dir");
+    } else {
+      await fs.cp(path.join(desktop, "frontend", "dist"), assets, { recursive: true, mode: fs.constants.COPYFILE_FICLONE });
+    }
   } catch (error) {
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     throw error;
@@ -94,4 +111,4 @@ async function runEntry(script) {
   if (result.status !== 0) process.exitCode = result.status || 1;
 }
 
-module.exports = { startTempPreview, runEntry };
+module.exports = { startTempPreview, runEntry, buildFixture };

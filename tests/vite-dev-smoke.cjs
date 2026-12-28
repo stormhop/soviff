@@ -12,6 +12,7 @@ async function smoke() {
   const { createServer } = await import(pathToFileURL(vite).href);
   const preview = await startTempPreview("soviff-vite-", process.env, {
     fixture: "demo",
+    devServer: true,
     port: process.env.PORT,
   });
   let server, browser;

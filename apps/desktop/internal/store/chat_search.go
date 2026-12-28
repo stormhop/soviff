@@ -129,6 +129,9 @@ func (s *Store) SearchChatsInScope(workspace, scope, query string) ([]ChatHit, e
 	filter := `t.workspace_id=? OR (t.workspace_id='' AND ` + detachedPath + `=(SELECT path FROM workspaces WHERE id=?))`
 	args := []any{workspace, workspace}
 	switch scope {
+	case "projectless":
+		filter = "t.workspace_id='' AND t.repo='' AND t.worktree='' AND t.archived=0"
+		args = nil
 	case "project":
 		filter = `t.workspace_id IN (SELECT id FROM workspaces WHERE project_id=(SELECT project_id FROM workspaces WHERE id=?) AND json_extract(data,'$.hiddenAt') IS NULL) OR
  (t.workspace_id='' AND t.repo=(SELECT path FROM projects WHERE id=(SELECT project_id FROM workspaces WHERE id=?)))`
@@ -161,6 +164,10 @@ func (s *Store) SearchChatsInScope(workspace, scope, query string) ([]ChatHit, e
  FROM chat_fts JOIN items ON items.rowid=chat_fts.rowid WHERE chat_fts MATCH ? GROUP BY items.thread_id) ` +
 			columns + ",matches.rating,COALESCE(matches.evidence,'') FROM threads t LEFT JOIN matches ON matches.thread_id=t.id"
 		args = append([]any{words[0], strings.Join(terms, " AND ")}, args...)
+		if scope == "projectless" {
+			filter += " AND (matches.thread_id IS NOT NULL OR instr(unicode_lower(t.title),?)>0)"
+			args = append(args, query)
+		}
 	}
 	rows, err := s.db.Query(stmt+" WHERE ("+filter+") ORDER BY t.updated_at DESC,t.id", args...)
 	if err != nil {
@@ -184,7 +191,7 @@ func (s *Store) SearchChatsInScope(workspace, scope, query string) ([]ChatHit, e
 				hit.Relevance = 2
 			case rank.Valid:
 				hit.Relevance = -rank.Float64 / (1 - rank.Float64)
-			case strings.Contains(strings.ToLower(strings.Join([]string{hit.Folder, hit.Provider, hit.Model}, " ")), query):
+			case scope != "projectless" && strings.Contains(strings.ToLower(strings.Join([]string{hit.Folder, hit.Provider, hit.Model}, " ")), query):
 				hit.Relevance = 0
 			default:
 				continue

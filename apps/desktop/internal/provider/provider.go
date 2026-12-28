@@ -97,6 +97,10 @@ type ItemUpdateSink interface {
 	ItemUpdated(item model.Item)
 }
 
+type AgentUsageSink interface {
+	AgentUsageUpdated(u model.AgentUsage)
+}
+
 func EmitItemUpdated(sink Sink, item model.Item) {
 	if u, ok := sink.(ItemUpdateSink); ok {
 		u.ItemUpdated(item)

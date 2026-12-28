@@ -10,7 +10,8 @@ import {
   DialogFooter,
 } from "../../../shared/ui/dialog";
 
-export function ChatRowDialog({ title: initialTitle, dialog, close, save }: {
+export function ChatRowDialog({ title: initialTitle, dialog, close, save, projectless }: {
+  projectless?: boolean;
   title: string;
   dialog: "rename" | "delete";
   close: () => void;
@@ -63,7 +64,9 @@ export function ChatRowDialog({ title: initialTitle, dialog, close, save }: {
               }}
             />
           ) : (
-            <p className="text-sm">{msg("Permanently delete “")}{title}{msg("” and its history?")}</p>
+            <p className="text-sm">{projectless
+              ? msg("Permanently delete “{{title}}”, its history and all files in its chat folder?", { title })
+              : <>{msg("Permanently delete “")}{title}{msg("” and its history?")}</>}</p>
           )}
           {(validation || error) && <p role="alert" className="text-destructive">{validation || error}</p>}
           <DialogFooter>

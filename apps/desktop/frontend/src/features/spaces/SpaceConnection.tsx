@@ -4,13 +4,14 @@ import { SpaceIcon } from "../../entities/space/ui/SpaceIcon";
 import { openSpaceSettings } from "../../entities/workspace/model/workspace-actions";
 import { SettingsStatus } from "../../pages/settings/ui/SettingsItem";
 import { api } from "../../shared/api/client";
-import { msg } from "../../shared/i18n/use-translate";
+import { useTranslate } from "../../shared/i18n/use-translate";
 import { Button } from "../../shared/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover";
 import { serviceIcons, useConnections, useRejected, type Service } from "./connections";
 import { openSpaceDialog } from "./space-dialogs";
 
 export function SpaceConnection({ service }: { service: Service }) {
+  const { msg } = useTranslate();
   const space = useActiveSpace();
   const connection = useConnections().of(space, service);
   const rejected = useRejected(space, service);

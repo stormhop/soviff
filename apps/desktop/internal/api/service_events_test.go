@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -97,6 +98,11 @@ func TestServiceEvents(t *testing.T) {
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	a := &API{Harness: h, Store: h.store}
+	var notices []store.Activity
+	a.DeliverActivity = func(row store.Activity, _ AppSettings) error {
+		notices = append(notices, row)
+		return nil
+	}
 	first := model.Space{ID: "first", Name: "First", Accounts: map[string]string{"GitLab": "lab"}}
 	work := model.Space{ID: "work", Name: "Work", Accounts: map[string]string{"GitLab": "lab", "GitHub": "hub", "Jira": "jira"}}
 	saveSpaces(t, a, first, work)
@@ -131,7 +137,7 @@ func TestServiceEvents(t *testing.T) {
 	}
 	poll := func(at time.Time) {
 		t.Helper()
-		if err := a.pollServices(t.Context(), at); err != nil {
+		if err := a.pollServices(t.Context(), at, func() bool { return false }); err != nil {
 			t.Fatal(err)
 		}
 		if failures := a.eventFailures.Load().(map[string]string); len(failures) > 0 && !forbidden {
@@ -152,18 +158,41 @@ func TestServiceEvents(t *testing.T) {
 		t.Fatal(unread, err)
 	}
 	poll(now.Add(30 * time.Second))
+	if len(notices) != 0 {
+		t.Fatal("initial imports and duplicate events must be silent", notices)
+	}
 	list(append(rest, "GitLab service.comment !7 x2")...)
 	if err := h.db.ChangeActivity("read", []string{rows[at7].ID}, ""); err != nil {
 		t.Fatal(err)
 	}
 	round = 2
 	poll(now.Add(2 * time.Minute))
+	if len(notices) != 1 || notices[0].ID != rows[at7].ID || notices[0].Body != "One more" {
+		t.Fatal("expected a notification for the new comment only", notices)
+	}
+	saved, err := h.db.ServiceActivity(notices[0].ID)
+	if err != nil || saved == nil || saved.Body != notices[0].Body {
+		t.Fatal(saved, err)
+	}
+	a.NotificationPermission = func(context.Context) (string, error) { return "blocked", nil }
+	a.notifyServiceEvents(t.Context(), rows, false)
+	if len(notices) != 1 {
+		t.Fatal("system notifications disabled", notices)
+	}
+	a.NotificationPermission = func(context.Context) (string, error) { return "enabled", nil }
+	a.notifyServiceEvents(t.Context(), rows, true)
+	if len(notices) != 1 {
+		t.Fatal("application in focus", notices)
+	}
 	list(append(rest, "GitLab service.comment !7 x1")...)
 	if unread, _ := h.db.UnreadActivity(); unread != len(rows) {
 		t.Fatal("a new comment must make the row unread again", unread)
 	}
 	forbidden = true
 	poll(now.Add(4 * time.Minute))
+	if len(notices) != 1 {
+		t.Fatal("repeated service event", notices)
+	}
 	status, err := a.integrationsRoute(t.Context(), "integrations/events-status", Request{SpaceID: "work"})
 	if err != nil || !strings.Contains(status.(map[string]string)["GitHub"], "notifications scope") || len(status.(map[string]string)) != 1 {
 		t.Fatal(status, err)

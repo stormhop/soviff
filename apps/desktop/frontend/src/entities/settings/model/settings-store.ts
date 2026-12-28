@@ -117,6 +117,7 @@ export type AppSettings = {
   suppressWhileFocused: boolean;
   notifyBell: boolean;
   notifyChecks: boolean;
+  notifyServices: boolean;
   terminalMiddleClickBehavior: string;
   chatLinkClickBehavior: string;
   notificationSound: string;
@@ -247,6 +248,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   suppressWhileFocused: true,
   notifyBell: true,
   notifyChecks: true,
+  notifyServices: true,
   hostedReview:{draft:false,open:false,template:true,jiraCasing:"uppercase"},
   terminalMiddleClickBehavior: "open",
   chatLinkClickBehavior: "actions",

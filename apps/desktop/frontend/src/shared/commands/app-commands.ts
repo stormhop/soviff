@@ -1,3 +1,4 @@
+import { openProjectless } from "../../entities/session/model/projectless";
 import { msg } from "../i18n/use-translate";
 import { showAdmission } from "../../pages/onboarding/admission";
 import { requestFocus } from "./ui-actions";
@@ -53,10 +54,10 @@ export function readCommandContext(): CommandContext {
     );
   return {
     screen: route.screen,
-    activeRepo: ws.activeRepo,
-    hasSnapshot: Boolean(rev.snapshot),
-    hasDiff: Boolean(rev.diff),
-    hasReviewContext: Boolean(rev.snapshot && rev.diff && rev.selected),
+    activeRepo: route.screen === "projectless" ? "" : ws.activeRepo,
+    hasSnapshot: route.screen !== "projectless" && Boolean(rev.snapshot),
+    hasDiff: route.screen !== "projectless" && Boolean(rev.diff),
+    hasReviewContext: route.screen !== "projectless" && Boolean(rev.snapshot && rev.diff && rev.selected),
     sidebarOpen: ws.sidebarOpen,
     dockOpen: ws.dockOpen,
     paletteOpen: ws.paletteOpen,
@@ -121,7 +122,8 @@ const APP_COMMANDS: CommandDefinition[] = [
     icon: "compose",
     shortcut: ["mod", "N"],
     enabled: (ctx) => !ctx.dialogOpen,
-    run: () => {
+    run: (ctx) => {
+      if (ctx.screen === "projectless") return openProjectless();
       if (document.querySelector("[data-workspace-layout]"))
         window.dispatchEvent(
           new CustomEvent("workspace-tab-command", { detail: "new-chat" }),

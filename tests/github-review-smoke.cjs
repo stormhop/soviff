@@ -51,7 +51,7 @@ async function smoke() {
           ],
         },
         "inbox/pipelines": { pipelines: [run], hasMore: false, headSha: sha, sourceBranch: "pagination", fork: false, canRun: false },
-        "inbox/pipeline/jobs": { jobs: [{ id: 1, stage: "CI", name: "lint", status: "success" }, { id: 2, stage: "CI", name: "unit", status: "failed" }], hasMore: false, pipeline: run },
+        "inbox/pipeline/jobs": { jobs: [{ id: 1, stage: "CI", name: "lint", status: "success" }, { id: 2, stage: "CI", name: "unit", status: "failed", steps: [{ name: "Checkout", status: "success", duration: 2 }, { name: "Run tests", status: "failed", duration: 22 }] }], hasMore: false, pipeline: run },
         "inbox/pipeline/log": { text: "FAIL search.test.ts", truncated: false },
         "inbox/pipeline/retry": { ...run, status: "pending", canRetry: false },
         "inbox/labels": { labels: [{ name: "search", color: "277ad4" }, { name: "ui", color: "e27710" }], hasMore: false },
@@ -96,7 +96,8 @@ async function smoke() {
     await row.click();
     await page.locator(".review-thread").nth(1).waitFor();
     assert.equal(await button("Reply").count(), 1, "GitHub has no replies to plain comments");
-    await button("Open workspace").waitFor();
+    await button("Chat").waitFor();
+    assert.equal(await button("Open workspace").count(), 0);
     await shot("overview");
     await button("Approve").click();
     await page.getByRole("dialog").getByRole("button", { name: "Approve", exact: true }).click();
@@ -111,9 +112,13 @@ async function smoke() {
     await page.getByRole("button", { name: /^(Save|Apply)/ }).last().click();
     await wait(() => last("inbox/labels/update")?.labelChanges.add.join() === "ui", "labels");
 
-    assert.equal(await page.locator(".review-tabs [data-slot=toggle-group-item]").count(), 2);
+    const tabs = await page.locator(".review-tabs [data-slot=toggle-group-item]").allTextContents();
+    assert.equal(tabs.length, 4);
+    for (const [i, title] of ["Conversation", "Commits", "Checks", "Files changed"].entries())
+      assert.ok(tabs[i].includes(title));
     await tab("Checks");
     await page.locator(".gl-job-log").getByText("FAIL search.test.ts").waitFor();
+    await page.locator('.workflow-steps [data-status="failed"]').getByText("Run tests").waitFor();
     await page.getByRole("region", { name: "Other checks" }).getByRole("button", { name: /deploy preview/ }).waitFor();
     assert.equal(await button("Run pipeline").count(), 0);
     await shot("checks");

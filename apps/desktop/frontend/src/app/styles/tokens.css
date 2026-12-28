@@ -15,6 +15,7 @@
 
 :root,
 [data-scheme="light"] {
+  --navigation-gap: 3px;
   --workspace-rail: var(--light-rail);
   --workspace-side: #f3f4f7;
   --workspace-body: #fdfdfe;
@@ -731,4 +732,36 @@
   --chat-link: color-mix(in srgb, var(--primary) 70%, var(--foreground));
   --chat-selection-surface: color-mix(in srgb, var(--primary) 35%, var(--background));
   --question-option-border: color-mix(in srgb, var(--foreground) 14%, transparent);
+}
+
+:root {
+  --inbox-heading: clamp(19px, 1.55vw, 24px);
+  --inbox-new: color-mix(in srgb, #4494ff 8%, var(--workspace-body));
+  --inbox-selected: color-mix(in srgb, #4494ff 18%, var(--workspace-body));
+  --inbox-blue: #2077ee;
+  --inbox-dot: #126be4;
+  --inbox-accent: #1056ae;
+  --inbox-solid: #1964ce;
+  --inbox-green: #126b44;
+  --inbox-amber: #844a00;
+  --inbox-unread: #856100;
+  --review-merge: #1a7934;
+  --review-on-merge: #fff;
+  --inbox-red: #ac2d31;
+  --inbox-violet: #693da8;
+  --inbox-on-solid: #ffffff;
+  --inbox-on-dot: #ffffff;
+}
+:root.dark {
+  --inbox-new: color-mix(in srgb, #4993fa 12%, var(--workspace-side));
+  --inbox-selected: color-mix(in srgb, #4993fa 26%, var(--workspace-side));
+  --inbox-blue: #599ffe;
+  --inbox-dot: #5ab0ff;
+  --inbox-accent: #a6d0ff;
+  --inbox-green: #73e1aa;
+  --inbox-amber: #ffc579;
+  --inbox-unread: #ffda59;
+  --inbox-red: #ffa298;
+  --inbox-violet: #d0bbff;
+  --inbox-on-dot: #082348;
 }

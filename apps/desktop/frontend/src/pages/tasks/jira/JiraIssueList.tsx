@@ -40,8 +40,6 @@ import {
   groupJiraIssuesByStatus,
   JIRA_LIST_COLUMNS,
   jiraListColumnVisibility,
-  jiraPriorityTone,
-  jiraStatusTone,
   type JiraListColumn,
   type JiraListColumnId,
 } from "./helpers";
@@ -54,7 +52,7 @@ import type {
 
 import type { Thread } from "../../../entities/session/model/types";
 import type { JiraIssueTarget } from "./issue-data";
-import { Person } from "./JiraBits";
+import { IssueTypeIcon, Person, PriorityIcon, StatusPill } from "./JiraBits";
 import { ChatBadge } from "./JiraBoard";
 import { JiraWorkspaceLinks, type JiraLinkedWorkspace } from "./JiraWorkspaceLinks";
 
@@ -142,27 +140,13 @@ function JiraIssueCell({
   issue: JiraIssue;
 }) {
   switch (column) {
-    case "status": {
-      const tone = jiraStatusTone(issue.status);
-      return (
-        <div className="flex min-w-0">
-          <span
-            className={cn(
-              "inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-2xs leading-tight font-medium",
-              tone.bg,
-              tone.text,
-              tone.border,
-            )}
-          >
-            <span className="truncate">{issue.status.name}</span>
-          </span>
-        </div>
-      );
-    }
+    case "status":
+      return <StatusPill status={issue.status} />;
     case "priority":
       return (
-        <span className={cn("block truncate text-xs leading-tight", jiraPriorityTone(issue.priority?.name))}>
-          {issue.priority?.name ?? msg("No priority")}
+        <span className="flex min-w-0 items-center gap-1 text-xs">
+          <PriorityIcon name={issue.priority?.name} />
+          <span className="truncate">{issue.priority?.name ?? msg("No priority")}</span>
         </span>
       );
     case "assignee":
@@ -249,7 +233,6 @@ function JiraIssueRow({
   chats: readonly Thread[];
 }) {
   const labels = issue.labels.slice(0, 3);
-  const tone = jiraStatusTone(issue.status);
   const contextLabel =
     showSiteContext && issue.siteName
       ? `${issue.siteName} / ${issue.project.key}`
@@ -276,14 +259,15 @@ function JiraIssueRow({
             selected && "bg-accent",
           )}
         >
-          <span className="block truncate font-mono text-xs leading-tight text-muted-foreground @max-3xl:!hidden">
-            {issue.key}
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-primary @max-3xl:!hidden">
+            <IssueTypeIcon name={issue.issueType.name} subtask={issue.issueType.subtask} />
+            <span className="truncate">{issue.key}</span>
           </span>
 
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="shrink-0 font-mono text-2xs leading-tight text-muted-foreground @3xl:hidden">
-                {issue.key}
+              <span className="flex shrink-0 items-center gap-1 text-xs text-primary @3xl:hidden">
+                <IssueTypeIcon name={issue.issueType.name} subtask={issue.issueType.subtask} />{issue.key}
               </span>
               <h3 className="min-w-0 truncate text-ui font-medium text-foreground">
                 {issue.title}
@@ -292,19 +276,8 @@ function JiraIssueRow({
             <JiraWorkspaceLinks workspaces={workspaces} />
             {chats.length > 0 && <span className="text-2xs text-muted-foreground"><ChatBadge chats={chats} /></span>}
             <div className="mt-1 flex min-w-0 items-center gap-1.5 @3xl:!hidden">
-              <span
-                className={cn(
-                  "inline-flex min-w-0 items-center rounded-full border px-1.5 py-0.5 text-2xs leading-tight font-medium",
-                  tone.bg,
-                  tone.text,
-                  tone.border,
-                )}
-              >
-                <span className="truncate">{issue.status.name}</span>
-              </span>
-              <span className={cn("shrink-0 text-2xs", jiraPriorityTone(issue.priority?.name))}>
-                {issue.priority?.name ?? msg("No priority")}
-              </span>
+              <StatusPill status={issue.status} />
+              <PriorityIcon name={issue.priority?.name} />
               <span className="min-w-0 truncate text-2xs leading-tight text-muted-foreground">
                 {issue.assignee?.displayName ?? msg("Unassigned")}
               </span>
@@ -316,7 +289,7 @@ function JiraIssueRow({
               {labels.map((lbl) => (
                 <span
                   key={lbl}
-                  className="max-w-[140px] truncate rounded-full border border-border/50 bg-muted/35 px-1.5 py-0.5 text-3xs leading-tight text-muted-foreground"
+                  className="jira-label max-w-[140px] truncate"
                 >
                   {lbl}
                 </span>

@@ -18,7 +18,7 @@ const allSections = [
     "Application",
     "notifications",
     "Notifications",
-    "Enable notifications|Agent needs input|Agent task complete|Terminal bell|PR check failures|Suppress while focused|Notification sound|Custom audio|Notification volume|Send test notification",
+    "Enable notifications|Agent needs input|Agent task complete|Terminal bell|PR check failures|Jira, GitLab and GitHub inbox events|Suppress while focused|Notification sound|Custom audio|Notification volume|Send test notification",
   ],
   [
     "Application",
@@ -124,7 +124,7 @@ export const sectionDescriptions: Record<string, string> = {
   appearance: "Customize the app theme, sidebar, and status bar.",
   "chat-ui": "Choose how chats look and behave.",
   input: "File editing, diff display, and Markdown.",
-  notifications: "Native desktop notifications for agent and terminal events.",
+  notifications: "Desktop notifications for agents, terminals and connected services.",
   shortcuts: "Keyboard shortcuts for common actions.",
   stats: "Token usage by session, project, and model.",
   "developer-permissions":

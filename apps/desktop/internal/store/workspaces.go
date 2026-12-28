@@ -396,7 +396,7 @@ func (s *Store) MigrateWorkspaces(recent []string) error {
 				}
 			}
 		}
-		rows, err := tx.Query("SELECT id,repo,worktree,branch,base_commit,title,archived,created_at,updated_at FROM threads WHERE workspace_id='' ORDER BY created_at,id")
+		rows, err := tx.Query("SELECT id,repo,worktree,branch,base_commit,title,archived,created_at,updated_at FROM threads WHERE workspace_id='' AND repo!='' ORDER BY created_at,id")
 		if err != nil {
 			return nil, err
 		}

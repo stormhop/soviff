@@ -1,3 +1,4 @@
+import { openProjectless, projectlessDraft } from "../../../entities/session/model/projectless";
 import { createChat, isUntouchedChat } from "../../../entities/session/model/create-chat";
 import { usingKeyboard } from "../../../shared/lib/last-input";
 import { isAbsoluteFilePath } from "../../../shared/lib/local-path";
@@ -169,6 +170,7 @@ export function NativeChatView({
   repo,
   threadId,
   homeWorkspaceId,
+  projectless = false,
   focused = true,
   paneActions,
   visible: shown,
@@ -183,6 +185,7 @@ export function NativeChatView({
   parked?: boolean;
   threadId?: string;
   homeWorkspaceId?: string;
+  projectless?: boolean;
   focused?: boolean;
   paneActions?: ChatPaneActions;
   onReview: (path?: string, scope?: ReviewScope) => void;
@@ -193,20 +196,20 @@ export function NativeChatView({
   const visible = shown && !parked;
   const language = useLanguage();
   const id = useThreadsStore((s) =>
-    homeWorkspaceId ? "" : (threadId ?? s.activeThreadId),
+    homeWorkspaceId ? "" : (threadId ?? (projectless ? "" : s.activeThreadId)),
   );
-  const draftId = homeWorkspaceId ? `home-${homeWorkspaceId}` : id;
+  const draftId = homeWorkspaceId ? `home-${homeWorkspaceId}` : projectless && !id ? projectlessDraft : id;
   const untouched = useThreadsStore((s) => isUntouchedChat(s.threadsById[id]));
   const historyLoading = useThreadsStore((s) =>
     threadId
       ? s.historyBefore[threadId] === undefined &&
         !s.loadErrorByThread[threadId] &&
         !s.agentErrorByThread[threadId]
-      : !homeWorkspaceId && s.activeThreadLoading,
+      : !homeWorkspaceId && !projectless && s.activeThreadLoading,
   );
   const loading = historyLoading && !untouched;
   const error = useThreadsStore((s) =>
-    homeWorkspaceId
+    homeWorkspaceId || projectless
       ? s.agentErrorByThread[draftId]
       : s.agentErrorByThread[id] || s.agentError,
   );
@@ -271,7 +274,7 @@ export function NativeChatView({
   const setAgentScope = useReviewStore((s) => s.setAgentScope);
 
   const fallbackThreadId = useThreadsStore((s) =>
-    threadId || homeWorkspaceId || id || !repoLoaded || userSelected
+    projectless || threadId || homeWorkspaceId || id || !repoLoaded || userSelected
       ? undefined
       : selectRepoThreads(s, repo)[0]?.id,
   );
@@ -308,7 +311,7 @@ export function NativeChatView({
   const hasMessages = useThreadsStore((s) =>
     Boolean(s.itemIdsByThread[id]?.length),
   );
-  const canChooseTeam = Boolean(
+  const canChooseTeam = !projectless && Boolean(
     homeWorkspaceId ||
     (currentThread &&
       currentThread.status === "idle" &&
@@ -513,6 +516,8 @@ export function NativeChatView({
   const providerID =
     assignedRole?.provider ||
     currentThread?.provider ||
+    (projectless && !id && (providers.find((p) => p.id === draft.route?.provider)?.id ||
+      providers.find((p) => p.id === chatDefaults.provider)?.id || providers[0]?.id)) ||
     (!id || currentThread ? chatDefaults.provider : "");
   const configured = useProvidersQuery(true);
   const currentProvider =
@@ -858,6 +863,7 @@ export function NativeChatView({
   function openRelatedChat(
     thread: Pick<Thread, "id" | "title" | "workspaceId">,
   ) {
+    if (projectless) return openProjectless(thread.id);
     if (homeWorkspaceId) {
       useRouterStore
         .getState()
@@ -966,7 +972,7 @@ export function NativeChatView({
     text?: string,
     messageAttachments?: Attachment[],
   ) {
-    if (!currentThread?.workspaceId || !turns.length) return;
+    if (!currentThread || (!projectless && !currentThread.workspaceId) || !turns.length) return;
     const latestTurnId = latestActiveTurnId(turns);
     if (!latestTurnId) return;
     try {
@@ -976,15 +982,16 @@ export function NativeChatView({
       );
       hydrateSnapshot(result);
       if (fork) {
-        const ws = routeWorkspace || currentThread.workspaceId;
-        const layout = currentLayout(ws);
-        if (!layout) return;
         if (text?.trim())
           await replaceDraftFromHistory(
             result.thread.id,
             text.trim(),
             messageAttachments,
           );
+        if (projectless) return openProjectless(result.thread.id);
+        const ws = routeWorkspace || currentThread.workspaceId!;
+        const layout = currentLayout(ws);
+        if (!layout) return;
         const group = layout.activeGroupId;
         const tab = makeChatTab(ws, group, result.thread);
         apply(ws, { type: "open", tab });
@@ -1052,7 +1059,7 @@ export function NativeChatView({
       if (
         pathUnavailable ||
         readOnly ||
-        !repo ||
+        (!projectless && !repo) ||
         (!text.trim() && !hasAttachment) ||
         attaching ||
         restoring ||
@@ -1122,6 +1129,7 @@ export function NativeChatView({
           : undefined;
         const request = {
           repo,
+          ...(projectless && { projectless: true }),
           id: chatId,
           ...(homeWorkspaceId && activeTeam
             ? { workspaceId: homeWorkspaceId }
@@ -1156,19 +1164,20 @@ export function NativeChatView({
               e instanceof Error &&
               "code" in e &&
               e.code === "agent_folder_trust_required" &&
-              checkout
+              (checkout || projectless)
             )) {
               throw e;
             }
             const confirmed = await confirmAction({
               title: msg("Trust this folder?"),
-              description: msg(
+              description: checkout ? msg(
                 "Allow agents to load settings and hooks in this folder.\n{{v0}}",
                 { v0: checkout.path },
-              ),
+              ) : msg("Allow the agent to load settings and hooks in this chat’s private folder."),
               confirmLabel: msg("Trust folder"),
             });
             if (!confirmed) return null;
+            if (!checkout) return api<ThreadSnapshot>("thread/send", { ...request, trustScratch: true });
             await api("workspace/agent-trust", {
               workspaceId: checkout.id,
               path: checkout.path,
@@ -1188,7 +1197,8 @@ export function NativeChatView({
             (next.queuedId || next.turns.at(-1)?.id || crypto.randomUUID()),
         );
         if (homeWorkspaceId && activeTeam) created = next.thread;
-        if (!homeWorkspaceId || (firstTeam && useRouterStore.getState().route === origin)) {
+        const receivedNewerEvents = (useThreadsStore.getState().seqByThread[next.thread.id] || 0) > next.seq;
+        if (!receivedNewerEvents && (!homeWorkspaceId || (firstTeam && useRouterStore.getState().route === origin))) {
           hydrateSnapshot(next);
         }
         if (!retryAttachments) {
@@ -1201,6 +1211,12 @@ export function NativeChatView({
           ) {
             clearDraft(repo, draftId);
           }
+        }
+        if (projectless) {
+          if (!id && useRouterStore.getState().route === origin) {
+            useRouterStore.getState().navigate({ screen: "projectless", threadId: next.thread.id }, { replace: true });
+          }
+          return;
         }
         if (homeWorkspaceId) return;
         if (!allowWhileRunning && (!firstTeam || useRouterStore.getState().route === origin)) {
@@ -1252,6 +1268,7 @@ export function NativeChatView({
       workerSelf,
       preparation,
       homeWorkspaceId,
+      projectless,
       activeTeam,
       teamTemplateStale,
       settings.orchestrationEnabled,
@@ -1432,7 +1449,7 @@ export function NativeChatView({
   const composerBlocked =
     pathUnavailable ||
     restoring ||
-    !repo ||
+    (!projectless && !repo) ||
     !providerID ||
     busy ||
     loading ||
@@ -1451,6 +1468,7 @@ export function NativeChatView({
   const sleepingEmpty =
     checkout?.isSleeping && hydrated && !hasMessages && !loading && !loadError;
   const emptyChat =
+    (projectless && !id) ||
     !!homeWorkspaceId ||
     (currentThread?.status === "idle" && (hydrated || untouched) && !hasMessages && !readOnly);
   const startWorkspace =
@@ -1589,7 +1607,7 @@ export function NativeChatView({
           defaultAgent={chatDefaults.provider}
           onCancel={() => setHandoff(false)}
           onStart={async (choice) => {
-            if (!checkout) return;
+            if (!checkout && !projectless) return;
             const snap = await api<ThreadSnapshot>("thread/handoff", {
               id,
               provider: choice.provider,
@@ -1804,7 +1822,7 @@ export function NativeChatView({
             }}
           />
         )}
-        {!preparation && !sleepingEmpty && !startWorkspace && (
+        {!preparation && !sleepingEmpty && !startWorkspace && (!projectless || !!id) && (
           <NativeChatMessageList
             key={currentThread?.id}
             thread={transcriptThread}
@@ -2028,6 +2046,7 @@ export function NativeChatView({
         )}
         {!readOnly && (
           <ChatStart
+            projectless={projectless && !id}
             workspaceId={preparation ? undefined : startWorkspace}
             threadId={id}
             busy={busy}
@@ -2094,6 +2113,7 @@ export function NativeChatView({
                   if (last) await changeHistory(last.id, true, sidePrompt);
                   return;
                 }
+                if (projectless) return openProjectless();
                 if (!checkout) return;
                 try {
                   const t = await createChat({

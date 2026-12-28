@@ -46,6 +46,8 @@ function Card({ issue, current, busy, chats, actions, ...drag }: {
       className="jira-card group"
       tabIndex={0}
       data-issue={issue.key}
+      data-done={issue.status.categoryKey === "done" || undefined}
+      data-flagged={issue.flagged || undefined}
       aria-label={issue.key + ": " + issue.title}
       aria-current={current || undefined}
       aria-busy={busy || undefined}
@@ -59,39 +61,47 @@ function Card({ issue, current, busy, chats, actions, ...drag }: {
         actions.select(issue);
       }}
     >
-      <button
-        type="button"
-        className="jira-key"
-        aria-label={msg("Open {{key}}", { key: issue.key })}
-        onClick={(event) => {
-          event.stopPropagation();
-          actions.open(issue);
-        }}
-      >
-        {issue.key}
-      </button>
-      {showActions && (
-        <span className="jira-card-actions" onClick={(event) => event.stopPropagation()}>
-          <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Start chat")} onClick={() => actions.chat(issue)}><MessageSquare /></Button>
-          <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Log time")} onClick={() => actions.log(issue)}><Clock /></Button>
-        </span>
-      )}
       <span className="jira-card-title">{issue.title}</span>
       {issue.epic && <EpicChip epic={issue.epic} />}
-      {issue.labels.length > 0 && <span className="jira-card-meta">{issue.labels.join(", ")}</span>}
+      {issue.labels.length > 0 && (
+        <span className="jira-card-labels">
+          {issue.labels.slice(0, 3).map((label) => <span className="jira-label" key={label}>{label}</span>)}
+          {issue.labels.length > 3 && <small>+{issue.labels.length - 3}</small>}
+        </span>
+      )}
       {!!issue.fixVersions?.length && <span className="jira-card-meta">{issue.fixVersions.join(", ")}</span>}
       <span className="jira-card-foot">
-        {issue.assignee && <Person user={issue.assignee} siteId={issue.siteId} compact />}
         <IssueTypeIcon name={issue.issueType.name} subtask={issue.issueType.subtask} />
+        <button
+          type="button"
+          className="jira-key"
+          aria-label={msg("Open {{key}}", { key: issue.key })}
+          onClick={(event) => {
+            event.stopPropagation();
+            actions.open(issue);
+          }}
+        >
+          {issue.key}
+        </button>
+        <span className="flex-1" />
+        {issue.storyPoints != null && <span className="jira-points"><span className="sr-only">{msg("Story points")} </span>{issue.storyPoints}</span>}
         <PriorityIcon name={issue.priority?.name} />
         {issue.flagged && <Flag className="size-3 text-destructive" role="img" aria-label={msg("Blocked")} />}
-        <span className="flex-1" />
+        {issue.assignee && <Person user={issue.assignee} siteId={issue.siteId} compact />}
+      </span>
+      <span className="jira-card-activity">
         {busy ? <LoaderCircle className="size-3.5 animate-spin" role="img" aria-label={msg("Saving…")} /> : chats.length > 0 ? <ChatBadge chats={chats} /> : days > 0 && (
           <span className="jira-age" role="img" aria-label={msg("{{count}} days in this status", { count: days, defaultValue_one: "{{count}} day in this status" })}>
             {Array.from({ length: Math.min(days, 12) }, (_, index) => <i key={index} />)}
           </span>
         )}
       </span>
+      {showActions && (
+        <span className="jira-card-actions" onClick={(event) => event.stopPropagation()}>
+          <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Start chat")} onClick={() => actions.chat(issue)}><MessageSquare /></Button>
+          <Button variant="ghost-muted" size="icon-xs" aria-label={msg("Log time")} onClick={() => actions.log(issue)}><Clock /></Button>
+        </span>
+      )}
     </article>
   );
 }

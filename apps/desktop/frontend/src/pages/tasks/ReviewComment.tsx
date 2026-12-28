@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bold, Code, Eye, Italic, Link2, PenLine, TextQuote } from "lucide-react";
-import { msg } from "../../shared/i18n/use-translate";
+import { msg } from "../../shared/i18n/english";
 import { api } from "../../shared/api/client";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../shared/ui/dropdown-menu";
 import { Button } from "../../shared/ui/button";
 import { Textarea } from "../../shared/ui/input";
 import { TaskIconButton, TaskMarkdown } from "./TaskMarkdown";
@@ -12,22 +13,29 @@ import type { ReviewRequest } from "./ReviewInbox";
 type Operation = "comment" | "discuss" | "reply" | "resolve" | "reopen" | "apply";
 type Action = { action: Operation; text?: string; id?: string };
 
-function discussionKey(request: ReviewRequest, id: string) {
-  return ["review-discussion", request, id];
+function discussionKey(request: ReviewRequest, id: string, issue?: boolean) {
+  return [issue ? "issue-comment" : "review-discussion", request, id];
 }
 
-export function useReviewAction(request: ReviewRequest, id = "") {
+export function useReviewAction(request: ReviewRequest, id = "", issue = false) {
   const client = useQueryClient();
-  const key = discussionKey(request, id);
+  const key = discussionKey(request, id, issue);
   return useMutation({
     mutationKey: key,
     mutationFn: ({ action, text = "", id: target = id }: Action) =>
-      api("hosted/inbox/thread", { ...request, id: target, action, text }),
+      api(issue ? "hosted/inbox/issue/comment" : "hosted/inbox/thread", { ...request, id: target, action, text }),
     retry: false,
     networkMode: "always",
     onSuccess: async (_, action) => {
       if (action.text) {
         client.setQueryData<string>(key, (draft) => (draft?.trim() === action.text ? "" : draft));
+      }
+      if (issue) {
+        await Promise.all([
+          client.invalidateQueries({ queryKey: ["task-comments", request.spaceId, request.account.siteId] }),
+          client.invalidateQueries({ queryKey: ["tasks", { provider: request.provider, spaceId: request.spaceId }] }),
+        ]);
+        return;
       }
       await Promise.all([
         client.invalidateQueries({ queryKey: ["review-inbox", "detail", request] }),
@@ -44,7 +52,9 @@ export function ReviewEditor({
   id = "",
   cancel,
   afterPost,
+  issue = false,
 }: {
+  issue?: boolean;
   url: string;
   request: ReviewRequest;
   id?: string;
@@ -54,7 +64,7 @@ export function ReviewEditor({
   const [preview, show] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const client = useQueryClient();
-  const key = discussionKey(request, id);
+  const key = discussionKey(request, id, issue);
   const [typed, setTyped] = useState<string>();
   const { data: restored } = useQuery<string>({
     queryKey: key,
@@ -62,7 +72,7 @@ export function ReviewEditor({
     gcTime: 60 * 60_000,
   });
   const draft = typed ?? restored ?? "";
-  const post = useReviewAction(request, id);
+  const post = useReviewAction(request, id, issue);
   const busy = useIsMutating({ mutationKey: key }) > 0;
   const change = (text: string) => {
     show(false);
@@ -164,10 +174,25 @@ export function ReviewEditor({
         />
       )}
       <div className="gl-editor-actions">
+        {!id && !issue && request.provider === "GitHub" && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="xs" variant="outline" disabled={busy} className="mr-auto">@coderabbitai</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {["review", "full review", "summary"].map((command) => (
+                <DropdownMenuItem key={command} onSelect={() => {
+                  change([draft.trimEnd(), "@coderabbitai " + command].filter(Boolean).join("\n\n"));
+                  requestAnimationFrame(() => input.current?.focus());
+                }}>@coderabbitai {command}</DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <Button size="xs" disabled={busy || !draft.trim()} onClick={() => submit()}>
           {id ? msg("Send") : msg("Comment")}
         </Button>
-        {!id && request.provider === "GitLab" && (
+        {!id && !issue && request.provider === "GitLab" && (
           <Button size="xs" variant="outline" disabled={busy || !draft.trim()} onClick={() => submit(true)}>
             {msg("Start a thread")}
           </Button>
@@ -190,6 +215,7 @@ export function ReviewEditor({
 export function ReviewComment({ url, request }: { url: string; request: ReviewRequest }) {
   return (
     <div className="gl-new-comment">
+      {request.provider === "GitHub" && <h3>{msg("Add a comment")}</h3>}
       <ReviewEditor url={url} request={request} />
     </div>
   );
