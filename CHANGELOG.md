@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-28
+
 ### Added
 
 - Every space has its own Jira, GitLab and GitHub accounts, so work, clients and personal projects can use different servers. The space is at the top of the sidebar, and everything below it belongs to that space. An account can be shared by several spaces without entering the token again.
@@ -30,7 +32,6 @@
 - Permission for agents to change Jira, GitLab and GitHub is set for each space.
 - Sidebar menus no longer repeat each other. New groups are in the + menu, new spaces are in the space switcher, and lines show which projects belong to a group.
 - A new failure shows ahead of running chats on projects and Jira cards. After you read the failed chat, running work shows first again.
-
 - Assignees, reviewers, labels and participants of a merge request line up in two columns when the panel is narrow. Fields without a value are hidden there.
 - My work in Jira gives the whole width to the week. Issues are picked in the Log time window, so the separate issue list is gone.
 
