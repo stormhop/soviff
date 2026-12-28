@@ -462,7 +462,7 @@ async function smoke() {
     await baseSearch.fill("174");
     await lastOption.waitFor();
     await page.keyboard.press("Escape");
-    const longBranch = "18.0.x/EFA-3702-validate-nested-context";
+    const longBranch = "21.0.x/APP-2815-validate-nested-context";
     execFileSync("git", ["-C", child.path, "checkout", "-qb", longBranch]);
     await button("More source control actions").click();
     await page.getByRole("menuitemcheckbox", { name: "Git details" }).click();

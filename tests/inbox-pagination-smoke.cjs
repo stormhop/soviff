@@ -14,8 +14,8 @@ const jira = (id, age, item, title, body, readAt = "") => ({
   service: "Jira",
   accountId: "site",
   spaceId: "default",
-  projectId: "EFA",
-  context: "EFA",
+  projectId: "APP",
+  context: "APP",
   actor: "Александр Волков",
   item,
   title,
@@ -37,7 +37,7 @@ const done = (id, age, title = "Реализуй задачу по миграц�
 const issue = "Замедление обработки событий в очереди";
 const recent = [
   done("agent-1", 25),
-  jira("status", 26, "EFA-10367", issue, "Waiting for release → Closed"),
+  jira("status", 26, "APP-20418", issue, "Waiting for release → Closed"),
   done("agent-2", 31),
   done("agent-3", 35),
   done("agent-4", 38),
@@ -45,7 +45,7 @@ const recent = [
     ...jira(
       "comment",
       52,
-      "EFA-10402",
+      "APP-20453",
       "Реализация подписки на события",
       "Проверь, пожалуйста, как поведёт себя подписка после переподключения.",
     ),
@@ -61,7 +61,7 @@ const recent = [
       "Нужен твой взгляд на обратную совместимость.",
     ),
     service: "GitLab",
-    context: "configurator",
+    context: "form-builder",
     kind: "service.review",
     actor: "Илья Серов",
   },
@@ -79,7 +79,7 @@ const recent = [
     actor: "",
   },
   {
-    ...jira("assigned", 82, "EFA-10411", "Фильтрация событий по исполнителю", ""),
+    ...jira("assigned", 82, "APP-20462", "Фильтрация событий по исполнителю", ""),
     kind: "service.assigned",
     actor: "Мария Орлова",
   },
@@ -88,15 +88,15 @@ const recent = [
     ...jira(
       "older",
       116,
-      "EFA-10367",
+      "APP-20418",
       issue,
       "Проверила на стенде. После обновления очередь разбирается за 4 секунды, задержек больше нет.",
       at(40),
     ),
     actor: "Анна Белова",
   },
-  jira("older-status", 135, "EFA-10367", issue, "In testing → Waiting for release", at(40)),
-  jira("old-status", 203, "EFA-10367", issue, "In progress → In testing", at(40)),
+  jira("older-status", 135, "APP-20418", issue, "In testing → Waiting for release", at(40)),
+  jira("old-status", 203, "APP-20418", issue, "In progress → In testing", at(40)),
 ];
 const percentile = (values, p) =>
   Math.round([...values].sort((a, b) => a - b)[Math.ceil(values.length * p) - 1] * 10) / 10;
@@ -197,7 +197,7 @@ async function run() {
     assert.equal(await footer.locator(".inbox-count").textContent(), String(recent.filter((item) => !item.readAt).length));
     assert.equal(await footer.locator(".inbox-wait").textContent(), "1");
     assert.equal((await footer.boundingBox()).height, 33);
-    assert.doesNotMatch(await footer.innerText(), /EFA-10367|Closed/);
+    assert.doesNotMatch(await footer.innerText(), /APP-20418|Closed/);
     await click(".inbox-signal-line .ws-nav-row");
     await range("20 из 10000");
     await page.evaluate(() => document.fonts.ready);
@@ -208,7 +208,7 @@ async function run() {
       assert.equal(await scroll.evaluate((el) => el.scrollHeight), height, "Scrolling must not resize the thumb");
     }
     await visible('[data-activity-inbox-key="status"]');
-    assert.match(await page.locator('[data-activity-inbox-key="status"]').textContent(), /EFA-10367.*Closed/);
+    assert.match(await page.locator('[data-activity-inbox-key="status"]').textContent(), /APP-20418.*Closed/);
     await shot("02-panel");
     await click(".inbox-group-toggle");
     await visible('[data-activity-inbox-key="agent-4"]');
@@ -257,7 +257,7 @@ async function run() {
     const heading = await page.locator(".inbox-letter h2").textContent();
     demoActivity(
       preview,
-      [jira("arrived", 0, "EFA-10421", "Новое событие", "Пришёл ещё один комментарий.")],
+      [jira("arrived", 0, "APP-20472", "Новое событие", "Пришёл ещё один комментарий.")],
       0,
       false,
     );

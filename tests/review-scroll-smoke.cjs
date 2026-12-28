@@ -40,7 +40,7 @@ async function run() {
             id: "!139",
             kind: "MR",
             state: "Open",
-            title: "EFA-10223: Обновление компонентов",
+            title: "APP-20131: Обновление компонентов",
             body: "Обновление компонентов и проверка конфигурации.",
             url: "https://gitlab.example.test/effective/configuration-manager/-/merge_requests/139",
             updated: "2026-12-11T12:00:00Z",

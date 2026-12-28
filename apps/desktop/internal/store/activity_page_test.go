@@ -194,8 +194,8 @@ func TestActivityLateDeliveryAndScopedReadAll(t *testing.T) {
 	}
 	defer db.Close()
 	now := time.Now()
-	latest := Activity{ID: "first", Service: "Jira", Item: "EFA-1", Kind: "service.status", CreatedAt: formatTime(now)}
-	late := Activity{ID: "late", Service: "Jira", Item: "EFA-2", Kind: "service.comment", CreatedAt: formatTime(now.Add(-time.Hour))}
+	latest := Activity{ID: "first", Service: "Jira", Item: "APP-1", Kind: "service.status", CreatedAt: formatTime(now)}
+	late := Activity{ID: "late", Service: "Jira", Item: "APP-2", Kind: "service.comment", CreatedAt: formatTime(now.Add(-time.Hour))}
 	if _, err = db.AddServiceEvents([]Activity{latest}); err != nil {
 		t.Fatal(err)
 	}

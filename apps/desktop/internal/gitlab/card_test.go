@@ -27,11 +27,11 @@ func (s *cardServer) serve(t *testing.T) http.HandlerFunc {
 			return map[string]any{"id": id, "username": name, "name": strings.ToUpper(name), "avatar_url": "/uploads/" + name}
 		}
 		mr := map[string]any{
-			"iid": 12, "state": "opened", "sha": strings.Repeat("a", 40), "source_branch": "16.10.x/EFA-1",
+			"iid": 12, "state": "opened", "sha": strings.Repeat("a", 40), "source_branch": "21.30.x/APP-1",
 			"web_url": "https://" + r.Host + "/org/repo/-/merge_requests/12", "source_project_id": 7, "target_project_id": 7,
 			"detailed_merge_status": "not_approved", "user": map[string]any{"can_merge": false},
 			"time_stats":    map[string]any{"time_estimate": 7200, "total_time_spent": 3600},
-			"head_pipeline": map[string]any{"id": 505963, "status": "success", "sha": strings.Repeat("6", 40), "ref": "refs/merge-requests/12/head", "project_id": 7, "updated_at": "2026-12-25T10:00:00Z", "web_url": "https://" + r.Host + "/org/repo/-/pipelines/505963"},
+			"head_pipeline": map[string]any{"id": 700142, "status": "success", "sha": strings.Repeat("6", 40), "ref": "refs/merge-requests/12/head", "project_id": 7, "updated_at": "2026-12-25T10:00:00Z", "web_url": "https://" + r.Host + "/org/repo/-/pipelines/700142"},
 		}
 		key := r.Method + " " + r.URL.Path
 		switch {
@@ -70,7 +70,7 @@ func (s *cardServer) serve(t *testing.T) http.HandlerFunc {
 			reply([]any{map[string]any{"iid": 3, "title": "Bug", "state": "opened", "web_url": "https://x/3", "references": map[string]string{"relative": "#3"}}})
 		case key == "GET "+labelsMRPath+"/related_issues":
 			reply([]any{map[string]any{"iid": 3, "title": "Bug", "web_url": "https://x/3"}, map[string]any{"iid": 4, "title": "Task", "state": "closed", "web_url": "https://x/4"}})
-		case key == "GET /api/v4/projects/7/pipelines/505963/jobs":
+		case key == "GET /api/v4/projects/7/pipelines/700142/jobs":
 			job := func(id int, stage, name, status string, optional bool) map[string]any {
 				return map[string]any{"id": id, "stage": stage, "name": name, "status": status, "allow_failure": optional, "web_url": fmt.Sprintf("https://%s/org/repo/-/jobs/%d", r.Host, id)}
 			}
@@ -118,7 +118,7 @@ func TestMergeCardCollectsTheWholeSidebar(t *testing.T) {
 		t.Fatalf("issues = %+v", card.Issues)
 	}
 	pipeline := card.Pipeline
-	if pipeline == nil || pipeline.ID != 505963 || pipeline.Ref != "16.10.x/EFA-1" {
+	if pipeline == nil || pipeline.ID != 700142 || pipeline.Ref != "21.30.x/APP-1" {
 		t.Fatalf("pipeline = %+v", pipeline)
 	}
 	if !slices.Equal(pipeline.Stages, []CardStage{{"build", "success", 1}, {"test", "warning", 2}, {"deploy", "manual", 1}}) {

@@ -126,7 +126,7 @@ async function run() {
     const messages = [
       {
         author: "alex",
-        body: "Мержим после https://gitlab.example.test/factory/docker/images/-/merge_requests/251",
+        body: "Мержим после https://gitlab.example.test/orchard/docker/images/-/merge_requests/251",
         createdAt: "2026-12-11T09:30:00Z",
       },
       {
@@ -162,7 +162,7 @@ async function run() {
           return r.fulfill({
             json: Array.from({ length: 1900 }, (_, i) => ({
               provider: body.provider,
-              repo: "factory/api-proxy",
+              repo: "orchard/web-proxy",
               projectId: "",
               kind: "Issue",
               id: "#" + (i + 1),
@@ -183,7 +183,7 @@ async function run() {
               : [
                   {
                     provider: body.provider,
-                    repo: "factory/api-proxy",
+                    repo: "orchard/web-proxy",
                     projectId: "",
                     kind: "Issue",
                     id: "#20",
@@ -205,7 +205,7 @@ async function run() {
         op === "inbox"
           ? [0, 1, 2, 3].map((i) => ({
               provider: body.provider,
-              repo: ["factory/api-proxy", "factory/workflow-api", "factory/configurator", "factory/settings"][
+              repo: ["orchard/web-proxy", "orchard/workload-api", "orchard/form-builder", "orchard/settings"][
                 i
               ],
               projectId: "",
@@ -388,7 +388,7 @@ async function run() {
     assert.doesNotMatch(await general.innerText(), /Old line 0/);
     assert.equal(
       await general.getByRole("link", { name: "images !251" }).getAttribute("href"),
-      "https://gitlab.example.test/factory/docker/images/-/merge_requests/251",
+      "https://gitlab.example.test/orchard/docker/images/-/merge_requests/251",
     );
     await general.getByRole("link", { name: "ATL-219" }).waitFor();
     await page.mouse.move(0, 0);

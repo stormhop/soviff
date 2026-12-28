@@ -40,14 +40,14 @@ async function smoke() {
     await post("project/update", { id: "atlas", patch: { spaceId: "team" } });
     await page.addInitScript(() => localStorage.setItem("sidebar.space", JSON.stringify({ selected: "team", lastWorkspace: {} })));
 
-    const sha = "698fc588" + "a".repeat(32);
+    const sha = "1f2e3d4c" + "a".repeat(32);
     const names = { alex: { name: "Alex Rowan" }, sam: { name: "Sam Lee" }, kim: { name: "Kim Park" }, me: { name: "Robin Moss" } };
     const row = {
       projectId: "atlas", provider: "GitLab", kind: "MR", repo: "team/atlas", id: "!42", number: 42,
-      title: "EFA-10367: validate the state before saving", author: "alex", participants: names, assignees: ["alex"], reviewers: [],
-      branch: "16.10.x/EFA-10367", targetBranch: "16.10.x", state: "opened",
-      labels: ["factory::all", "ai_review_complete"], labelColors: { "factory::all": "6699cc", ai_review_complete: "009966" },
-      body: "Checks the state before saving the form.", url: uri + "/-/merge_requests/42", checks: "success", pipelineId: 505963, updated: new Date().toISOString(),
+      title: "APP-20418: validate the state before saving", author: "alex", participants: names, assignees: ["alex"], reviewers: [],
+      branch: "21.30.x/APP-20418", targetBranch: "21.30.x", state: "opened",
+      labels: ["backend::all", "ai_review_complete"], labelColors: { "backend::all": "6699cc", ai_review_complete: "009966" },
+      body: "Checks the state before saving the form.", url: uri + "/-/merge_requests/42", checks: "success", pipelineId: 700142, updated: new Date().toISOString(),
     };
     const card = {
       me: "me",
@@ -61,7 +61,7 @@ async function smoke() {
         checks: [{ id: "not_approved", status: "failed" }, { id: "discussions_not_resolved", status: "failed" }, { id: "conflict", status: "success" }],
       },
       pipeline: {
-        id: 505963, status: "success", sha, ref: "16.10.x/EFA-10367", webUrl: uri + "/-/pipelines/505963",
+        id: 700142, status: "success", sha, ref: "21.30.x/APP-20418", webUrl: uri + "/-/pipelines/700142",
         updatedAt: new Date(Date.now() - 21 * 3600e3).toISOString(),
         stages: [{ name: "build", status: "success", jobs: 1 }, { name: "test", status: "warning", jobs: 3 }, { name: "deploy", status: "success", jobs: 1 }],
         artifacts: [{ job: "compile", size: 3400000, url: uri + "/-/jobs/1/artifacts/download" }],
@@ -133,11 +133,11 @@ async function smoke() {
     await page.setViewportSize({ width: Number(process.env.REVIEW_WIDTH || 1440), height: 960 });
     if (process.env.REVIEW_LANGUAGE) return;
 
-    assert.match(await block.innerText(), /Merge blocked\s+Required approvals are missing\s+Open threads must be resolved\s+You cannot merge into 16\.10\.x/);
+    assert.match(await block.innerText(), /Merge blocked\s+Required approvals are missing\s+Open threads must be resolved\s+You cannot merge into 21\.30\.x/);
     assert.equal(await detail.locator('[data-people="assignee"] .gl-cannot-merge').count(), 1);
     assert.match(await detail.locator('[data-people="assignee"] .gl-person').getAttribute("aria-label"), /Cannot merge/);
     const pipeline = detail.locator(".gl-pipeline-card");
-    assert.match(await pipeline.innerText(), /Pipeline #505963\s*passed\s+698fc588\s*16\.10\.x\/EFA-10367\s*21h/);
+    assert.match(await pipeline.innerText(), /Pipeline #700142\s*passed\s+1f2e3d4c\s*21\.30\.x\/APP-20418\s*21h/);
     assert.deepEqual(await pipeline.locator("[data-stage]").evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label"))),
       ["build: Passed", "test: Passed with warnings", "deploy: Passed"]);
     await pipeline.getByRole("button", { name: "Download artifacts" }).click();
@@ -187,7 +187,7 @@ async function smoke() {
     await page.locator(".section-header").getByRole("button", { name: "Refresh", exact: true }).click();
     await merge.click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByText(/698fc588/).waitFor();
+    await dialog.getByText(/1f2e3d4c/).waitFor();
     assert.equal(writes.filter((write) => write.op === "/merge").length, 0);
     await dialog.getByRole("button", { name: "Confirm merge" }).click();
     await dialog.waitFor({ state: "hidden" });
@@ -199,7 +199,7 @@ async function smoke() {
     failCard = true;
     await page.reload();
     await page.locator(".gl-table-title").first().click();
-    await detail.locator("button.gl-summary-row").getByText("Pipeline #505963").waitFor();
+    await detail.locator("button.gl-summary-row").getByText("Pipeline #700142").waitFor();
     assert.equal(await detail.locator(".gl-merge-block, .gl-reactions").count(), 0);
     assert.deepEqual(errors, []);
     console.log("GitLab card smoke passed");
