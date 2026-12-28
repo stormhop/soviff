@@ -30,13 +30,13 @@ async function smoke() {
   };
   const host = "gitlab.example.test";
   const catalog = [
-    { name: "factory::all", color: "398bc4" },
+    { name: "backend::all", color: "398bc4" },
     { name: "ai_review_complete", color: "008275" },
     { name: "needs QA", color: "8957c4", description: "Waiting for the QA team" },
     { name: "ready for release", color: "137e39" },
     { name: "issue::bug", color: "cf222e" },
   ];
-  let applied = ["ai_review_complete", "factory::all"];
+  let applied = ["ai_review_complete", "backend::all"];
   let rejectRead = true,
     rejectWrite = true;
   let release;
@@ -110,22 +110,22 @@ async function smoke() {
     });
     await page.goto(preview.url + "/#screen=tasks&source=GitLab");
     await q(".gl-table-title").first().click();
-    await section.getByText("factory::all").waitFor();
+    await section.getByText("backend::all").waitFor();
     assert.equal(reads.length, 0);
     await open();
     await menu.getByRole("alert").waitFor();
     await btn("Retry", menu).click();
     await choice("needs QA").waitFor();
-    assert.equal(await choice("factory::all").isChecked(), true);
+    assert.equal(await choice("backend::all").isChecked(), true);
     assert.ok(await btn("Save labels", menu).isDisabled());
-    await choice("factory::all").click();
+    await choice("backend::all").click();
     await btn("Cancel", menu).click();
     assert.equal(writes.length, 0);
-    await section.getByText("factory::all").click();
+    await section.getByText("backend::all").click();
     await btn("Load more labels", menu).click();
     await choice("issue::bug").waitFor();
     await shot("options");
-    await choice("factory::all").click();
+    await choice("backend::all").click();
     const field = menu.getByRole("textbox", { name: "Search labels" });
     await field.fill("needs");
     await choice("needs QA").waitFor();
@@ -138,7 +138,7 @@ async function smoke() {
     assert.ok(await choice("needs QA").isChecked());
     await save();
     await menu.getByRole("alert").filter({ hasText: "denied access" }).waitFor();
-    assert.deepEqual(applied, ["ai_review_complete", "factory::all"]);
+    assert.deepEqual(applied, ["ai_review_complete", "backend::all"]);
     assert.equal(writes.length, 1);
     await shot("denied");
     applied.push("changed elsewhere");
@@ -149,9 +149,9 @@ async function smoke() {
     await menu.waitFor({ state: "detached" });
     await section.getByText("changed elsewhere", { exact: true }).waitFor();
     await section.getByText("needs QA", { exact: true }).waitFor();
-    assert.equal(await section.getByText("factory::all").count(), 0);
+    assert.equal(await section.getByText("backend::all").count(), 0);
     assert.equal(writes.length, 2);
-    assert.deepEqual(writes.at(-1).labelChanges, { add: ["needs QA", "ready for release"], remove: ["factory::all"] });
+    assert.deepEqual(writes.at(-1).labelChanges, { add: ["needs QA", "ready for release"], remove: ["backend::all"] });
     for (const body of [...reads, ...writes]) {
       assert.equal(body.offset, 9);
       assert.equal(body.account.siteId, "office");
@@ -172,10 +172,10 @@ async function smoke() {
     await section.getByText("None", { exact: true }).waitFor();
     assert.equal(applied.length, 0);
     await open();
-    await choice("factory::all").click();
+    await choice("backend::all").click();
     await save();
-    await section.getByText("factory::all").waitFor();
-    assert.deepEqual(applied, ["factory::all"]);
+    await section.getByText("backend::all").waitFor();
+    assert.deepEqual(applied, ["backend::all"]);
     assert.deepEqual(errors, []);
     console.log(
       "MR labels, empty selection, server-side search, pagination, cancellation, stale writes and retry passed",

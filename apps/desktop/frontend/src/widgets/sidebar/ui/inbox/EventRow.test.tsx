@@ -18,7 +18,7 @@ const base: Activity = {
   readAt: "",
   resolvedAt: "",
   service: "Jira",
-  item: "EFA-10367",
+  item: "APP-20418",
   actor: "Alex Volkov",
 };
 
@@ -53,7 +53,7 @@ it("keeps a Jira key, title, transition and actor visible in an unread event", (
   show();
   const row = document.querySelector('[data-activity-inbox-key="service:issue:1"]');
   expect(row?.getAttribute("data-inbox-unread")).toBe("true");
-  expect(row?.querySelector(".inbox-row-key")?.textContent).toBe("EFA-10367");
+  expect(row?.querySelector(".inbox-row-key")?.textContent).toBe("APP-20418");
   expect(screen.getByText("Slow processing in the event queue")).toBeTruthy();
   expect(screen.getByText("Waiting for release")).toBeTruthy();
   expect(screen.getByText("Closed")).toBeTruthy();
@@ -62,7 +62,7 @@ it("keeps a Jira key, title, transition and actor visible in an unread event", (
 
 it("routes row, selection, read, clear and repeat controls to their callbacks", () => {
   const props = show(
-    { ...base, kind: "service.comment", body: "Please check the latest example", item: "EFA-10367", count: 2 },
+    { ...base, kind: "service.comment", body: "Please check the latest example", item: "APP-20418", count: 2 },
     2,
   );
   fireEvent.click(screen.getByRole("button", { name: /Slow processing/ }));

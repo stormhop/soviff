@@ -23,7 +23,7 @@ const selected: Activity = {
   readAt: "",
   resolvedAt: "",
   service: "Jira",
-  item: "EFA-10367",
+  item: "APP-20418",
   actor: "Alex Volkov",
 };
 
