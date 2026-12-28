@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -434,4 +435,28 @@ func (c hostedCommand) create(ctx context.Context, issue bool, f orchestration.F
 		return nil, err
 	}
 	return map[string]string{"url": url, "branch": head, "base": base}, nil
+}
+
+func (h *Harness) connectedServices(settings AppSettings, thread model.Thread) string {
+	w, err := h.db.Workspace(thread.WorkspaceID)
+	if err != nil {
+		return ""
+	}
+	p, err := h.db.Project(w.ProjectID)
+	if err != nil {
+		return ""
+	}
+	space := settings.Space(p.SpaceID)
+	var lines []string
+	for _, provider := range []string{"GitHub", "GitLab", "Jira"} {
+		if space.Accounts[provider] == "" {
+			continue
+		}
+		service := strings.ToLower(provider)
+		lines = append(lines, fmt.Sprintf(`- %s: "$SOVIFF_CLI_COMMAND" %s <command>. Guide: "$SOVIFF_CLI_COMMAND" skills get %s`, provider, service, service))
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "[Note from Soviff, the app running this chat. It is not part of the user's message.]\nThese services are connected for this project. Read the guide before first use. No other sign-in or token is needed.\n" + strings.Join(lines, "\n") + "\n[End of note]"
 }

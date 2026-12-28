@@ -94,6 +94,16 @@ async function smoke() {
     await shot("empty");
     const work = (await saved("Work")).id;
 
+    for (const close of [() => page.keyboard.press("Escape"), () => page.mouse.click(1000, 700)]) {
+      await switcher.click();
+      await page.getByRole("menuitemradio", { name: /^My space/ }).waitFor();
+      assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).pointerEvents), "none", "the space menu must not restyle the whole page");
+      await page.waitForTimeout(100);
+      await close();
+      await page.getByRole("menu").waitFor({ state: "detached" });
+    }
+    assert.match(await switcher.getAttribute("aria-label"), /^Space: Work/);
+
     await choose(/^My space/);
     await side.getByRole("button", { name: "Atlas", exact: true }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Move to space" }).click();
@@ -112,7 +122,7 @@ async function smoke() {
     await dialog.getByRole("button", { name: "Create", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
     await listed("Beacon");
-    await page.getByRole("button", { name: /Needs you in other spaces: 1/ }).waitFor();
+    await side.getByRole("button", { name: /^Switch to .+Needs you: 1/ }).waitFor();
     assert.deepEqual(await sources(), []);
 
     await side.getByRole("button", { name: "Connect Jira, GitLab or GitHub…" }).click();
@@ -220,6 +230,24 @@ async function smoke() {
     for (let i = 0; i < 50 && await saved("Study"); i++) await page.waitForTimeout(100);
     assert.equal(await saved("Study"), undefined);
     await settingsClosed();
+
+    await choose(/^My space/);
+    const harbor = (await post("workspaces/list", { projectId: "harbor" })).find((workspace) => workspace.isMain);
+    await page.evaluate((id) => { location.hash = "#screen=workspaces&ws=" + id; }, harbor.id);
+    await listed("Harbor");
+    await page.locator(`[data-workspace-layout="${harbor.id}"]`).waitFor();
+    await side.getByRole("button", { name: "Harbor", exact: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Remove project…" }).click();
+    await page.route("**/api/project/remove", async (r) => {
+      const response = await r.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await r.fulfill({ response });
+    });
+    await page.getByRole("button", { name: "Remove project", exact: true }).click();
+    await side.getByText("No projects in this space yet").waitFor();
+    await page.waitForTimeout(800);
+    assert.match(await switcher.getAttribute("aria-label"), /^Space: My space/, "removing the open project must not switch the space");
+    assert.match(page.url(), /welcome/);
 
     await post("settings/set", { patch: { uiLanguage: "ru", themeMode: "light" } });
     await page.setViewportSize({ width: 900, height: 560 });

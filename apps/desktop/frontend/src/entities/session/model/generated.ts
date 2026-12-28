@@ -431,6 +431,7 @@ export interface Thread {
   updatedAt: string;
   notificationsMuted?: boolean;
   unread?: boolean;
+  needsDecision?: boolean;
   archived?: boolean;
   queuePaused?: boolean;
   queuePauseReason?: string;

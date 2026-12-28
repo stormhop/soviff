@@ -442,7 +442,7 @@ export function SidebarActivityInbox({ projects }: { projects: Record<string, Pr
                   }}
                 />
               </span>
-              <DropdownMenu>
+              <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                   <Button
                     type="button"
@@ -534,7 +534,7 @@ export function SidebarActivityInbox({ projects }: { projects: Record<string, Pr
                     <span className="inbox-action-label">{msg("Unreads")}</span>
                   </Button>
                 </Hint>
-                <DropdownMenu>
+                <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <Button
                       type="button"

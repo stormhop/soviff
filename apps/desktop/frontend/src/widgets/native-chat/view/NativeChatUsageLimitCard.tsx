@@ -256,7 +256,7 @@ export function NativeChatUsageLimitCard({
             </Button>
           )}
           {otherAccounts.length > 1 && (
-            <DropdownMenu>
+            <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button size="xs" variant="outline" disabled={switching}>
                   <Users className="size-3" />{msg("Switch account")}</Button>
@@ -293,7 +293,7 @@ export function NativeChatUsageLimitCard({
               </Button>
             </Hint>
           )}
-          <DropdownMenu>
+          <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button size="icon-xs" variant="ghost" aria-label={msg("Usage limit actions")}>
                 <MoreHorizontal className="size-3.5" />

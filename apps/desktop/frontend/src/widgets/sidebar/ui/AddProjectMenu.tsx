@@ -25,7 +25,7 @@ async function browseFolder() {
 
 export function AddProjectMenu({ createGroup }: { createGroup?: () => void }) {
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>

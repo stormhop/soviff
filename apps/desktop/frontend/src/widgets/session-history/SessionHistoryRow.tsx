@@ -29,6 +29,7 @@ import type {
 } from "../../entities/workspace/model/generated-workspace";
 import { SessionTranscript } from "./SessionTranscript";
 import type { Row } from "./session-library";
+import { chatStatus } from "../../entities/session/model/chat-status";
 
 export type WorktreeStatus = "current" | "active" | "archived" | "missing";
 
@@ -85,7 +86,7 @@ export const SessionHistoryRow = memo(function SessionHistoryRow({
   copy,
 }: Props) {
   const thread = useThreadsStore((state) => (row.kind === "chat" ? state.threadsById[row.id] : undefined));
-  const state = sidebarState(thread?.status || "", thread?.unread);
+  const state = sidebarState(thread ? chatStatus(thread) : "", thread?.unread);
   const [reading, setReading] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);

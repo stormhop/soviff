@@ -29,6 +29,7 @@ import { TaskImage } from "../TaskImage";
 import { JiraIssueMarkdown } from "./JiraIssueMarkdown";
 import { jiraAttachmentURL } from "./api";
 import type { JiraAttachment, JiraComment, JiraIssue, JiraUser } from "./types";
+import { chatStatus } from "../../../entities/session/model/chat-status";
 
 export async function copyWithToast(text: string, done: string) {
   try {
@@ -52,7 +53,7 @@ export function IssueChats({ chats }: { chats: readonly Thread[] }) {
         return (
           <div className="flex min-w-0 items-center gap-1" key={chat.id}>
           <button type="button" className="jira-row min-w-0 flex-1" onClick={() => (tasksWindow ? openTarget(chat.workspaceId!, "chat:" + chat.id) : openWorkspace(chat.workspaceId!, chat.id))}>
-            <SidebarStatus state={sidebarState(chat.status, chat.unread)} />
+            <SidebarStatus state={sidebarState(chatStatus(chat), chat.unread)} />
             <span className="min-w-0 flex-1 truncate">{chatDisplayTitle(chat.title)}</span>
             <small>{projects[workspace?.projectId ?? ""]?.displayName}</small>
           </button>

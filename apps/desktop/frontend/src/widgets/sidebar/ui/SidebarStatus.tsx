@@ -1,7 +1,9 @@
 import { agentState, anchorAgentSpinner } from "../../../shared/ui/agent-state-dot";
 import { msg } from "../../../shared/i18n/use-translate";
+import { chatStatus } from "../../../entities/session/model/chat-status";
+import type { Thread } from "../../../entities/session/model/types";
 
-const states = ["idle", "unread", "failed", "working", "blocked", "needs"];
+const states = ["idle", "unread", "seen-failure", "working", "failed", "blocked", "needs"];
 
 export function statusPriority(state?: string) {
   return states.indexOf(state ?? "idle");
@@ -11,6 +13,17 @@ export function sidebarState(status: string, unread?: boolean) {
   const state = agentState(status);
   if (state === "done" || state === "idle") return unread ? "unread" : "idle";
   return state;
+}
+
+export function topChatState(threads: readonly Pick<Thread, "status" | "needsDecision" | "unread">[]) {
+  let top = "idle";
+  let priority = 0;
+  for (const thread of threads) {
+    const state = sidebarState(chatStatus(thread), thread.unread);
+    const next = statusPriority(state === "failed" && !thread.unread ? "seen-failure" : state);
+    if (next > priority) [top, priority] = [state, next];
+  }
+  return top;
 }
 
 export function SidebarStatus({ state = "idle" }: { state?: string }) {

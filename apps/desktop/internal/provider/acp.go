@@ -25,7 +25,7 @@ type ACPAdapter struct{}
 
 func (ACPAdapter) ID() string { return "acp" }
 func (ACPAdapter) Capabilities(string) Capabilities {
-	return Capabilities{Modes: []string{"ask"}, Approvals: true, Interrupt: true, StreamText: true, Usage: true, ContextWindow: true, Resume: true}
+	return Capabilities{Modes: []string{"ask"}, Approvals: true, Interrupt: true, StreamText: true, Usage: true, ContextWindow: true, Resume: true, Images: true}
 }
 
 type acpSession struct {
@@ -39,6 +39,7 @@ type acpSession struct {
 	options     []acp.SessionConfigOption
 	modelOption acp.SessionConfigId
 	goal        promptGoal
+	introduced  bool
 	replay      bool
 
 	mu          sync.Mutex
@@ -296,9 +297,12 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) (turnErr error)
 			sel.CurrentValue = acp.SessionConfigValueId(value)
 		}
 	}
+	images, err := s.promptImages(in.Attachments)
+	if err != nil {
+		return err
+	}
 	prompt := FormatTurnPrompt(in.Prompt, in.Attachments)
 	var history []json.RawMessage
-	var err error
 	if s.cfg.LoadMessages != nil && (s.replay || !s.info.AgentCapabilities.LoadSession) {
 		history, err = s.cfg.LoadMessages()
 		if err != nil {
@@ -308,6 +312,9 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) (turnErr error)
 	text := prompt
 	if s.replay && len(history) > 0 {
 		text = "Previous conversation:\n" + string(rawJSON(history)) + "\n\nCurrent request:\n" + prompt
+	}
+	if s.cfg.Instructions != "" && !s.introduced {
+		text = s.cfg.Instructions + "\n\n" + text
 	}
 	s.mu.Lock()
 	s.turn, s.turnDone = in.TurnID, make(chan struct{})
@@ -325,7 +332,7 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) (turnErr error)
 		case <-doneWatch:
 		}
 	}()
-	res, err := s.prompt(ctx, in.TurnID, text)
+	res, err := s.prompt(ctx, in.TurnID, append([]acp.ContentBlock{acp.TextBlock(text)}, images...))
 	close(doneWatch)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -354,7 +361,7 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) (turnErr error)
 		s.usage.InputTokens, s.usage.OutputTokens = int(res.Usage.InputTokens), int(res.Usage.OutputTokens)
 		s.sink.UsageUpdated(in.TurnID, s.usage)
 	}
-	s.replay = false
+	s.replay, s.introduced = false, true
 	if !s.info.AgentCapabilities.LoadSession && s.cfg.SaveMessages != nil {
 		updated := append(history, rawJSON(acpHistoryEntry{User: prompt, Assistant: s.answer.String()}))
 		if len(updated) > 20 {
@@ -365,10 +372,24 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) (turnErr error)
 	return nil
 }
 
-func (s *acpSession) prompt(ctx context.Context, turnID, text string) (acp.PromptResponse, error) {
+func (s *acpSession) promptImages(attachments []Attachment) ([]acp.ContentBlock, error) {
+	var images []acp.ContentBlock
+	for _, a := range attachments {
+		if a.Kind != "image" {
+			continue
+		}
+		if !s.info.AgentCapabilities.PromptCapabilities.Image {
+			return nil, errors.New("This version of the agent does not accept images. Update it and try again.")
+		}
+		images = append(images, acp.ImageBlock(a.Content, a.MimeType))
+	}
+	return images, nil
+}
+
+func (s *acpSession) prompt(ctx context.Context, turnID string, content []acp.ContentBlock) (acp.PromptResponse, error) {
 	delay := time.Second
 	for attempt := 1; ; attempt++ {
-		res, err := s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: []acp.ContentBlock{acp.TextBlock(text)}})
+		res, err := s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: content})
 		if err == nil || !acpSessionBusy(err) || ctx.Err() != nil {
 			return res, err
 		}

@@ -31,7 +31,7 @@ export function NativeChatSessionSpeedButton({ label, standard, tiers, current, 
   const choices = [standard, ...tiers];
   const selected = choices.find((tier) => tier.id === current);
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild disabled={disabled}>
         <button type="button" className={toggleVariants({ variant: "chip", size: "xs" })} data-pressed={!!extra && isFast(extra)} aria-label={selected ? `${label}: ${msg(selected.name)}` : label}>
           {selected ? msg(selected.name) : label}

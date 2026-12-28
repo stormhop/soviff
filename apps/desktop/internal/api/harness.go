@@ -40,6 +40,8 @@ type Harness struct {
 	workerStarts                 sync.Map
 	runtime                      atomic.Pointer[orchestration.Runtime]
 	orchestration                *orchestration.Service
+	teamDecisionsMu              sync.Mutex
+	teamDecisions                map[string]bool
 	preservedBranches            map[string]preservedBranch
 	removalMu                    sync.Mutex
 	workspaceSizes               workspaces.Sizes
@@ -1720,6 +1722,12 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 	if rt := h.runtime.Load(); rt != nil && !readOnlyWorker(thread) && (p.Kind == "codex" || p.Kind == "claude" || p.Kind == "fake" || p.Kind == "acp") {
 		sessionEnvironment = func() []string { return rt.Environment(thread.ID) }
 	}
+	instructions := ""
+	if p.Kind == "acp" && sessionEnvironment != nil {
+		if instructions = h.connectedServices(settings, thread); instructions != "" {
+			launchEnv["soviff-instructions"] = instructions
+		}
+	}
 	account := ""
 	kind := p.Kind
 	if isAntigravity(p) {
@@ -1826,8 +1834,8 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 		},
 		Binary:   binary,
 		Args:     args,
-		Scenario: p.Scenario,
-		Env:      env, SessionEnvironment: sessionEnvironment, OnIdleExit: func() { h.workerExited(threadID) }, OnSessionReady: func() { h.workerReady(threadID, nil) },
+		Scenario: p.Scenario, Instructions: instructions,
+		Env: env, SessionEnvironment: sessionEnvironment, OnIdleExit: func() { h.workerExited(threadID) }, OnSessionReady: func() { h.workerReady(threadID, nil) },
 		LoadMessages: func() ([]json.RawMessage, error) {
 			if h.db == nil {
 				return nil, nil

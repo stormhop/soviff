@@ -9,6 +9,7 @@ import {
   retainChat,
   trimChatHistory,
   readChat,
+  historyBudget,
   loadEarlierChat,
   selectRepoThreads,
   selectThreadSnapshot,
@@ -596,23 +597,23 @@ describe("bounded chat history", () => {
         makeItem({ id: "row" + (n + start), turnId: "rh", status: "completed" }),
       ),
     });
-    const pages = [page(2400), page(1600), page(800), page(0), { ...page(1600), historyAfter: "row2399" }, { ...page(2400), historyBefore: undefined }];
+    const pages = [...Array.from({ length: 15 }, (_, n) => page(11200 - n * 800)), { ...page(8800), historyAfter: "row9599" }, { ...page(11200), historyBefore: undefined }];
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, text: async () => JSON.stringify(pages.shift()) })));
-    useThreadsStore.getState().hydrateSnapshot(page(3200));
-    for (let i = 0; i < 4; i++) await loadEarlierChat("h");
+    useThreadsStore.getState().hydrateSnapshot(page(12000));
+    for (let i = 0; i < 15; i++) await loadEarlierChat("h");
     const start = useThreadsStore.getState();
-    expect(start.itemIdsByThread.h.length).toBe(2400);
-    expect(start.historyAfter.h).toBe("row1599");
+    expect(start.itemIdsByThread.h.length).toBe(historyBudget);
+    expect(start.historyAfter.h).toBe("row8799");
     expect(start.historyBefore.h).toBe("");
-    expect(start.itemsById.row2000).toBeUndefined();
+    expect(start.itemsById.row10000).toBeUndefined();
     await loadEarlierChat("h", undefined, undefined, "forward");
-    expect(useThreadsStore.getState().historyAfter.h).toBe("row2399");
+    expect(useThreadsStore.getState().historyAfter.h).toBe("row9599");
     await loadEarlierChat("h", undefined, undefined, "backward");
     const end = useThreadsStore.getState();
     expect(end.historyBefore.h).toBe("row1600");
     expect(end.historyAfter.h).toBe("");
-    expect(end.itemIdsByThread.h.at(-1)).toBe("row3999");
-    expect(Object.keys(end.itemsById)).toHaveLength(2400);
+    expect(end.itemIdsByThread.h.at(-1)).toBe("row12799");
+    expect(Object.keys(end.itemsById)).toHaveLength(historyBudget);
   });
 
   it("batches interleaved deltas without modifying the prior snapshot or replaying duplicates", () => {

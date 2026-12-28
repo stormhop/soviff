@@ -41,4 +41,15 @@ async function addFilter(page, field, text) {
   await input.press("Enter");
 }
 
-module.exports = { addFilter, pickFilter, chooseSource, connectSpaces, splitReviews, switchSpace };
+const emptyMergeCard = {
+  reactions: [],
+  members: {},
+  participants: [],
+  issues: [],
+  estimate: 0,
+  spent: 0,
+  merge: { status: "mergeable", allowed: true, autoMerge: false, checks: [] },
+  unavailable: [],
+};
+
+module.exports = { emptyMergeCard, addFilter, pickFilter, chooseSource, connectSpaces, splitReviews, switchSpace };

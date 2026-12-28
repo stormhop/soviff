@@ -341,6 +341,7 @@
 }
 
 .native-chat-markdown .md-link {
+  cursor: pointer;
   color: var(--chat-link);
   text-decoration: underline;
 }

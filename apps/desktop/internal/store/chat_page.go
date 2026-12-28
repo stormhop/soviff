@@ -75,7 +75,10 @@ func readChatItems(rows *sql.Rows) ([]model.Item, error) {
 	return items, rows.Err()
 }
 
-const historyWindowSize = 800
+const (
+	historyWindowSize = 800
+	wholeMessageBytes = 512 << 10
+)
 
 type ChatCursor struct {
 	Before  string
@@ -110,16 +113,22 @@ func chatWindow(tx *sql.Tx, id string, c ChatCursor) ([]model.Item, string, stri
 	if c.Forward {
 		order = "seq_order,rowid"
 	}
-	args = append(args, historyWindowSize+1, full, full)
+	args = append(args, historyWindowSize+1, wholeMessageBytes, full)
 	rows, err := tx.Query(`WITH page AS (
       SELECT rowid AS r,seq_order,id,turn_id,kind,status,payload_json
       FROM items WHERE thread_id=?`+where+` ORDER BY `+order+` LIMIT ?
     ), ranked AS (
-      SELECT *,row_number() OVER (ORDER BY seq_order DESC,r DESC) AS position FROM page
+      SELECT *,row_number() OVER (ORDER BY seq_order DESC,r DESC) AS position,
+        kind IN ('user_message','assistant_message') AND sum(CASE WHEN kind IN ('user_message','assistant_message') THEN length(payload_json) ELSE 0 END)
+          OVER (ORDER BY seq_order DESC,r DESC ROWS UNBOUNDED PRECEDING)<=? AS message FROM page
+    ), marked AS (
+      SELECT *,position<=? OR status='in_progress' OR message AS whole FROM ranked
     )
     SELECT id,turn_id,kind,status,
-      CASE WHEN position<=? OR status='in_progress' THEN payload_json ELSE json_object('text',substr(json_extract(payload_json,'$.text'),1,192)) END,
-      position>? AND status!='in_progress' FROM ranked ORDER BY seq_order,r`, args...)
+      CASE WHEN whole THEN payload_json
+        WHEN json_extract(payload_json,'$.phase') IS NULL THEN json_object('text',substr(json_extract(payload_json,'$.text'),1,192))
+        ELSE json_object('text',substr(json_extract(payload_json,'$.text'),1,192),'phase',json_extract(payload_json,'$.phase')) END,
+      NOT whole FROM marked ORDER BY seq_order,r`, args...)
 	if err != nil {
 		return nil, "", "", err
 	}

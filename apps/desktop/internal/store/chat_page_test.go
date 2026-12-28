@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -87,13 +88,16 @@ func TestChatWindowsUseStableThreadCursors(t *testing.T) {
 	s := openStreamStore(t)
 	_, err := s.db.Exec(`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<1600)
  INSERT INTO items(id,thread_id,turn_id,seq_order,kind,status,payload_json)
- SELECT 'm'||i,'th','turn',1+i/3,'assistant_message','completed',json_object('text',printf('%0300d',i)) FROM seq`)
+ SELECT 'm'||i,'th','turn',1+i/3,CASE WHEN i%50=1 THEN 'assistant_message' ELSE 'command' END,'completed',json_object('text',printf('%0300d',i),'phase',CASE WHEN i=1 THEN 'commentary' END) FROM seq`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tail, err := s.ReadChat("th", true)
 	if err != nil || len(tail.Items) != 800 || tail.HistoryBefore != "m801" || !tail.Items[599].Preview || tail.Items[600].Preview {
 		t.Fatalf("tail: %v %d %q", err, len(tail.Items), tail.HistoryBefore)
+	}
+	if answer := tail.Items[0]; answer.Preview || !strings.Contains(string(answer.Payload), fmt.Sprintf("%0300d", 801)) || !tail.Items[1].Preview {
+		t.Fatalf("answers must arrive whole and steps as previews: %+v", answer)
 	}
 	_, err = s.db.Exec(`INSERT INTO items VALUES('new','th','turn',900,'assistant_message','completed','{}')`)
 	if err != nil {

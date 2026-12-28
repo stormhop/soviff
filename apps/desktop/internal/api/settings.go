@@ -212,6 +212,24 @@ func validateSpaces(spaces []model.Space) error {
 	return nil
 }
 
+func validateSpaceLooks(before, after []model.Space) error {
+	looks := map[[2]string]int{}
+	for _, space := range after {
+		looks[[2]string{space.Icon, space.Color}]++
+	}
+	for _, space := range after {
+		if space.ID == model.DefaultSpaceID || space.Icon == "" || space.Color == "" || looks[[2]string{space.Icon, space.Color}] < 2 {
+			continue
+		}
+		if !slices.ContainsFunc(before, func(old model.Space) bool {
+			return old.ID == space.ID && old.Icon == space.Icon && old.Color == space.Color
+		}) {
+			return errors.New("Another space already has this icon and color")
+		}
+	}
+	return nil
+}
+
 func validateAppSettings(s AppSettings) error {
 	if !slices.Contains([]string{"actions", "open", "none"}, s.ChatLinkClickBehavior) || !slices.Contains([]string{"actions", "open", "none"}, s.TerminalMiddleClickBehavior) {
 		return errors.New("Unknown chat link click behavior")
@@ -388,6 +406,9 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 	}
 	current = sanitizeAppSettings(current)
 	if err := validateAppSettings(current); err != nil {
+		return current, err
+	}
+	if err := validateSpaceLooks(previousSpaces, current.Spaces); err != nil {
 		return current, err
 	}
 	raw, err := json.Marshal(current)

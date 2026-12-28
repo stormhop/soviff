@@ -53,6 +53,7 @@ import type {
 import { useShallow } from "zustand/react/shallow";
 import { useThreadsStore } from "../../entities/session/model/threads-store";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
+import { chatStatus } from "../../entities/session/model/chat-status";
 
 export const tabIcons = {
   terminal: Terminal,
@@ -137,8 +138,8 @@ function TabButton({
     if (tab.contentType !== "agent-session") return;
     const chat = s.threadsById[tab.entityId];
     if (!chat) return;
-    const { provider, title, status, unread, worktree } = chat;
-    return { provider, title, status, unread, worktree };
+    const { provider, title, unread, worktree } = chat;
+    return { provider, title, status: chatStatus(chat), unread, worktree };
   }));
   const defaultProvider = useSettingsStore(s => s.settings.provider);
   const provider = thread?.provider || tab.agentSessionAgent || defaultProvider;

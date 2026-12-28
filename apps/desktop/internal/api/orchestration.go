@@ -36,6 +36,9 @@ func (h *Harness) StartRuntime() error {
 	})
 	if e == nil {
 		h.runtime.Store(r)
+		h.teamDecisionsMu.Lock()
+		h.teamDecisions, _ = h.db.TeamDecisions()
+		h.teamDecisionsMu.Unlock()
 		if e = h.orchestration.Recover(); e != nil {
 			h.runtime.Store(nil)
 			r.Close()
@@ -121,9 +124,33 @@ func (h *Harness) orchestrationHost() orchestration.Host {
 			}
 			return errors.New("No pending permission prompt for this worker")
 		},
-		Changed: func() { h.db.TerminalEvent("orchestration.updated", map[string]string{}) },
+		Changed: func() {
+			_ = h.db.TerminalEvent("orchestration.updated", map[string]string{})
+			h.publishTeamDecisions()
+		},
 	}
 }
+
+func (h *Harness) publishTeamDecisions() {
+	h.teamDecisionsMu.Lock()
+	defer h.teamDecisionsMu.Unlock()
+	waiting, err := h.db.TeamDecisions()
+	if err != nil {
+		return
+	}
+	for id := range waiting {
+		if !h.teamDecisions[id] {
+			_ = h.db.PublishThread(id)
+		}
+	}
+	for id := range h.teamDecisions {
+		if !waiting[id] {
+			_ = h.db.PublishThread(id)
+		}
+	}
+	h.teamDecisions = waiting
+}
+
 func (h *Harness) deliverTeamResearch(thread, turn, evidence string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

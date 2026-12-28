@@ -557,7 +557,7 @@ func applyApprovalMeta(a *model.Approval, raw string) {
 	a.AgentItemID = m.AgentItemID
 }
 
-const threadReadColumns = `COALESCE((SELECT path FROM workspaces WHERE id=threads.workspace_id),''),workspace_id,id, repo, worktree, branch, base_commit, target_branch, outcome, finish_cleanup, title, provider, model, status, settings_json, usage_json, created_at, updated_at, archived, remote_id, meta_json,
+var threadReadColumns = orchestration.NeedsDecision("threads.id") + `,COALESCE((SELECT path FROM workspaces WHERE id=threads.workspace_id),''),workspace_id,id, repo, worktree, branch, base_commit, target_branch, outcome, finish_cleanup, title, provider, model, status, settings_json, usage_json, created_at, updated_at, archived, remote_id, meta_json,
  COALESCE((SELECT binding FROM chat_teams WHERE thread_id=threads.id),''),
  COALESCE((
 		SELECT seq
@@ -616,7 +616,7 @@ func scanThreadRow(scanner interface{ Scan(...any) error }) (model.Thread, error
 	var status, settingsJSON, usageJSON, createdAt, updatedAt, cleanupJSON, metaJSON, teamJSON string
 	var archived int
 	if err := scanner.Scan(
-		&t.WorkspacePath, &t.WorkspaceID, &t.ID, &t.Repo, &t.Worktree, &t.Branch, &t.BaseCommit, &t.TargetBranch, &t.Outcome, &cleanupJSON, &t.Title,
+		&t.NeedsDecision, &t.WorkspacePath, &t.WorkspaceID, &t.ID, &t.Repo, &t.Worktree, &t.Branch, &t.BaseCommit, &t.TargetBranch, &t.Outcome, &cleanupJSON, &t.Title,
 		&t.Provider, &t.Model, &status, &settingsJSON, &usageJSON,
 		&createdAt, &updatedAt, &archived, &t.RemoteID, &metaJSON, &teamJSON, &t.Unread, &t.Added, &t.Deleted, &t.HasChanges, &t.LastCheckoutBranch, &t.LastTurnEndedAt,
 	); err != nil {

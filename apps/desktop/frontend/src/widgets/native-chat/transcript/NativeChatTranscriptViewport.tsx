@@ -620,6 +620,52 @@ export function NativeChatTranscriptViewport({
       if (retained.size > 32) retained.delete(retained.keys().next().value!);
     };
   }, []);
+  const anchor = useRef<{ key: string; offset: number; index?: number; top?: number; inset?: number } | null>(null);
+  const holdAnchor = useCallback(() => {
+    const el = scroll.current;
+    const row = el && list.getVirtualItemForOffset(el.scrollTop);
+    if (row)
+      anchor.current = {
+        key: String(row.key),
+        offset: el.scrollTop - row.start,
+        index: row.index,
+        top: el.scrollTop,
+        inset: chatRowGap(keyAt.current[row.index - 1], keyAt.current[row.index]) +
+          (listWrap.current ? scrollOffsetOfElement(listWrap.current, el) : 0),
+      };
+    return row;
+  }, [list]);
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    const update = () => {
+      if (!anchor.current || anchor.current.index !== undefined) holdAnchor();
+    };
+    el.addEventListener("scroll", update, { passive: true });
+    return () => el.removeEventListener("scroll", update);
+  }, [holdAnchor]);
+  const listInset = (index: number) =>
+    chatRowGap(rows[index - 1], rows[index]) +
+    (listWrap.current && scroll.current ? scrollOffsetOfElement(listWrap.current, scroll.current) : 0);
+  const anchoredOffset = (moved: number) => {
+    const el = scroll.current;
+    const pin = anchor.current;
+    if (!el || !pin || follow.current || find.needle || target >= 0) return;
+    const index = rows.findIndex((row) => row.key === pin.key);
+    if (index < 0 || index === pin.index) return;
+    list.getTotalSize();
+    const inset = listInset(index);
+    return (list.measurementsCache[index]?.start ?? 0) + pin.offset + inset - (pin.inset ?? inset) + moved;
+  };
+  const placedRows = useRef(rows);
+  const moved = useRef(0);
+  if (placedRows.current !== rows) {
+    placedRows.current = rows;
+    const top = scroll.current?.scrollTop ?? 0;
+    moved.current = top - (anchor.current?.top ?? top);
+    const offset = anchoredOffset(moved.current);
+    if (offset !== undefined) list.scrollOffset = Math.max(0, offset);
+  }
   const totalSize = list.getTotalSize();
   useLayoutEffect(() => {
     if (follow.current && !expanding.current) alignEnd.current?.();
@@ -631,6 +677,14 @@ export function NativeChatTranscriptViewport({
   }));
   const after = totalSize - (virtualRows.at(-1)?.end ?? 0);
   const visibleKeys = entries.map(({ i }) => rows[i].key).join("\n");
+  useLayoutEffect(() => {
+    if (!scroll.current?.clientHeight) return;
+    for (const node of listWrap.current?.querySelectorAll<HTMLElement>(":scope > [data-index]") ?? []) {
+      const index = Number(node.dataset.index);
+      const key = keyAt.current[index]?.key;
+      if (key !== undefined && !list.itemSizeCache.has(key)) list.resizeItem(index, node.getBoundingClientRect().height);
+    }
+  }, [visibleKeys, list]);
   const restoringEnd = follow.current && !find.needle && target < 0 &&
     !entries.some(({ i }) => i === rows.length - 1);
   const previews = restoringEnd ? "" : entries
@@ -645,7 +699,6 @@ export function NativeChatTranscriptViewport({
   const [pageFailed, setPageFailed] = useState(false);
   const [earlierFailed, setEarlierFailed] = useState(false);
   const earlier = useRef<AbortController | null>(null);
-  const anchor = useRef<{ key: string; offset: number } | null>(null);
   const retryHistory = useRef<() => void>(() => {});
   const fetchEarlier = useCallback(
     (key?: string, direction?: "forward" | "backward") => {
@@ -668,15 +721,26 @@ export function NativeChatTranscriptViewport({
   );
   useLayoutEffect(() => {
     const el = scroll.current;
-    const pin = anchor.current;
-    if (!el || !pin) return;
-    const index = rows.findIndex((row) => row.key === pin.key);
-    if (index >= 0 && !follow.current && !find.needle) {
-      el.scrollTop = (list.measurementsCache[index]?.start ?? 0) + pin.offset;
-      lastTop.current = el.scrollTop;
+    if (!el) return;
+    const pinned = anchor.current && rows.findIndex((row) => row.key === anchor.current?.key);
+    if (pinned && pinned > 0 && anchoredOffset(moved.current) !== undefined) {
+      const held = list.shouldAdjustScrollPositionOnItemSizeChange;
+      list.shouldAdjustScrollPositionOnItemSizeChange = () => false;
+      for (const node of listWrap.current?.querySelectorAll<HTMLElement>(":scope > [data-index]") ?? []) {
+        const index = Number(node.dataset.index);
+        if (index < pinned) list.resizeItem(index, node.getBoundingClientRect().height);
+      }
+      list.shouldAdjustScrollPositionOnItemSizeChange = held;
     }
-    anchor.current = null;
-  }, [rows, list, find.needle]);
+    const offset = anchoredOffset(moved.current);
+    if (offset !== undefined) {
+      el.scrollTop = offset;
+      lastTop.current = el.scrollTop;
+      list.scrollOffset = el.scrollTop;
+    }
+    if (offset !== undefined || anchor.current?.index !== undefined) holdAnchor();
+    else if (rows.some((row) => row.key === anchor.current?.key)) anchor.current = null;
+  }, [rows]);
   useEffect(() => {
     const savedKey = saved.current?.key;
     if (
@@ -692,21 +756,49 @@ export function NativeChatTranscriptViewport({
       earlier.current = null;
     };
   }, [fetchEarlier]);
+  const [, redraw] = useState(0);
+  const drawn = useRef(new Set<number>());
+  drawn.current = new Set(entries.map(({ i }) => i));
+  const redraws = useRef(0);
+  const coverViewport = useCallback(() => {
+    const el = scroll.current;
+    if (!el?.clientHeight || !keyAt.current.length) return;
+    const top = el.scrollTop - (listWrap.current ? scrollOffsetOfElement(listWrap.current, el) : 0);
+    const covered = [top, top + el.clientHeight - 1].every((offset) => {
+      if (offset < 0 || offset >= list.getTotalSize()) return true;
+      const row = list.getVirtualItemForOffset(offset);
+      return !row || drawn.current.has(row.index);
+    });
+    if (covered) {
+      redraws.current = 0;
+      return;
+    }
+    if (redraws.current >= 3) return;
+    redraws.current++;
+    list.scrollOffset = el.scrollTop;
+    redraw((count) => count + 1);
+  }, [list]);
+  useLayoutEffect(coverViewport);
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    const check = () => {
+      redraws.current = 0;
+      coverViewport();
+    };
+    el.addEventListener("scroll", check, { passive: true });
+    return () => el.removeEventListener("scroll", check);
+  }, [coverViewport]);
   const atGap = gapIndex >= 0 && entries.some((e) => e.i === gapIndex);
   const fillGap = useCallback(() => {
     const el = scroll.current;
     if (!el || gapIndex < 0 || earlier.current) return;
-    const row = list.getVirtualItemForOffset(el.scrollTop);
-    if (row)
-      anchor.current = {
-        key: String(row.key),
-        offset: el.scrollTop - row.start,
-      };
+    const row = holdAnchor();
     fetchEarlier(
       undefined,
       row && row.index < gapIndex ? "forward" : "backward",
     );
-  }, [fetchEarlier, list, gapIndex]);
+  }, [fetchEarlier, holdAnchor, gapIndex]);
   useEffect(() => {
     if (atGap && !earlierFailed && !find.needle) fillGap();
   }, [gap, atGap, earlierFailed, find.needle, fillGap]);
@@ -943,16 +1035,11 @@ export function NativeChatTranscriptViewport({
             !atEnd &&
             !follow.current &&
             !find.needle &&
-            el.scrollTop < 320 &&
+            el.scrollTop < Math.max(320, el.clientHeight * 3) &&
             el.scrollTop < lastTop.current &&
             !earlierFailed
           ) {
-            const row = list.getVirtualItemForOffset(el.scrollTop);
-            if (row)
-              anchor.current = {
-                key: String(row.key),
-                offset: el.scrollTop - row.start,
-              };
+            holdAnchor();
             fetchEarlier();
           }
           lastTop.current = el.scrollTop;
@@ -970,8 +1057,7 @@ export function NativeChatTranscriptViewport({
                     className="self-center text-xs text-chat-link hover:underline"
                     onClick={() => {
                       follow.current = false;
-                      const key = rows[0]?.key;
-                      if (key) anchor.current = { key, offset: 0 };
+                      holdAnchor();
                       fetchEarlier();
                     }}
                   >

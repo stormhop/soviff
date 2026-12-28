@@ -32,18 +32,22 @@
   padding: 10px 8px;
 }
 
-.session-transcript-message strong {
+.session-transcript-message > strong {
   color: var(--muted-foreground);
   font-size: var(--text-xs);
   font-weight: 600;
 }
 
-.session-transcript-message p {
-  margin: 6px 0 0;
+.session-transcript-text {
+  margin-top: 6px;
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
   user-select: text;
   -webkit-user-select: text;
+}
+
+.session-transcript-text > p {
+  margin: 0;
+  white-space: pre-wrap;
 }
 
 .session-transcript-state {
@@ -58,6 +62,6 @@
   gap: 12px;
   color: var(--destructive);
 }
-.session-transcript-message[data-role="user"] strong {
+.session-transcript-message[data-role="user"] > strong {
   color: var(--primary);
 }

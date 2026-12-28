@@ -79,6 +79,24 @@ async function smoke() {
     await shot("provider-markup-dark");
     const menu = page.getByRole("menu", { name: "Действия со ссылкой" });
     const prototype = answer.getByRole("button", { name: "Открыть интерактивный прототип" });
+    const select = async (from, to) => {
+      const box = await prototype.boundingBox();
+      const y = box.y + box.height / 2;
+      await page.evaluate(() => getSelection().removeAllRanges());
+      await page.mouse.move(box.x + from * box.width, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + to * box.width, y, { steps: 6 });
+      await page.mouse.up();
+      return page.evaluate(() => getSelection().toString());
+    };
+    assert.match(await select(0.2, 0.8), /^\S.*интерактивный/, "text inside a file link must be selectable");
+    assert.equal(await menu.count(), 0, "selecting a link must not open it");
+    assert.match(await select(0.2, 1.1), /интерактивный прототип.*·/);
+    await page.evaluate(() => getSelection().removeAllRanges());
+    await prototype.press("Enter");
+    await menu.waitFor();
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
     const system = menu.getByRole("menuitem", { name: /^Системный браузер/ });
     const editor = menu.getByRole("menuitem", { name: /^Открыть в редакторе/ });
     await page.route("**/api/system/open-file", route => route.fulfill({ json: true }));

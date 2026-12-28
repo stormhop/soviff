@@ -55,6 +55,7 @@ import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
+import { chatStatus } from "../../../entities/session/model/chat-status";
 import { useThreadList } from "../../../entities/session/model/thread-list";
 import { apply, currentLayout, loadLayout, makeTab, preloadSidebarTabs, useTabsStore } from "../../../entities/workspace-layout/model/tabs-store";
 import type { HostedReview, Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
@@ -75,6 +76,7 @@ import { selectSidebarPanel as setSidebarBody, toggleActivity, useSidebarPanel }
 import { SidebarFooter, SidebarNav } from "./SidebarNav";
 import { SidebarSearch } from "./SidebarSearch";
 import { SpaceSwitcher } from "./SpaceSwitcher";
+import { collectSpaceChats } from "../model/space-chats";
 import { SidebarGroup } from "./SidebarGroup";
 import { SidebarDropIndicator } from "./SidebarDropIndicator";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "../../../shared/ui/context-menu";
@@ -291,16 +293,15 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
   const catalog = useWorkspacesStore((s) => s.byId);
   const { threads, now } = useThreadList();
   const { workspaceStates, projectStates } = useMemo(() => {
-    const unreadWorkspaces = new Set(
-      Object.values(threads)
-        .filter((t) => !t.archived && t.unread)
-        .map((t) => t.workspaceId),
-    );
+    const unread = Object.values(threads).filter((t) => !t.archived && t.unread);
+    const unreadWorkspaces = new Set(unread.map((t) => t.workspaceId));
+    const failedWorkspaces = new Set(unread.filter((t) => sidebarState(chatStatus(t)) === "failed").map((t) => t.workspaceId));
     const workspaceStates = new Map<string, string>();
     const projectStates = new Map<string, string>();
     for (const w of Object.values(catalog)) {
       if (w.isArchived || w.isSleeping) continue;
-      const state = sidebarState(w.status, w.isUnread || unreadWorkspaces.has(w.id));
+      let state = sidebarState(w.status, w.isUnread || unreadWorkspaces.has(w.id));
+      if (state === "working" && failedWorkspaces.has(w.id)) state = "failed";
       workspaceStates.set(w.id, state);
       if (statusPriority(state) > statusPriority(projectStates.get(w.projectId)))
         projectStates.set(w.projectId, state);
@@ -319,7 +320,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
         Object.values(catalog).find((w) => w.isMain && w.path === activeRepo)?.id ||
         ""
       : "";
-  const { permissions, permissionKey, visibleRequests, waiting, waitingWorkspaces } = useSidebarPermissions(current);
+  const { permissions, permissionKey, visibleRequests, waiting, waitingChats } = useSidebarPermissions(current);
   const lastWorkspace = useRef("");
   useEffect(() => {
     if (current) lastWorkspace.current = current;
@@ -340,14 +341,6 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
     () => Object.values(projectMap).filter((project) => projectSpaceId(project, spaces) === activeSpace?.id),
     [projectMap, spaces, activeSpace?.id],
   );
-  const waitingBySpace = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const id of waitingWorkspaces) {
-      const space = projectSpaceId(projectMap[catalog[id]?.projectId], spaces);
-      counts.set(space, (counts.get(space) ?? 0) + 1);
-    }
-    return counts;
-  }, [waitingWorkspaces, projectMap, catalog, spaces]);
   const visited = useRef<string>(undefined);
   const currentKnown = !!currentProject;
   useEffect(() => {
@@ -430,6 +423,10 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
       (chats[sessions[i]] ??= new Set()).add(sessions[i + 1]);
     return chats;
   }, [sessions]);
+  const spaceChats = useMemo(
+    () => collectSpaceChats({ threads: Object.values(threads), workspaces: catalog, projects: projectMap, spaces, openChats, waiting: waitingChats }),
+    [threads, catalog, projectMap, spaces, openChats, waitingChats],
+  );
   const rows = useMemo(
     () =>
       !catalogLoaded
@@ -1354,7 +1351,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
     >
       <div className="ws-catalog">
         {groupForm && <ProjectGroupDialog spaceId={activeSpace?.id ?? ""} close={() => setGroupForm(false)} />}
-        <SpaceSwitcher waiting={waitingBySpace} />
+        <SpaceSwitcher chats={spaceChats} now={now} />
         {draggingProject && spaces.length > 1 && <SpaceDropTargets spaces={spaces.filter((space) => space.id !== activeSpace?.id)} />}
         <SidebarSearch />
         <SidebarNav />
@@ -1486,7 +1483,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
       }}
     >
       <div className="workspace-titlebar" data-floating={!sidebarOpen}>
-        <ShellTitlebar />
+        <ShellTitlebar waiting={waiting} />
       </div>
       {sidebarOpen && catalogPanel}
       {catalog[details] && (

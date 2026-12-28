@@ -85,14 +85,11 @@ export function reduceWorkspaces(events: Event[], snapshot?: Workspace[]) {
         ) {
           const remaining = useWorkspacesStore.getState();
           const deleted = removed.find((w) => w.id === route.workspaceId);
-          const sameProject = deleted
+          const fallback = deleted
             ? (remaining.idsByProject[deleted.projectId] ?? [])
                 .map((id) => remaining.byId[id])
                 .find((w) => w && !w.isArchived)
             : undefined;
-          const fallback =
-            sameProject ??
-            Object.values(remaining.byId).find((w) => !w.isArchived);
           if (fallback) {
             useWorkspaceStore.getState().setActiveRepo(fallback.path);
             useRouterStore.getState().navigate(

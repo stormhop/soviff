@@ -12,6 +12,7 @@ import { AgentStateDot, agentState } from "../../../shared/ui/agent-state-dot";
 import { AgentIcon, SessionAgentIcon } from "../../../shared/ui/agent-icon";
 import { sidebarState, SidebarStatus } from "./SidebarStatus";
 import { closeSidebarChat, openWorkspace, reportError } from "./WorkspaceMenu";
+import { chatStatus } from "../../../entities/session/model/chat-status";
 
 function shortModel(model: string) {
   if (!model || model.startsWith("fake-")) return "";
@@ -83,7 +84,7 @@ export const ChatRow = memo(function ChatRow({
   const observe = useReviewCardRef(compact && !sleeping ? thread.workspaceId : undefined);
   const title = chatDisplayTitle(thread.title);
   const agent = profile?.name.toLowerCase().includes("antigravity") ? "antigravity" : provider;
-  const state = permissionVisible && thread.status === "waiting_approval" ? "idle" : sidebarState(thread.status, thread.unread);
+  const state = permissionVisible && thread.status === "waiting_approval" ? "idle" : sidebarState(chatStatus(thread), thread.unread);
   const cacheLabel = cacheMinutes > 0 ? cacheMinutes + msg(" minutes of prompt cache remaining") : "";
   const status = state !== "idle" && <SidebarStatus state={state} />;
   const cache = cacheLabel && <span className="ws-chat-cache" aria-label={cacheLabel}>{cacheMinutes}{msg("m cache")}</span>;
@@ -113,7 +114,7 @@ export const ChatRow = memo(function ChatRow({
               <AgentIcon agent={agent} className="size-3.5 shrink-0" />
             </>
           ) : (
-            <SessionAgentIcon agent={agent} status={thread.status} />
+            <SessionAgentIcon agent={agent} status={chatStatus(thread)} />
           )}
           {workspaceEmoji && <span aria-hidden="true" className="shrink-0 text-ui">{workspaceEmoji}</span>}
           <span className="ws-chat-title">{title}</span>

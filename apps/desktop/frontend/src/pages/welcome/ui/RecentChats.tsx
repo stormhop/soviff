@@ -13,6 +13,7 @@ import { relativeTime } from "../../../shared/lib/relative-time";
 import { msg } from "../../../shared/i18n/use-translate";
 import { openWorkspace } from "../../../widgets/sidebar/ui/WorkspaceMenu";
 import "./recent-chats.css";
+import { chatStatus } from "../../../entities/session/model/chat-status";
 
 export function selectRecentThreads(
   threads: Thread[],
@@ -89,7 +90,7 @@ export function RecentChats({ workspaceId, excludeThreadId }: { workspaceId: str
           const workspace = workspaces[thread.workspaceId!];
           const project = projects[workspace.projectId];
           const branch = thread.branch || workspace.branch;
-          const waiting = agentState(thread.status) === "needs";
+          const waiting = agentState(chatStatus(thread)) === "needs";
           const failed = thread.status === "failed";
           return (
             <button
@@ -122,7 +123,7 @@ export function RecentChats({ workspaceId, excludeThreadId }: { workspaceId: str
                   {msg("Failed")}
                 </span>
               ) : (
-                thread.status !== "completed" && <AgentStateDot status={thread.status} />
+                chatStatus(thread) !== "completed" && <AgentStateDot status={chatStatus(thread)} />
               )}
               {thread.hasChanges && (thread.added || thread.deleted) ? (
                 <span className="recent-chat-diff">

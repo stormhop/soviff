@@ -4,15 +4,11 @@ import type { Thread } from "../../../entities/session/model/types";
 import { msg } from "../../../shared/i18n/use-translate";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
 import { agentState, AgentStateDot } from "../../../shared/ui/agent-state-dot";
-import { sidebarState, SidebarStatus, statusPriority } from "./SidebarStatus";
+import { SidebarStatus, topChatState } from "./SidebarStatus";
 
 function AgentSummary({ id, threads, defaultProvider }: { id: string; threads: Thread[]; defaultProvider: string }) {
   const visible = threads.slice(0, threads.length === 2 ? 1 : 2);
-  let state = "idle";
-  for (const thread of threads) {
-    const next = sidebarState(thread.status, thread.unread);
-    if (statusPriority(next) > statusPriority(state)) state = next;
-  }
+  const state = topChatState(threads);
   const done = state === "idle" && threads.every((thread) => agentState(thread.status) === "done");
   return (
     <span id={id} className="ws-agents-summary">

@@ -9,6 +9,7 @@ import { ChatImageViewer, useChatImage, type AddNotes } from "./ChatImageViewer"
 
 const Gallery = createContext<{ thread: TranscriptThread | null; open: (image: ChatImage) => void } | null>(null);
 export const ImageLink = createContext<{ href: string; file: boolean } | null>(null);
+export const DetachedTranscript = createContext(false);
 
 export function ChatGallery({ thread, onAddNotes, children }: {
   thread: TranscriptThread | null;
@@ -37,8 +38,10 @@ export function ChatGallery({ thread, onAddNotes, children }: {
 export function MarkdownImage({ itemId, src, alt, index }: { itemId: string; src: string; alt?: string; index: number }) {
   const link = useContext(ImageLink);
   const gallery = useContext(Gallery);
+  const detached = useContext(DetachedTranscript);
   const image = markdownImage(itemId, index, src, alt);
   if (!image) return alt || null;
+  if (detached) return alt || image.name;
   if (gallery) return <ChatThumbnail image={image} />;
   return <ChatLink href={link?.href || src} file={link?.file ?? !!image.path}>
     <img loading="lazy" src={src} alt={alt || image.name} className="max-h-85 max-w-full object-contain" />
@@ -47,10 +50,12 @@ export function MarkdownImage({ itemId, src, alt, index }: { itemId: string; src
 
 export function VideoLink({ itemId, index, href, children }: { itemId: string; index: number; href: string; children: ReactNode }) {
   const gallery = useContext(Gallery);
+  const detached = useContext(DetachedTranscript);
+  if (detached) return <span>{children}</span>;
   const video = gallery ? videoLink(itemId, index, href) : undefined;
   const preview = video && {
     label: msg("Open video {{name}}", { name: video.name }),
-    className: "md-link",
+    text: true,
     open: () => gallery?.open(video),
   };
   return <ChatLink href={href} file itemId={itemId} preview={preview}>{children}</ChatLink>;

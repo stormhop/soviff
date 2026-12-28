@@ -60,7 +60,7 @@ export function WorkspaceFilters({
     </Check>
   );
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <Hint label={label}>
         <DropdownMenuTrigger asChild>
           <button type="button" className="ws-filter" aria-label={label} data-filtered={filtered || undefined}>

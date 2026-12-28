@@ -698,7 +698,7 @@ export function Workers({
                         <Button size="xs" variant="ghost" onClick={() => open(w)}>{msg("Open")}</Button>
                       )}
                     </div>
-                    <DropdownMenu>
+                    <DropdownMenu modal={false}>
                       <DropdownMenuTrigger asChild>
                         <Button size="icon-xs" variant="ghost" aria-label={msg("Actions for {{v0}}", { v0: w.title })} disabled={!!busyId}><MoreHorizontal /></Button>
                       </DropdownMenuTrigger>

@@ -25,22 +25,26 @@ import { osPlatform } from "../../../app/platform";
 import { OwlMark } from "./OwlMark";
 import { useStatusSegments } from "./registry";
 
-export function ShellTitlebar() {
+export function ShellTitlebar({ waiting = 0 }: { waiting?: number }) {
   const page = useRouterStore((s) => isPageScreen(underlyingRoute(s).screen));
   const { open: sidebarOpen } = useSidebarPanel();
   const index = useRouterStore((s) => s.historyIndex);
   const end = useRouterStore((s) => s.historyEnd);
+  const attention = !sidebarOpen && waiting > 0 ? msg("{{count}} needs you", { count: waiting }) : "";
   return (
     <div className="shell-titlebar">
       {sidebarOpen && osPlatform === "win" && <OwlMark />}
-      <Hint label={msg("Toggle sidebar")} keys="mod,B">
+      <Hint label={attention || msg("Toggle sidebar")} keys="mod,B">
         <button
           type="button"
+          className="relative"
           aria-label={msg("Toggle sidebar")}
+          aria-description={attention || undefined}
           aria-expanded={sidebarOpen}
           onClick={() => runCommand("toggle-sidebar")}
         >
           <PanelLeft size={16} />
+          {attention && <span className="shell-attention" />}
         </button>
       </Hint>
       {(page || sidebarOpen) && <div className="shell-history">

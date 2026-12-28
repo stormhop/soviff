@@ -47,7 +47,7 @@ export function useSidebarPermissions(workspaceId: string) {
     const waiting = new Map<string, string>();
     for (const item of requests) {
       if (inChat.includes(item) || teamApprovalIds.has(item.id.slice("approval:".length))) continue;
-      waiting.set(item.threadId, item.workspaceId);
+      waiting.set(item.threadId, item.body || item.title);
       if (item.kind !== "approval") continue;
       ids.push(item.id);
       const group = permissions.get(item.workspaceId) ?? [];
@@ -58,7 +58,7 @@ export function useSidebarPermissions(workspaceId: string) {
       permissions,
       permissionKey: ids.join("\n"),
       waiting: waiting.size,
-      waitingWorkspaces: [...waiting.values()],
+      waitingChats: waiting,
       visibleRequests: new Set(inChat.map((item) => item.threadId)),
     };
   }, [requests, inChat, teamApprovalIds]);

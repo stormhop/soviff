@@ -1,7 +1,7 @@
 import { isAbsoluteFilePath, normalizeFilePath, portablePath } from "../../../shared/lib/local-path";
 import { msg } from "../../../shared/i18n/use-translate";
 import { ExternalLink, FileCode2 } from "lucide-react";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { formatKeys, osPlatform } from "../../../app/platform";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
@@ -80,17 +80,31 @@ function linkActions(href: string, file: boolean, source: HTMLElement) {
   }
   return webActions(href);
 }
+
+function selectedIn(link: HTMLElement) {
+  const selection = window.getSelection();
+  return !!selection && !selection.isCollapsed && selection.containsNode(link, true);
+}
+
+function pressLink(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) event.currentTarget.click();
+}
+
 export function ChatLink({ href, file = false, children, preview, itemId }: {
   href: string;
   itemId?: string;
   file?: boolean;
   children: ReactNode;
-  preview?: { label: string; className: string; open: () => void };
+  preview?: { label: string; open: () => void; className?: string; text?: boolean };
 }) {
   const [menu, setMenu] = useState<LinkMenu | null>(null);
   function activate(event: MouseEvent<HTMLElement>) {
     const source = event.currentTarget;
     event.preventDefault();
+    if (event.type === "click" && event.detail && selectedIn(source)) return;
     if (preview && event.type === "click" && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
       event.stopPropagation();
       preview.open();
@@ -99,9 +113,11 @@ export function ChatLink({ href, file = false, children, preview, itemId }: {
     activateLink(event.nativeEvent, source, linkActions(href, file, source), setMenu);
   }
   const props = { onClick: activate, onAuxClick: (event: MouseEvent<HTMLElement>) => { if (event.button === 1) activate(event); }, onContextMenu: activate, "aria-haspopup": "menu" as const, "aria-expanded": !!menu };
+  const text = { role: "button", tabIndex: 0, className: "md-link", onKeyDown: pressLink, "data-chat-link-item": itemId || undefined };
   return <>
-    {preview ? <button type="button" {...props} aria-haspopup="dialog" className={preview.className} aria-label={preview.label} data-chat-image data-chat-link-item={itemId || undefined}>{children}</button>
-      : file ? <button type="button" className="md-link" data-chat-link-item={itemId || undefined} {...props}>{children}</button>
+    {preview?.text ? <span {...props} {...text} aria-haspopup="dialog" aria-label={preview.label}>{children}</span>
+      : preview ? <button type="button" {...props} aria-haspopup="dialog" className={preview.className} aria-label={preview.label} data-chat-image data-chat-link-item={itemId || undefined}>{children}</button>
+      : file ? <span {...props} {...text}>{children}</span>
       : <a href={href} target="_blank" rel="noopener noreferrer" {...props}>{children}</a>}
     {menu && <LinkActionsMenu menu={menu} file={file} close={() => setMenu(null)} />}
   </>;

@@ -8,9 +8,13 @@ import (
 	"strings"
 )
 
+var policyRefusals = []string{"flagged for possible cybersecurity risk", "content_policy_violation", "safety_violation", "content policy violation", "blocked by safety policy"}
+
+var refusedReason = "instr(lower(td.reason),'" + strings.Join(policyRefusals, "')>0 OR instr(lower(td.reason),'") + "')>0"
+
 func policyRefusal(reason string) bool {
 	lower := strings.ToLower(reason)
-	for _, part := range []string{"flagged for possible cybersecurity risk", "content_policy_violation", "safety_violation", "content policy violation", "blocked by safety policy"} {
+	for _, part := range policyRefusals {
 		if strings.Contains(lower, part) {
 			return true
 		}
@@ -173,14 +177,17 @@ func (s *Service) ReplaceTeamTask(ctx context.Context, owner, failedID, targetID
 }
 
 func (s *Service) followupSpec(previous, spec, role string) (string, error) {
-	var prior, clarification, thread string
-	err := s.db.QueryRow(`SELECT td.spec,coalesce(c.body,''),d.threadId FROM orch_team_dispatches td
- JOIN orch_dispatches d ON d.id=td.dispatchId LEFT JOIN orch_team_clarifications c ON c.dispatchId=d.id WHERE td.dispatchId=?`, previous).Scan(&prior, &clarification, &thread)
+	var prior, clarification, thread, reason string
+	err := s.db.QueryRow(`SELECT td.spec,coalesce(c.body,''),d.threadId,td.reason FROM orch_team_dispatches td
+ JOIN orch_dispatches d ON d.id=td.dispatchId LEFT JOIN orch_team_clarifications c ON c.dispatchId=d.id WHERE td.dispatchId=?`, previous).Scan(&prior, &clarification, &thread, &reason)
 	if err != nil {
 		return "", err
 	}
 	if clarification != "" {
 		return "The user is clarifying the earlier assignment in this chat. Respect all existing safety and scope limits. Do not retry a declined action. If still blocked, explain the limitation and report failure.\n\n" + clarification, nil
+	}
+	if role == "review" && reason == reviewOutdated && s.host.HasContext != nil && s.host.HasContext(thread) {
+		return "The workspace changed while you were reviewing, so your verdict was not recorded. Inspect what changed since the state you reviewed. Ignore edits unrelated to this assignment, and issue a fresh verdict.\n\n" + spec, nil
 	}
 	if role == "implementation" && s.host.HasContext != nil && s.host.HasContext(thread) {
 		if feedback, ok := strings.CutPrefix(spec, prior+"\n\nReview feedback:\n"); ok {
@@ -218,4 +225,57 @@ func (s *Service) reviewerContext(run, owner string, f Flags) (string, string, e
 		spec += "\nWorkspace states for this correction: " + before + " → " + after
 	}
 	return reviewer, spec, nil
+}
+
+const (
+	reviewOutdated    = "The implementation changed after this review was assigned"
+	maxReviewRechecks = 2
+)
+
+func workingTree(fingerprint string) string {
+	return fingerprint[strings.LastIndexByte(fingerprint, ':')+1:]
+}
+
+func (s *Service) recheckReview(ctx context.Context, d Record) bool {
+	var rechecks int
+	if err := s.db.QueryRow(`SELECT count(*) FROM orch_dispatches d JOIN orch_team_dispatches td ON td.dispatchId=d.id
+ WHERE d.taskId=? AND td.role='review' AND td.reason=?`, d.str("taskId"), reviewOutdated).Scan(&rechecks); err != nil || rechecks >= maxReviewRechecks {
+		return false
+	}
+	settle := func(dispatch, task, reason string) error {
+		tx, err := s.db.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if _, err = tx.Exec("UPDATE orch_dispatches SET status=? WHERE id=?", dispatch, d.str("id")); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("UPDATE orch_tasks SET status=? WHERE id=?", task, d.str("taskId")); err != nil {
+			return err
+		}
+		if _, err = tx.Exec("UPDATE orch_team_dispatches SET reason=? WHERE dispatchId=?", reason, d.str("id")); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	if settle("failed", "ready", reviewOutdated) != nil {
+		return false
+	}
+	if s.teamAction(ctx, d.str("coordinator"), d.str("id"), "retry-review", "") != nil {
+		_ = settle("running", "dispatched", "")
+		return false
+	}
+	return true
+}
+
+func NeedsDecision(thread string) string {
+	return `EXISTS(SELECT 1 FROM orch_team_runs tr JOIN orch_dispatches d ON d.runId=tr.runId JOIN orch_team_dispatches td ON td.dispatchId=d.id
+ WHERE tr.threadId=` + thread + ` AND tr.stopped=0 AND td.superseded=0
+ AND tr.runId=(SELECT v.runId FROM orch_team_runs v WHERE v.threadId=tr.threadId ORDER BY EXISTS(SELECT 1 FROM orch_tasks WHERE runId=v.runId) DESC,v.rowid DESC LIMIT 1)
+ AND d.rowid=(SELECT max(rowid) FROM orch_dispatches WHERE taskId=d.taskId)
+ AND NOT EXISTS(SELECT 1 FROM orch_team_queue q WHERE q.taskId=d.taskId AND q.requested=1)
+ AND (td.reviewOf='' OR EXISTS(SELECT 1 FROM orch_dispatches o WHERE o.id=td.reviewOf AND o.rowid=(SELECT max(rowid) FROM orch_dispatches WHERE taskId=o.taskId)))
+ AND (td.verdict='changes_requested' OR d.status IN ('failed','lost'))
+ AND NOT (` + refusedReason + `))`
 }

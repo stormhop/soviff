@@ -17,6 +17,7 @@ import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
 import type { ShellColumn } from "../../app-shell/ui/AppShell";
 import { sidebarState, SidebarStatus } from "../../sidebar/ui/SidebarStatus";
+import { chatStatus } from "../../../entities/session/model/chat-status";
 
 export function useTaskChatColumn(
   active: boolean,
@@ -75,7 +76,7 @@ export function useTaskChatColumn(
               {project.displayName} · {title}
             </span>
           </Hint>
-          <SidebarStatus state={sidebarState(thread.status, thread.unread)} />
+          <SidebarStatus state={sidebarState(chatStatus(thread), thread.unread)} />
           <Hint label={msg("Open in workspace")}>
             <Button
               size="icon-toolbar"

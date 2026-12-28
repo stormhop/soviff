@@ -85,7 +85,7 @@ describe("MarkdownContent", () => {
     );
     expect(html).not.toContain("<a ");
     expect(html).toContain('class="md-link"');
-    expect(html).toContain("Doc</button>");
+    expect(html).toMatch(/<span[^>]*role="button"[^>]*>Doc<\/span>/);
   });
 });
 
@@ -159,8 +159,8 @@ describe("Chat Markdown tables", () => {
     const html = render("| b | [second](./b.txt) |", [
       { id: "first", text: "| A | B |\n|---|---|\n| a | [first](./a.txt) |" },
     ]);
-    expect(html).toMatch(/<button[^>]*data-chat-link-item="first"[^>]*>first<\/button>/);
-    expect(html).toMatch(/<button[^>]*data-chat-link-item="last"[^>]*>second<\/button>/);
+    expect(html).toMatch(/<span[^>]*data-chat-link-item="first"[^>]*>first<\/span>/);
+    expect(html).toMatch(/<span[^>]*data-chat-link-item="last"[^>]*>second<\/span>/);
   });
 
   it("only joins a table header or body to its continuation", () => {
@@ -234,8 +234,8 @@ describe("LaTeX delimiters", () => {
 it("attributes links in a long response to the right part", () => {
   const long = "A paragraph that keeps going for quite a while.\n\n".repeat(80);
   const html = render(long + "[Last](b.ts:2)", [{ id: "first", text: long + "[First](a.ts:1)\n" }]);
-  expect(html).toMatch(/data-chat-link-item="first"[^>]*>First<\/button>/);
-  expect(html).toMatch(/data-chat-link-item="last"[^>]*>Last<\/button>/);
+  expect(html).toMatch(/data-chat-link-item="first"[^>]*>First<\/span>/);
+  expect(html).toMatch(/data-chat-link-item="last"[^>]*>Last<\/span>/);
 });
 
 describe("Provider markup", () => {
@@ -245,13 +245,13 @@ describe("Provider markup", () => {
     const html = render("PDF: " + citation + " and **more**.\n\n- " + citation);
     expect(html.match(/class="md-link"/g)).toHaveLength(2);
     expect(html).toContain('data-chat-link-item="last"');
-    expect(html).toContain("Kurlo Flows.pdf</button> and <strong>more</strong>");
+    expect(html).toContain("Kurlo Flows.pdf</span> and <strong>more</strong>");
     expect(html).not.toContain("codex-file-citation");
     const table = render('| B | ::codex-file-citation{purpose="output" path="/tmp/Count [1] (2).pdf" artifact_kind="pdf"} |', [
       { id: "first", text: "| Name | File |\n|---|---|\n| A | " + citation + " |" },
     ]);
-    expect(table).toMatch(/data-chat-link-item="first"[^>]*>Kurlo Flows.pdf<\/button>/);
-    expect(table).toMatch(/data-chat-link-item="last"[^>]*>Count \[1\] \(2\).pdf<\/button>/);
+    expect(table).toMatch(/data-chat-link-item="first"[^>]*>Kurlo Flows.pdf<\/span>/);
+    expect(table).toMatch(/data-chat-link-item="last"[^>]*>Count \[1\] \(2\).pdf<\/span>/);
   });
 
   it("leaves examples and unsupported directives alone", () => {

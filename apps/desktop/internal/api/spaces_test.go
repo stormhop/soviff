@@ -45,6 +45,7 @@ func TestSpacesSettings(t *testing.T) {
 		"bad agent access":  {{ID: "a", Name: "A", AgentWrites: map[string]bool{"Linear": true}}},
 		"duplicate id":      {work, {ID: "work", Name: "Other"}},
 		"duplicate name":    {work, {ID: "other", Name: "work "}},
+		"taken look":        {work, {ID: "other", Name: "Other", Color: work.Color, Icon: work.Icon}},
 	} {
 		if err := save(invalid...); err == nil {
 			t.Errorf("Accepted spaces with %s", name)
@@ -59,6 +60,35 @@ func TestSpacesSettings(t *testing.T) {
 	}
 	if settings, err = a.GetSettings(); err != nil || len(settings.Spaces) != 1 || settings.Spaces[0].ID != model.DefaultSpaceID {
 		t.Fatal(settings.Spaces, err)
+	}
+}
+
+func TestSpacesWithOneLookStayEditable(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := API{Harness: h, Store: h.store}
+	if err := h.db.SetSetting(appSettingsKey, `{"spacesVersion":3,"spaces":[{"id":"work","name":"Work","color":"blue","icon":"code"},{"id":"study","name":"Study","color":"blue","icon":"code"}]}`); err != nil {
+		t.Fatal(err)
+	}
+	save := func(studyColor, studyName string) error {
+		raw, err := json.Marshal(map[string]any{"spaces": []model.Space{
+			{ID: "work", Name: "Work", Color: "blue", Icon: "code"},
+			{ID: "study", Name: studyName, Color: studyColor, Icon: "code"},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = a.SetSettings(raw)
+		return err
+	}
+	if err := save("blue", "School"); err != nil {
+		t.Fatal("a rename must not require a new look:", err)
+	}
+	if err := save("green", "School"); err != nil {
+		t.Fatal(err)
+	}
+	if err := save("blue", "School"); err == nil {
+		t.Fatal("accepted a look that another space has")
 	}
 }
 
