@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-29
+
 ### Added
 
 - Resolve text conflicts in a file diff. Choose the current change, the incoming change or both for each block, edit the result and mark the file as resolved.
