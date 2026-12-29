@@ -47,7 +47,7 @@
     "lowlight": "^3.3.0",
     "lucide-react": "^0.468.0",
     "marked": "^17.0.6",
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "monaco-editor": "^0.55.1",
     "papaparse": "^5.7.1",
     "pdfjs-dist": "^6.5.438",
