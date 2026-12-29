@@ -32,7 +32,7 @@ export function useReviewAction(request: ReviewRequest, id = "", issue = false) 
       }
       if (issue) {
         await Promise.all([
-          client.invalidateQueries({ queryKey: ["task-comments", request.spaceId, request.account.siteId] }),
+          client.invalidateQueries({ queryKey: ["task-comments", request] }),
           client.invalidateQueries({ queryKey: ["tasks", { provider: request.provider, spaceId: request.spaceId }] }),
         ]);
         return;
@@ -212,11 +212,11 @@ export function ReviewEditor({
   );
 }
 
-export function ReviewComment({ url, request }: { url: string; request: ReviewRequest }) {
+export function ReviewComment({ url, request, issue }: { url: string; request: ReviewRequest; issue?: boolean }) {
   return (
     <div className="gl-new-comment">
       {request.provider === "GitHub" && <h3>{msg("Add a comment")}</h3>}
-      <ReviewEditor url={url} request={request} />
+      <ReviewEditor url={url} request={request} issue={issue} />
     </div>
   );
 }

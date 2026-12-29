@@ -9,7 +9,8 @@ import { chatNameError } from "../../entities/session/model/chat-name";
 import type { Provider } from "../../entities/provider/model/types";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { QuickCommandMenu } from "../terminal-pane/QuickCommands";
-import { lazy, memo, startTransition, Suspense } from "react";
+import { memo, startTransition, Suspense } from "react";
+import { preloadable } from "../../shared/lib/preloadable";
 import { Editor, CombinedDiff, FileDiff } from "./file-views";
 import { dirtyTabPaths, useDirty, parkWorkspaceEditors } from "../editor/buffers";
 import { confirmAction } from "../../shared/ui/confirm-dialog";
@@ -57,7 +58,7 @@ import { queryClient } from "../../shared/api/query-client";
 import { fileSectionQuery } from "../diff/file-section-query";
 import { parseFileDiffEntity } from "../diff/file-diff-entity";
 import { NewTabMenu, type NewChatOptions } from "../tab-bar/NewTabMenu";
-const TerminalPane = lazy(() => import("../terminal-pane/TerminalPane"));
+const TerminalPane = preloadable(() => import("../terminal-pane/TerminalPane"));
 
 const TabActivity = memo(function TabActivity({ selected, children }: { selected: boolean; children: ReactNode }) {
   const [visited, setVisited] = useState(selected);
@@ -126,6 +127,7 @@ export function WorkspaceTabs({
       timer = window.setTimeout(() => {
         if (document.visibilityState !== "visible" || !document.hasFocus()) return;
         stop();
+        void TerminalPane.preload().catch(() => undefined);
         void Editor.preload().catch(() => undefined);
         if (hasFileDiff) void FileDiff.preload().catch(() => undefined);
       }, 1500);
@@ -227,6 +229,9 @@ export function WorkspaceTabs({
     [error, setError] = useState(""),
     [attempt, retry] = useState(0);
   const [picker, setPicker] = useState("");
+  useEffect(() => {
+    if (menu) void TerminalPane.preload().catch(() => undefined);
+  }, [menu]);
   const workspaceLayout = useRef<HTMLDivElement>(null);
   const dragPointer = useRef<{ id: number; releasedAt?: { x: number; y: number } } | null>(null);
   const sensors = useSensors(

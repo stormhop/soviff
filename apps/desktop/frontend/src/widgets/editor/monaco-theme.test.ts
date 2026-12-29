@@ -4,7 +4,7 @@ import { loadCodeTheme } from "../../shared/highlight/themes";
 import { buildMonacoThemeData } from "./monaco-theme";
 import { mapScopesToTokenType, SEMANTIC_TOKEN_TYPES } from "./monaco-semantic-legend";
 
-const surface = { bg: "#1e1e2e", fg: "#cdd6f4", hint: "#6c7086", card: "#181825", border: "#313244", accent: "#45475a" };
+const surface = { bg: "#1e1e2e", fg: "#cdd6f4", hint: "#6c7086", card: "#181825", border: "#313244", accent: "#45475a", added: "#a6e3a1", removed: "#ee8fa9" };
 
 it("colours Markdown headings and inline code in every theme", async () => {
   expect(appThemes.length).toBeGreaterThan(0);

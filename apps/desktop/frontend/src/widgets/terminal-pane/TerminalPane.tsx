@@ -58,82 +58,82 @@ export default function TerminalPane({
     if (visible && focusedRef.current) p.term.focus();
   }, [tab.entityId, tab.worktreeId, visible]);
   useEffect(() => {
+    if (!host.current) return;
     const pane = getPane(tab.entityId,tab.worktreeId);
     let live = true,
-      reported = false,
-      detach = () => pane.park();
+      reported = false;
     setExited(pane.exitCode !== undefined);
-    (attached
+    const opening = attached
       ? Promise.resolve()
       : api("pty/open", {
           id: tab.entityId,
           workspaceId: tab.worktreeId,
           cwd: tab.location?.cwd,
           title: tab.label,
-        })
-    )
-      .then(() => {
-        if (!live || !host.current) return;
-        pane.showLinkMenu = setLinkMenu;
-        pane.notify = () => {
-          setStatus(pane.status);
-          if (pane.exitCode === undefined || reported) return;
-          reported = true;
-          setExited(true);
-          exitRef.current?.(pane.exitCode);
-        };
-        setStatus(pane.status);
-        const unmount = pane.mount(host.current);
-        pane.setVisible(visibleRef.current);
-        if (focusedRef.current && visibleRef.current) pane.term.focus();
-        pane.connect();
-        const links = registerTerminalFileLinks(pane.term, {
-          getWorkspaceRoot: () =>
-            useWorkspacesStore.getState().byId[tab.worktreeId]?.path,
-          getCwd: () => pane.cwd ?? tab.location?.cwd,
-          onHover: setHoverLink,
-          onOpenFile: (file, line) => {
-            apply(tab.worktreeId, {
-              type: "open",
-              tab: {
-                ...makeTab(
-                  tab.worktreeId,
-                  tab.groupId,
-                  "editor",
-                  file,
-                  portablePath(file).split("/").pop() || file,
-                ),
-                location: line ? { line } : undefined,
-              },
-            });
+        });
+    pane.showLinkMenu = setLinkMenu;
+    pane.notify = () => {
+      setStatus(pane.status);
+      if (pane.exitCode === undefined || reported) return;
+      reported = true;
+      setExited(true);
+      exitRef.current?.(pane.exitCode);
+    };
+    setStatus(pane.status);
+    const unmount = pane.mount(host.current);
+    pane.setVisible(visibleRef.current);
+    if (focusedRef.current && visibleRef.current) pane.term.focus();
+    const links = registerTerminalFileLinks(pane.term, {
+      getWorkspaceRoot: () =>
+        useWorkspacesStore.getState().byId[tab.worktreeId]?.path,
+      getCwd: () => pane.cwd ?? tab.location?.cwd,
+      onHover: setHoverLink,
+      onOpenFile: (file, line) => {
+        apply(tab.worktreeId, {
+          type: "open",
+          tab: {
+            ...makeTab(
+              tab.worktreeId,
+              tab.groupId,
+              "editor",
+              file,
+              portablePath(file).split("/").pop() || file,
+            ),
+            location: line ? { line } : undefined,
           },
         });
-        const change = pane.term.onSelectionChange(() =>
-          select(pane.term.getSelection()),
-        );
-        const title = pane.term.onTitleChange((title) => {
-          if (title && !attached)
-            apply(tab.worktreeId, {
-              type: "patch",
-              id: tab.id,
-              patch: { generatedLabel: title },
-            });
+      },
+    });
+    const change = pane.term.onSelectionChange(() =>
+      select(pane.term.getSelection()),
+    );
+    const title = pane.term.onTitleChange((title) => {
+      if (title && !attached)
+        apply(tab.worktreeId, {
+          type: "patch",
+          id: tab.id,
+          patch: { generatedLabel: title },
         });
-        detach = () => {
-          pane.showLinkMenu = () => {};
-          links.dispose();
-          change.dispose();
-          title.dispose();
-          pane.notify = () => {};
-          unmount();
-        };
+    });
+    opening
+      .then(() => {
+        if (!live) return;
+        pane.connect();
       })
       .catch((e) => {
-        if (live) setStatus(e instanceof Error ? msg(e.message) : String(e));
+        if (!live) return;
+        pane.discardPendingInput();
+        setStatus(e instanceof Error ? msg(e.message) : String(e));
       });
     return () => {
       live = false;
-      detach();
+      pane.discardPendingInput();
+      pane.showLinkMenu = () => {};
+      links.dispose();
+      change.dispose();
+      title.dispose();
+      pane.notify = () => {};
+      unmount();
       if (attached) disposePane(tab.entityId);
     };
   }, [tab.id, tab.entityId, tab.worktreeId, generation, attached]);

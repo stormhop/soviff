@@ -394,9 +394,9 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case "hosted/inbox/users", "hosted/inbox/card", "hosted/inbox/reaction", "hosted/inbox/people", "hosted/inbox/approval", "hosted/inbox/labels", "hosted/inbox/labels/update", "hosted/inbox/pipelines", "hosted/inbox/pipeline/jobs", "hosted/inbox/pipeline/log", "hosted/inbox/pipeline/create", "hosted/inbox/pipeline/retry":
 		result, err = a.hostedRoute(r.Context(), route, req)
-	case "hosted/inbox/edit", "hosted/inbox/inline", "hosted/inbox/issue", "hosted/inbox/commits", "hosted/inbox/file", "hosted/inbox/diff", "hosted/inbox/merge", "hosted/inbox/pull", "hosted/inbox/pipeline/approve", "hosted/inbox/issue/comment":
+	case "hosted/inbox/edit", "hosted/inbox/inline", "hosted/inbox/issue", "hosted/inbox/commits", "hosted/inbox/file", "hosted/inbox/diff", "hosted/inbox/merge", "hosted/inbox/pull", "hosted/inbox/pipeline/approve", "hosted/inbox/issue/comment", "hosted/inbox/issue/discussion", "hosted/inbox/issue/react":
 		result, err = a.hostedRoute(r.Context(), route, req)
-	case "hosted/inbox/issues", "hosted/inbox/comments", "hosted/inbox/options", "hosted/inbox", "hosted/inbox/detail", "hosted/inbox/thread", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/comments", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/generate":
+	case "hosted/inbox/issues", "hosted/inbox/options", "hosted/inbox", "hosted/inbox/detail", "hosted/inbox/thread", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/generate":
 		if req.ProjectID == "Jira" {
 			result, err = trackerRoute(r.Context(), route, req)
 		} else {
@@ -495,11 +495,15 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			result = err == nil
 		}
 	case "terminal/import-theme":
-		result, err = terminalColors(req.Name, req.Text)
+		if req.Name == "ghostty" && req.Action == "appearance" {
+			result, err = readGhosttyAppearance(req.Mode)
+		} else {
+			result, err = terminalColors(req.Name, req.Text)
+		}
 	case "quick-commands/list", "quick-commands/save", "quick-commands/delete":
 		result, err = a.Harness.DB().QuickCommands(route, req.ProjectID, req.QuickCommand)
 	case "commit-templates/list", "commit-templates/save", "commit-templates/delete":
-		result, err = a.Harness.DB().CommitTemplates(route, req.ProjectID, req.CommitTemplate)
+		result, err = a.Harness.DB().CommitTemplates(route, req.ProjectID, req.SpaceID, req.CommitTemplate)
 	case "diff/prepare", "diff/comments", "diff/comment", "diff/files", "diff/section", "fs/read", "fs/link-target", "fs/read-linked", "fs/chat-image", "fs/write", "sessions/search", "sessions/rebuild", "sessions/agents", "sessions/scan", "sessions/original-workspace", "sessions/preview", "sessions/transcript", "sessions/import", "sessions/delete", "ports/list", "ports/open", "ports/stop", "fs/index", "fs/line-counts", "fs/list", "fs/search", "fs/create", "fs/rename", "fs/duplicate", "fs/trash", "fs/reveal", "fs/open-default", "git/branches", "git/checkout", "git/pull", "git/fast-forward", "git/rebase", "git/sync", "git/amend", "git/operation/state", "git/operation/continue", "git/operation/abort", "git/operation/skip", "git/graph", "git/history", "git/path-commit", "git/workspace-summary", "git/numstat-breakdown", "git/submodule-changes", "git/stage-all", "git/unstage-all", "git/force-with-lease", "git/conflict-deletion", "git/discard-selection", "git/discard-file", "git/agent-action", "git/cherry-pick", "git/revert":
 		result, err = a.sidebarRoute(r.Context(), route, req)
 	case "fs/chat-save":
@@ -734,7 +738,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			result = err == nil
 		case "chat/read":
-			result, err = a.Harness.db.ReadChat(req.ID, true)
+			result, err = a.Harness.ReadChat(req.ID)
 		case "chat/earlier":
 			result, err = a.Harness.db.EarlierChat(req.ID, store.ChatCursor{Before: req.ItemID, After: req.AfterItemID, Target: req.EntityID, Forward: req.Action == "forward"})
 		case "chat/page":

@@ -6,8 +6,9 @@ import { spaceName } from "../../../../entities/space/model/spaces";
 import { relativeTime } from "../../../../shared/lib/relative-time";
 import { Checkbox } from "../../../../shared/ui/checkbox";
 import { msg } from "../../../../shared/i18n/use-translate";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../shared/ui/tooltip";
 import { ApprovalButtons } from "../ApprovalButtons";
-import { eventAgent, EventBrand, eventGlyph, eventSummary, statusParts, Transition } from "./EventParts";
+import { eventAgent, EventBrand, eventSummary, statusParts } from "./EventParts";
 import "./event.css";
 
 export type EventRowProps = {
@@ -48,22 +49,21 @@ export const EventRow = memo(function EventRow({
   const needsYou = !item.resolvedAt && (item.kind === "question" || item.kind === "approval");
   const unread = needsYou || !item.readAt;
   const parts = statusParts(item);
-  const Glyph = eventGlyph(item.kind);
-  const compact = !item.service && item.kind === "completed" && !unread;
   const area = space && spaceName(space);
-  const title = <span className="inbox-row-title">{item.title}</span>;
-  const meta = [item.service && wide ? item.service : "", context || item.item, wide && item.service && area]
-    .filter(Boolean)
-    .join(" · ");
-  const place = [area, !item.service && context].filter(Boolean).join(" · ");
+  const source = item.service || eventAgent(item);
+  const key = context || item.item || "";
+  const place = item.service
+    ? wide
+      ? [key, item.actor, area]
+      : [key.replace(/^.*\//, "")]
+    : wide
+      ? [context, area, source]
+      : [context || area];
+  const details = [[source, item.service ? key : "", area, item.service ? "" : context], [item.actor]]
+    .map((line) => line.filter(Boolean).join(" · "))
+    .filter(Boolean);
   const tone =
-    item.kind.includes("failed") || item.kind === "service.conflict"
-      ? "failed"
-      : needsYou
-        ? "waiting"
-        : ["service.review", "service.mention"].includes(item.kind)
-          ? "review"
-          : undefined;
+    item.kind.includes("failed") || item.kind === "service.conflict" ? "failed" : needsYou ? "waiting" : undefined;
 
   return (
     <div
@@ -73,96 +73,89 @@ export const EventRow = memo(function EventRow({
       data-inbox-unread={unread || undefined}
       data-inbox-selected={selected || picked || undefined}
       data-wide={wide || undefined}
-      data-compact={compact || undefined}
       data-tone={tone}
       data-picking={picking || undefined}
     >
-      <div
-        role="button"
-        tabIndex={0}
-        aria-current={selected ? "true" : undefined}
-        data-worktree-card-selected={selected || picked ? "true" : undefined}
-        className={
-          "inbox-row" +
-          (unread ? " inbox-row-unread" : "") +
-          (selected ? " inbox-row-selected" : "") +
-          (picked ? " inbox-row-picked" : "")
-        }
-        onClick={(event) => {
-          if (event.target instanceof Element && event.target.closest("button,input,form,[role=checkbox]")) return;
-          onOpen(item);
-        }}
-        onKeyDown={(event) => {
-          if (
-            (event.key === "Enter" || event.key === " ") &&
-            !(event.target instanceof Element && event.target.closest("button,input,form,[role=checkbox]"))
-          ) {
-            event.preventDefault();
-            onOpen(item);
-          }
-        }}
-      >
-        <span className="inbox-row-mark" aria-hidden="true">
-          <EventBrand item={item} boxed={unread || !!item.service} />
-        </span>
-        <span className="inbox-row-content">
-          <span className="inbox-row-heading">
-            {compact ? (
-              title
-            ) : (
-              <strong className="inbox-row-key">{item.service ? meta : eventAgent(item)}</strong>
-            )}
-            <time dateTime={item.createdAt}>{relativeTime(item.createdAt, now)}</time>
-            {unread && <i className="inbox-new-dot" aria-label={msg("Unread")} />}
-          </span>
-          {!compact && title}
-          {parts ? (
-            <>
-              <Transition item={item} />
-              <span className="inbox-row-context">
-                {[item.actor, wide ? eventSummary(item) : area].filter(Boolean).join(" · ")}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div
+            role="button"
+            tabIndex={0}
+            aria-current={selected ? "true" : undefined}
+            data-worktree-card-selected={selected || picked ? "true" : undefined}
+            className={
+              "inbox-row" +
+              (unread ? " inbox-row-unread" : "") +
+              (selected ? " inbox-row-selected" : "") +
+              (picked ? " inbox-row-picked" : "")
+            }
+            onClick={(event) => {
+              if (event.target instanceof Element && event.target.closest("button,input,form,[role=checkbox]")) return;
+              onOpen(item);
+            }}
+            onKeyDown={(event) => {
+              if (
+                (event.key === "Enter" || event.key === " ") &&
+                !(event.target instanceof Element && event.target.closest("button,input,form,[role=checkbox]"))
+              ) {
+                event.preventDefault();
+                onOpen(item);
+              }
+            }}
+          >
+            <span className="inbox-row-mark" aria-hidden="true">
+              <EventBrand item={item} />
+            </span>
+            <span className="sr-only">{source}</span>
+            <span className="inbox-row-content">
+              <span className="inbox-row-heading">
+                <span className="inbox-row-title">{item.title}</span>
+                <time dateTime={item.createdAt}>{relativeTime(item.createdAt, now)}</time>
+                {unread && <i className="inbox-new-dot" aria-label={msg("Unread")} />}
               </span>
-            </>
-          ) : (
-            <>
               <span className="inbox-row-subline">
-                <Glyph aria-hidden="true" />
-                <span className="inbox-event-kind">{eventSummary(item)}</span>
-                {(compact || item.actor) && (
-                  <span className="inbox-event-place">{compact ? place : item.actor}</span>
+                <span className="inbox-row-status" data-transition={parts ? "" : undefined}>
+                  <span className="inbox-event-kind">{parts ? parts.from + " → " + parts.to : eventSummary(item)}</span>
+                  {place.filter(Boolean).map((part) => (
+                    <span key={part} className="inbox-event-place">{part}</span>
+                  ))}
+                </span>
+                {groupCount > 1 && (
+                  <button
+                    type="button"
+                    className="inbox-group-toggle"
+                    aria-expanded={expanded}
+                    aria-label={msg(expanded ? "Collapse repeated events" : "Show repeated events")}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onFold(item.id);
+                    }}
+                  >
+                    ×{groupCount}
+                    {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+                  </button>
                 )}
               </span>
-              {item.body && item.kind !== "completed" && item.kind !== "failed" && (
-                <span className="inbox-row-body">{item.body}</span>
+              {needsYou && item.body && <span className="inbox-row-body">{item.body}</span>}
+              {needsYou && !wide && (
+                <span className="inbox-row-approval">
+                  <ApprovalButtons
+                    id={item.id.slice(9)}
+                    question={item.kind === "question"}
+                    open={() => onOpen(item)}
+                  />
+                </span>
               )}
-              {!compact && (!wide || !item.service) && place && <span className="inbox-row-context">{place}</span>}
-            </>
-          )}
-          {groupCount > 1 && (
-            <button
-              type="button"
-              className="inbox-group-toggle"
-              aria-expanded={expanded}
-              aria-label={msg(expanded ? "Collapse repeated events" : "Show repeated events")}
-              onClick={(event) => {
-                event.stopPropagation();
-                onFold(item.id);
-              }}
-            >
-              {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}×{groupCount}
-            </button>
-          )}
-          {needsYou && !wide && (
-            <span className="inbox-row-approval">
-              <ApprovalButtons
-                id={item.id.slice(9)}
-                question={item.kind === "question"}
-                open={() => onOpen(item)}
-              />
             </span>
-          )}
-        </span>
-      </div>
+          </div>
+        </TooltipTrigger>
+        {!wide && (
+          <TooltipContent side="right" className="wrap-anywhere">
+            <strong className="line-clamp-4 font-medium">{item.title}</strong>
+            {details.map((line) => <div key={line}>{line}</div>)}
+          </TooltipContent>
+        )}
+      </Tooltip>
       {!needsYou && (
         <span
           data-inbox-pick=""

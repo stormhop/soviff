@@ -251,11 +251,11 @@
   font-weight: 600;
 }
 .tab-diff-label[data-status="?"] { color: var(--git-decoration-untracked); }
-.tab-diff-label[data-status="A"] { color: var(--tab-decoration-added, var(--git-decoration-added)); }
+.tab-diff-label[data-status="A"] { color: var(--git-decoration-added); }
 .tab-diff-label[data-status="M"] { color: var(--git-decoration-modified); }
-.tab-diff-label[data-status="D"] { color: var(--tab-decoration-deleted, var(--git-decoration-deleted)); }
-.tab-diff-label[data-status="R"] { color: var(--tab-decoration-renamed, var(--git-decoration-renamed)); }
-.tab-diff-label[data-status="C"] { color: var(--tab-decoration-copied, var(--git-decoration-copied)); }
+.tab-diff-label[data-status="D"] { color: var(--git-decoration-deleted); }
+.tab-diff-label[data-status="R"] { color: var(--git-decoration-renamed); }
+.tab-diff-label[data-status="C"] { color: var(--git-decoration-copied); }
 .workspace-tab[data-pinned="true"] {
   padding-inline: 8px;
 }

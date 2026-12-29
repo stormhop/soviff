@@ -1,8 +1,14 @@
 package main
 
 import (
+	"bytes"
 	_ "embed"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
 	"log"
+	"math"
 	"runtime"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -11,9 +17,64 @@ import (
 //go:embed frontend/public/peek.png
 var menuBarIcon []byte
 
-func configureMenuBar(app *application.App, showWindow, openSettings func(), quitCompletely func(*application.Context)) func() {
+func unreadIcon(source []byte) ([]byte, error) {
+	base, err := png.Decode(bytes.NewReader(source))
+	if err != nil {
+		return nil, err
+	}
+	bounds := base.Bounds()
+	icon := image.NewNRGBA(bounds)
+	draw.Draw(icon, bounds, base, bounds.Min, draw.Src)
+	size := float64(bounds.Dx())
+	radius, gap := size*0.17, size*0.05
+	centerX := float64(bounds.Max.X) - radius - 1
+	centerY := float64(bounds.Min.Y) + radius + 1
+	dot := color.NRGBA{R: 125, G: 158, B: 216}
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			distance := math.Hypot(float64(x)+0.5-centerX, float64(y)+0.5-centerY)
+			if distance >= radius+gap+0.5 {
+				continue
+			}
+			if distance < radius+0.5 {
+				dot.A = uint8(255 * min(1, radius+0.5-distance))
+				icon.SetNRGBA(x, y, dot)
+				continue
+			}
+			pixel := icon.NRGBAAt(x, y)
+			pixel.A = uint8(float64(pixel.A) * max(0, distance-radius-gap+0.5))
+			icon.SetNRGBA(x, y, pixel)
+		}
+	}
+	var out bytes.Buffer
+	if err := png.Encode(&out, icon); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+func unreadIndicator(setIcon func([]byte)) func(int) {
+	marked, err := unreadIcon(menuBarIcon)
+	if err != nil {
+		log.Print(err)
+		return func(int) {}
+	}
+	shown := false
+	return func(count int) {
+		if unread := count > 0; unread != shown {
+			shown = unread
+			if unread {
+				setIcon(marked)
+			} else {
+				setIcon(menuBarIcon)
+			}
+		}
+	}
+}
+
+func configureMenuBar(app *application.App, showWindow, openSettings func(), quitCompletely func(*application.Context)) (func(), func(int)) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-		return func() {}
+		return func() {}, func(int) {}
 	}
 	tray := app.SystemTray.New().SetIcon(menuBarIcon)
 	if runtime.GOOS == "windows" {
@@ -37,5 +98,5 @@ func configureMenuBar(app *application.App, showWindow, openSettings func(), qui
 		tray.SetMenu(menu)
 	}
 	update()
-	return update
+	return update, unreadIndicator(func(icon []byte) { tray.SetIcon(icon) })
 }

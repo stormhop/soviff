@@ -1,7 +1,7 @@
 import { editorCache } from "./editor-cache";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { msg } from "../../shared/i18n/use-translate";
-import { chrome, monaco, observeLayout } from "./monaco";
+import { chrome, monaco, observeLayout, scrollbarSize } from "./monaco";
 import { editorTypography } from "./typography";
 import { attachDiffCommentGutter, trackDiffCommentGutters, type DiffCommentGutter } from "./diff-comment-gutter";
 import { detectMonacoLanguage, setModelFilePath } from "./monaco-syntax";
@@ -32,6 +32,7 @@ export function DiffSurface({
   onEditor,
   onPaint,
   editable = false,
+  unmerged = false,
   modifiedModel,
   collapseUnchanged,
   revealLine,
@@ -39,6 +40,7 @@ export function DiffSurface({
   onPaint?: () => void;
   onEditor?: (editor: monaco.editor.IStandaloneDiffEditor | null) => void;
   editable?: boolean;
+  unmerged?: boolean;
   modifiedModel?: monaco.editor.ITextModel;
   collapseUnchanged?: boolean;
   revealLine?: number;
@@ -75,11 +77,13 @@ export function DiffSurface({
   const appearance = useMemo<monaco.editor.IDiffEditorOptions>(() => ({
     ...editorTypography(settings, "diff"),
     renderSideBySide: split,
+    renderGutterMenu: !unmerged,
+    renderMarginRevertIcon: !unmerged,
     renderWhitespace: whitespace ? "all" : "none",
     wordWrap: settings.wrapLines ? "on" : "off",
     wordWrapOverride2: "inherit",
     diffWordWrap: settings.wrapLines ? "on" : "off",
-  }), [settings.codeFontSize, settings.editorFont, settings.terminalFont, settings.wrapLines, split, whitespace]);
+  }), [settings.codeFontSize, settings.editorFont, settings.terminalFont, settings.wrapLines, split, whitespace, unmerged]);
   useLayoutEffect(() => {
     sideBySide.current = split;
     const ed = instance.current;
@@ -96,10 +100,10 @@ export function DiffSurface({
         ? {
             scrollbar: {
               vertical: "hidden",
-              horizontal: "auto",
+              horizontal: "visible",
               alwaysConsumeMouseWheel: false,
               verticalScrollbarSize: 0,
-              horizontalScrollbarSize: 10,
+              horizontalScrollbarSize: scrollbarSize,
               ignoreHorizontalScrollbarInContentHeight: true,
               useShadows: false,
             },
@@ -129,17 +133,6 @@ export function DiffSurface({
       lineNumbers: "on",
       lineNumbersMinChars: callback.current ? 3 : 5,
       renderOverviewRuler: !fit,
-      ...(fit
-        ? {}
-        : {
-            scrollbar: {
-              verticalScrollbarSize: 20,
-              horizontalScrollbarSize: 20,
-              verticalSliderSize: 20,
-              horizontalSliderSize: 20,
-              useShadows: false,
-            },
-          }),
     });
     if (cached) {
       ed.updateOptions({

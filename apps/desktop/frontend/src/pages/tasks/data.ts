@@ -80,8 +80,13 @@ registerJumpTaskSource({
       open() {
         if (item.provider === "Jira") return openJiraIssue({ key: item.id, siteId });
         if (outsideActiveSpace()(item.projectId)) showSpace(useProjectsStore.getState().byId[item.projectId]?.spaceId ?? "");
+        if (item.kind === "Issue") {
+          const space = useSettingsStore.getState().settings.spaces.find((entry) => entry.id === activeSpaceId());
+          if (space) void import("./issue/open-issue").then(({ openIssue }) => openIssue(item, space.id));
+          return;
+        }
         const source = isTaskSource(item.provider) ? item.provider : undefined;
-        useRouterStore.getState().navigate({ screen: "tasks", source, issues: source !== "Jira" && item.kind === "Issue" });
+        useRouterStore.getState().navigate({ screen: "tasks", source });
         openItem(item);
       },
     }));

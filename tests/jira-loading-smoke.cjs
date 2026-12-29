@@ -96,7 +96,7 @@ async function run() {
       return result;
     });
     await page.setViewportSize({ width: 1280, height: 400 });
-    assert.deepEqual(await scrollbar(".jira-board"), { scrolls: true, width: 15, clear: true });
+    assert.deepEqual(await scrollbar(".jira-board"), { scrolls: true, width: 11, clear: true });
     await page.setViewportSize({ width: 1280, height: 560 });
 
     const age = (key) => card(key).getByRole("img", { name: /days? in this status/ });
@@ -178,7 +178,7 @@ async function run() {
     await shot("week");
     assert.equal(await page.locator(".jira-week").evaluate((element) => element.scrollHeight - element.clientHeight), 0, "week scrolls only when entries need it");
     await page.setViewportSize({ width: 1280, height: 200 });
-    assert.deepEqual(await scrollbar(".jira-week"), { scrolls: true, width: 15, clear: true });
+    assert.deepEqual(await scrollbar(".jira-week"), { scrolls: true, width: 11, clear: true });
     await page.setViewportSize({ width: 1280, height: 560 });
 
     release = hold("worklogs");

@@ -70,42 +70,37 @@ async function smoke() {
     assert.equal(await unread.textContent(), "2");
     assert.doesNotMatch(await footer.innerText(), /!7|APP-9/);
     const background = (loc) => loc.evaluate((el) => getComputedStyle(el).backgroundColor);
-    const color = (loc) => loc.evaluate((el) => getComputedStyle(el).color);
-    const accent = await color(unread);
-    assert.notEqual(accent, await color(inboxButton));
-    const [red, green, blue] = accent.match(/\d+/g).map(Number);
-    assert.ok(red > green && green > blue, "Unread events use the yellow accent");
+    const badge = await background(unread);
+    const [red, green, blue] = badge.match(/\d+/g).map(Number);
+    assert.ok(blue > green && green > red, "Unread events use the blue badge of the New tab");
+    const label = await inboxButton.locator("span").boundingBox();
+    const count = await unread.boundingBox();
+    assert.ok(count.x - label.x - label.width <= 12, "The badge sits next to the label");
     assert.equal(await background(signal), "rgba(0, 0, 0, 0)");
-    assert.equal(await background(unread), "rgba(0, 0, 0, 0)");
     await inboxButton.hover();
     const hover = await background(signal);
     assert.equal(await background(inboxButton), "rgba(0, 0, 0, 0)");
     assert.notEqual(hover, "rgba(0, 0, 0, 0)");
     await unread.hover();
-    assert.equal(await color(unread), accent);
     assert.equal(await background(signal), hover);
-    assert.equal(await background(unread), "rgba(0, 0, 0, 0)");
+    assert.equal(await background(unread), badge);
     assert.equal(await unread.evaluate((el) => getComputedStyle(el).outlineStyle), "none");
     await unread.click();
     const inbox = page.getByRole("region", { name: "Activity inbox" });
-    await inbox.locator('.inbox-tabs [aria-pressed="true"] .inbox-count').waitFor();
+    const tabCount = inbox.locator('.inbox-tabs [aria-pressed="true"] .inbox-count');
+    await tabCount.waitFor();
+    assert.equal(await background(tabCount), badge);
     await inbox.getByRole("button", { name: "All", exact: true }).click();
     const comment = inbox.getByRole("listitem").filter({ hasText: "APP-7" });
     await comment.getByText("New comments: 3").waitFor();
-    await comment.getByText("Review bot", {exact:true}).waitFor();
-    await comment.getByText("[low] Check limit", { exact: true }).waitFor();
-    await comment.getByText("team/atlas !7").waitFor();
-    await comment.getByText(/My space/).waitFor();
+    await comment.getByText("atlas !7", { exact: true }).waitFor();
     const status = inbox.getByRole("listitem").filter({ hasText: "Slow report" });
-    await status.getByText(/Ann/).waitFor();
-    await status.getByText("To do", {exact:true}).waitFor();
-    await status.getByText("In review", {exact:true}).waitFor();
+    await status.getByText("To do → In review", { exact: true }).waitFor();
     await shot("inbox");
-    await inbox.getByRole("button", { name: "Filter activity" }).click();
-    await page.getByRole("menuitem", { name: "Jira", exact: true }).click();
+    const jiraSource = inbox.getByRole("button", { name: "Jira", exact: true });
+    await jiraSource.click();
     await comment.waitFor({ state: "detached" });
-    await inbox.getByRole("button", { name: "Filter activity" }).click();
-    await page.getByRole("menuitem", { name: "All sources" }).click();
+    await jiraSource.click();
     await comment.click();
     await page.getByRole("dialog").getByRole("heading", { name: "APP-7 Paginate results" }).last().waitFor();
     assert.deepEqual(changes, [["read", "a"]]);
@@ -134,6 +129,7 @@ async function smoke() {
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "detached" });
     assert.deepEqual(changes, [["read", "a"], ["read", "b"], ["read", "c"]]);
+    await page.route("**/api/hosted/inbox/issue/discussion", (r) => r.fulfill({ json: { reactions: [], comments: [] } }));
     for (const [service, accountId, spaceId, url] of [
       ["GitHub", "hub", "home", "https://github.com/team/atlas/issues/20"],
       ["GitLab", "lab", "default", "https://gitlab.example.test/team/atlas/-/issues/20"],
@@ -149,14 +145,18 @@ async function smoke() {
         } });
       }, { times: 1 });
       await page.evaluate((id) => window.dispatchEvent(new CustomEvent("soviff:service-event", { detail: id })), service);
-      await page.getByRole("dialog").getByText("Ticket description").waitFor();
-      await sameBackground();
+      await page.locator(".issue-detail").getByText("Ticket description").waitFor();
+      assert.equal(await page.getByRole("dialog").count(), 0);
+      assert.match(page.url(), new RegExp("screen=issue&source=" + service + ".*space=" + spaceId));
+      await shot(service.toLowerCase() + "-issue");
       await page.keyboard.press("Escape");
-      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.locator(".issue-detail").waitFor({ state: "detached" });
+      assert.equal(page.url(), origin);
+      await chat.waitFor();
     }
     await inboxButton.click();
     await page.locator(".ws-space-switcher").filter({ hasText: "My space" }).waitFor();
-    await sameBackground();
+    assert.equal(page.url(), origin);
     await page.locator('[data-task-source="gitlab"]').click();
 
     const list = page.locator(".gl-scroll");

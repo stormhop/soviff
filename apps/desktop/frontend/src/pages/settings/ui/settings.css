@@ -573,7 +573,7 @@
 .settings-stepper[data-disabled="true"] { opacity: .58; }
 .settings-stepper input { width: 62px; color: var(--foreground); font-size: var(--text-sm); }
 .settings-stepper span { margin-right: 6px; }
-.settings-stepper:has(span) input { width: 46px; }
+.settings-stepper[data-unit] input { width: 46px; }
 .settings-stepper button:hover { color: var(--foreground); }
 .set-inner .settings-field kbd {
   padding: 2px 6px;

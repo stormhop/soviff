@@ -1,5 +1,10 @@
+.file-editor .active-conflict {
+  box-shadow: inset 3px 0 var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
 .diff-scroll {
   overflow: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: none;
   min-height: 0;
   min-width: 0;
@@ -133,6 +138,7 @@
   max-height: 240px;
   padding: 8px 12px;
   overflow-y: auto;
+  overscroll-behavior: none;
   resize: none;
   border: 1px solid color-mix(in srgb, var(--foreground) 12%, var(--border));
   border-radius: var(--radius-md);

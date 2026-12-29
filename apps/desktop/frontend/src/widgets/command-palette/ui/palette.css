@@ -60,7 +60,7 @@
   flex: 1;
 }
 .palette-result mark {
-  background: var(--note-background, var(--muted));
+  background: var(--note-background);
   color: inherit;
   border-radius: 2px;
 }

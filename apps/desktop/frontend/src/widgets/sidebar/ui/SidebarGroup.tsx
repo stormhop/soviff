@@ -30,6 +30,7 @@ export function SidebarGroup({ rowKey, id, spaceId, name, count, expanded, toggl
   after: boolean;
 }) {
   const title = useRef<HTMLButtonElement>(null);
+  const closedByPointer = useRef(false);
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const { setNodeRef } = useDroppable({ id: rowKey, disabled: !dragging });
@@ -70,7 +71,14 @@ export function SidebarGroup({ rowKey, id, spaceId, name, count, expanded, toggl
       </button>
       <DropdownMenu modal={false} open={menu} onOpenChange={setMenu}>
         <DropdownMenuTrigger asChild>
-          <button type="button" className="ws-group-more" aria-label={msg("Actions for ") + name}>
+          <button
+            type="button"
+            className="ws-group-more"
+            aria-label={msg("Actions for ") + name}
+            onPointerDown={(event) => {
+              closedByPointer.current = menu && event.button === 0 && !event.ctrlKey;
+            }}
+          >
             <MoreHorizontal size={14} />
           </button>
         </DropdownMenuTrigger>
@@ -80,7 +88,8 @@ export function SidebarGroup({ rowKey, id, spaceId, name, count, expanded, toggl
           side="right"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            if (document.activeElement === document.body) title.current?.focus({ preventScroll: true });
+            if (!closedByPointer.current && document.activeElement === document.body) title.current?.focus({ preventScroll: true });
+            closedByPointer.current = false;
           }}
         >
           <DropdownMenuItem onSelect={() => setEditing(true)}>

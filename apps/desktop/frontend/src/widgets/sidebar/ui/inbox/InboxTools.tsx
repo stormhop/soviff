@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
   ArrowUp,
+  Bot,
   Check,
   ChevronDown,
   ChevronFirst,
@@ -24,10 +25,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../../shared/ui/dropdown-menu";
-import { pageSize, initialFilter, resetInbox, useInbox, type Filter } from "./model";
+import { pageSize, initialFilter, resetInbox, useInbox, type Filter, type Source } from "./model";
 import { EventBrand } from "./EventParts";
 
 export function Tool({
@@ -50,11 +50,10 @@ export function Tool({
   );
 }
 
-const Jira = serviceIcons.Jira;
-const sources = ["All", "Agents", ...services] as const;
-function filterLabel(source: Filter["source"]) {
-  return source === "All" ? msg("All sources") : source === "Agents" ? msg("Agents") : source;
-}
+const sources: { value: Source; Icon: ComponentType }[] = [
+  { value: "Agents", Icon: Bot },
+  ...services.map((value) => ({ value, Icon: serviceIcons[value] })),
+];
 
 export type MarkAction = "read" | "unread" | "clear";
 export function InboxTools({
@@ -77,11 +76,11 @@ export function InboxTools({
   busy: boolean;
 }) {
   const filter = useInbox((s) => s.filter);
-  const { source, status, unreadsOnly, query } = filter;
+  const { sources: chosen, status, unreadsOnly, query } = filter;
   const [search, setSearch] = useState(false);
   const [term, setTerm] = useState(query);
   const input = useRef<HTMLInputElement>(null);
-  const active = source !== "All" || status !== "All";
+  const statusFiltered = status !== "All" && status !== "Needs you";
   const selecting = picked.length > 0;
   const reading = selectable.filter((item) => item.readAt);
   const unseen = selectable.filter((item) => !item.readAt);
@@ -219,55 +218,47 @@ export function InboxTools({
           <>
             {(wide || !showSearch) && (
               <>
-                {!wide && (
-                  <button
-                    className="inbox-filter inbox-jira"
-                    type="button"
-                    aria-pressed={source === "Jira"}
-                    onClick={() => change({ source: source === "Jira" ? "All" : "Jira" })}
-                  >
-                    <Jira />
-                    Jira
-                  </button>
-                )}
+                <div className="inbox-sources" role="group" aria-label={msg("Sources")}>
+                  {sources.map(({ value, Icon }) => {
+                    const label = value === "Agents" ? msg("Agents") : value;
+                    const pressed = chosen.includes(value);
+                    return (
+                      <Hint key={value} label={label}>
+                        <button
+                          type="button"
+                          aria-label={label}
+                          aria-pressed={pressed}
+                          data-inbox-source={value}
+                          onClick={() =>
+                            change({ sources: pressed ? chosen.filter((item) => item !== value) : [...chosen, value] })
+                          }
+                        >
+                          <Icon />
+                        </button>
+                      </Hint>
+                    );
+                  })}
+                </div>
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
                       aria-label={msg("Filter activity")}
                       className="inbox-filter"
-                      data-filtered={active || undefined}
+                      data-filtered={statusFiltered || undefined}
                     >
                       <ListFilter />
-                      <span className="truncate">
-                        {status !== "All" && status !== "Needs you"
-                          ? msg(status)
-                          : source !== "All" || wide
-                            ? filterLabel(source)
-                            : msg("Filters")}
-                      </span>
                       <ChevronDown />
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="min-w-40">
-                    {sources.map((value) => {
-                      const Brand = value !== "All" && value !== "Agents" ? serviceIcons[value] : null;
-                      return (
-                        <DropdownMenuItem key={value} onSelect={() => change({ source: value })}>
-                          {Brand && <Brand className="size-3.5" />}
-                          <span className="flex-1">{filterLabel(value)}</span>
-                          {source === value && <Check />}
-                        </DropdownMenuItem>
-                      );
-                    })}
-                    <DropdownMenuSeparator />
                     {activityStatuses.map((value) => (
                       <DropdownMenuItem key={value} onSelect={() => change({ status: value, unreadsOnly: false })}>
                         <span className="flex-1">{msg(value === "All" ? "All statuses" : value)}</span>
                         {status === value && <Check />}
                       </DropdownMenuItem>
                     ))}
-                    {active && (
+                    {(statusFiltered || chosen.length > 0) && (
                       <DropdownMenuItem onSelect={() => resetInbox(initialFilter)}>
                         {msg("Clear filters")}
                       </DropdownMenuItem>

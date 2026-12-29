@@ -122,6 +122,8 @@ function theme() {
     accent: color("--accent", bg),
     hover: color("--workspace-hover", bg),
     outline: color("--workspace-outline", bg),
+    added: color("--hue-green", fg),
+    removed: color("--hue-red", fg),
   }, light ? "light" : "dark", codeTheme);
   const style = root.style;
   style.setProperty("--editor-diff-added", data.colors["diffEditor.insertedLineBackground"]);
@@ -173,6 +175,8 @@ export function observeLayout(
   layout(node.clientWidth, node.clientHeight);
   return () => observer.disconnect();
 }
+export const scrollbarSize = 11;
+const editorScrollbarSize = 20;
 export const chrome: monaco.editor.IEditorOptions &
   Pick<monaco.editor.IGlobalEditorOptions, "semanticHighlighting.enabled"> = {
   lineNumbersMinChars: 4,
@@ -190,6 +194,12 @@ export const chrome: monaco.editor.IEditorOptions &
   roundedSelection: true,
   guides: { indentation: true, highlightActiveIndentation: true },
   stickyScroll: { enabled: false },
-  scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
+  scrollbar: {
+    vertical: "visible",
+    horizontal: "visible",
+    verticalScrollbarSize: editorScrollbarSize,
+    horizontalScrollbarSize: editorScrollbarSize,
+    useShadows: false,
+  },
 };
 export { monaco };

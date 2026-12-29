@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { CircleCheck, CircleDot, Eye, GitCommitHorizontal, GitMerge, SmilePlus, Tag } from "lucide-react";
+import { CircleCheck, CircleDot, Eye, GitCommitHorizontal, GitMerge, Tag } from "lucide-react";
 import { reportError } from "../../../shared/api/activity";
 import { msg } from "../../../shared/i18n/english";
 import { Button } from "../../../shared/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "../../../shared/ui/popover";
 import { browse, type Task } from "../data";
 import { formatRelativeDate } from "../jira/helpers";
 import { GitLabPerson, PipelineStatus, runStatus } from "../gitlab/GitLabBits";
@@ -11,19 +10,9 @@ import { GitLabApproval } from "../gitlab/GitLabApproval";
 import type { Pipeline } from "../gitlab/pipelines";
 import type { Detail, ReviewRequest } from "../ReviewInbox";
 import { TaskMarkdown } from "../TaskMarkdown";
+import { githubEmoji, ReactionBar } from "./ReactionBar";
 import { MergeAction, PullActions, WorkflowApproval } from "./ReviewOperations";
 import { useReviewCommand, type PullEvent, type PullInfo, type ReviewReaction } from "./review-actions";
-
-const emoji: Record<string, string> = {
-  THUMBS_UP: "👍",
-  THUMBS_DOWN: "👎",
-  LAUGH: "😄",
-  HOORAY: "🎉",
-  CONFUSED: "😕",
-  HEART: "❤️",
-  ROCKET: "🚀",
-  EYES: "👀",
-};
 
 export function PullReactions({
   values,
@@ -34,47 +23,15 @@ export function PullReactions({
   request: ReviewRequest;
   id?: string;
 }) {
-  const [open, show] = useState(false);
   const post = useReviewCommand(request);
-  function toggle(content: string) {
-    show(false);
-    const mine = values?.some((item) => item.content === content && item.mine);
-    post.submit({ kind: "pull", action: mine ? "unreact" : "react", id, text: content });
-  }
   return (
-    <div className="gl-reactions pull-reactions" role="group" aria-label={msg("Reactions")}>
-      <Popover open={open} onOpenChange={show}>
-        <PopoverTrigger asChild>
-          <Button size="icon-xs" variant="ghost-muted" aria-label={msg("Add reaction")} disabled={post.busy}>
-            <SmilePlus />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent tone="panel" align="start" className="gl-reaction-menu">
-          {Object.entries(emoji).map(([name, face]) => (
-            <button type="button" key={name} onClick={() => toggle(name)} disabled={post.busy}>
-              {face}
-            </button>
-          ))}
-        </PopoverContent>
-      </Popover>
-      {values?.map(({ content, count, mine }) => (
-        <button
-          type="button"
-          key={content}
-          className="gl-reaction"
-          aria-pressed={mine}
-          onClick={() => toggle(content)}
-          disabled={post.busy}
-        >
-          {emoji[content]} {count}
-        </button>
-      ))}
-      {post.error && (
-        <p role="alert" className="text-destructive">
-          {post.error}
-        </p>
-      )}
-    </div>
+    <ReactionBar
+      values={(values ?? []).map(({ content, count, mine }) => ({ name: content, count, mine }))}
+      faces={githubEmoji}
+      busy={post.busy}
+      error={post.error || undefined}
+      onToggle={(text, mine) => post.submit({ kind: "pull", action: mine ? "unreact" : "react", id, text })}
+    />
   );
 }
 

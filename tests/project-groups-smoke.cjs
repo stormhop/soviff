@@ -41,6 +41,25 @@ async function smoke() {
     const side = page.locator(".ws-sidebar");
     const project = (name) => side.locator(".ws-project").filter({ hasText: name });
     const group = (name) => side.locator(".ws-group").filter({ hasText: name });
+    const checkGroupFocus = async (name, picture) => {
+      const row = group(name);
+      const title = row.locator(".ws-group-title");
+      const more = row.locator(".ws-group-more");
+      const menu = page.getByRole("menu");
+      await row.hover();
+      await more.click();
+      await menu.waitFor();
+      await more.click();
+      await menu.waitFor({ state: "detached" });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await shot(picture);
+      assert.equal(await title.evaluate((el) => el === document.activeElement), false, "closing with the mouse must not focus the group title");
+      await more.press("Enter");
+      await menu.waitFor();
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "detached" });
+      await row.locator(".ws-group-title:focus-visible").waitFor();
+    };
     const option = (name) => page.getByRole("menuitem", { name, exact: true });
     const dialog = page.getByRole("dialog");
     await project("Atlas").waitFor();
@@ -55,6 +74,12 @@ async function smoke() {
     await dialog.getByRole("button", { name: "Create group" }).click();
     await dialog.waitFor({ state: "detached" });
     await group("Backend").waitFor();
+    await checkGroupFocus("Backend", "closed");
+    await group("Backend").locator(".ws-group-more").press("Enter");
+    await option("Move to space").press("ArrowRight");
+    await option("Work").waitFor();
+    await page.keyboard.press("Escape");
+    await group("Backend").locator(".ws-group-title:focus-visible").waitFor();
 
     const drag = async (name, locator, at, picture) => {
       const from = await project(name).boundingBox();
@@ -177,6 +202,7 @@ async function smoke() {
 
     await post("settings/set", { patch: { uiLanguage: "ru", themeMode: "light" } });
     await page.reload();
+    await checkGroupFocus("Services", "closed-ru");
     await group("Services").click({ button: "right" });
     await shot("menu-ru");
     await option("Название и проекты…").click();

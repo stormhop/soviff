@@ -199,8 +199,10 @@ async function run() {
                 ],
         });
       }
-      if (op === "inbox/comments")
-        return r.fulfill({ json: [{ body: "Issue discussion", user: { login: "alex" } }] });
+      if (op === "inbox/issue/discussion")
+        return r.fulfill({ json: { reactions: [], comments: [{ id: "1", body: "Issue discussion", author: "alex", created: new Date().toISOString(), reactions: [] }] } });
+      if (op === "inbox/issue")
+        return r.fulfill({ json: { provider: body.provider, repo: body.name, number: body.offset, id: "#" + body.offset, kind: "Issue", title: "Issue closed", state: "closed", body: "", url: "https://github.com/" + body.name + "/issues/" + body.offset, updated: new Date().toISOString(), labels: [], assignees: [] } });
       const json =
         op === "inbox"
           ? [0, 1, 2, 3].map((i) => ({

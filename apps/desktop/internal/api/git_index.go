@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -75,7 +76,7 @@ func indexPreview(q Query) (Diff, File, string, error) {
 		}
 		return diff, *file, patch, nil
 	}
-	if diff.Binary || previewLimit != "" {
+	if diff.Binary || previewLimit != "" || file.Status == "U" && !worktreePathIsDirectory(q.Repo, file.Path) {
 		hash, mode, _, err := indexSourceHash(q, *file)
 		if err != nil {
 			return Diff{}, File{}, "", err
@@ -351,14 +352,22 @@ func ChangeIndex(q Query, expectedHash string, hunkIndex *int) error {
 	if err != nil {
 		return err
 	}
-	return updateReviewedIndex(q, expectedHash, hunkIndex, preview, file, patch)
+	return updateReviewedIndex(q, expectedHash, hunkIndex, preview, file, patch, "")
 }
 
-func updateReviewedIndex(q Query, expectedHash string, hunkIndex *int, preview Diff, file File, patch string) error {
+func updateReviewedIndex(q Query, expectedHash string, hunkIndex *int, preview Diff, file File, patch, expectedMtime string) error {
 	if expectedHash == "" || preview.Hash != expectedHash {
 		return errors.New("This diff changed. Refresh it before updating the index.")
 	}
 	if hunkIndex == nil {
+		if file.Status == "U" {
+			if q.Mode != "unstaged" {
+				return errors.New("Resolve conflicts before unstaging this file")
+			}
+			if err := checkResolution(q.Repo, file.Path, expectedMtime); err != nil {
+				return err
+			}
+		}
 		if q.Mode == "unstaged" {
 			return stageFile(q.Repo, file)
 		}
@@ -388,6 +397,37 @@ func selectedHunkPatch(patch string, selected patchHunk) string {
 		}
 	}
 	return strings.Join(lines[:start], "") + strings.Join(lines[selected.start:selected.end], "")
+}
+
+var unresolvedMarker = regexp.MustCompile(`(?m)^(?:<{7,}|>{7,}|\|{7,})(?:[ \t]|\r?$)`)
+
+func checkResolution(repo, path, expectedMtime string) error {
+	root, err := os.OpenRoot(repo)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	info, err := root.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		if expectedMtime != "" {
+			return errEditorConflict
+		}
+		return nil
+	}
+	file, err := readEditorFile(root, path)
+	if err != nil {
+		return err
+	}
+	if expectedMtime != "" && file.Mtime != expectedMtime {
+		return errEditorConflict
+	}
+	if !file.Binary && unresolvedMarker.MatchString(file.Content) {
+		return errors.New("Remove the remaining conflict markers before marking this file as resolved")
+	}
+	return nil
 }
 
 func stageFile(repo string, file File) error {

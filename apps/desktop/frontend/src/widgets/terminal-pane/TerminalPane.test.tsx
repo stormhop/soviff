@@ -12,7 +12,8 @@ const pane = vi.hoisted(() => ({
   showLinkMenu: () => {},
   setVisible: () => {},
   mount: vi.fn(() => () => {}),
-  connect: () => {},
+  connect: vi.fn(),
+  discardPendingInput: vi.fn(),
   park: () => {},
   term: {
     focus: () => {},
@@ -21,18 +22,19 @@ const pane = vi.hoisted(() => ({
     registerLinkProvider: () => ({ dispose: () => {} }),
   },
 }));
+const apiMock = vi.hoisted(() => vi.fn(async () => ({})));
 
 vi.mock("./pane", () => ({ getPane: () => pane, disposePane: () => {} }));
 vi.mock("./TerminalAccountSwitch", () => ({ TerminalAccountSwitch: () => null }));
-vi.mock("../../shared/api/client", async (original) => ({
-  ...(await original<typeof import("../../shared/api/client")>()),
-  api: async () => ({}),
-}));
+vi.mock("../../shared/api/client", () => ({ api: apiMock }));
 
 beforeEach(() => {
   pane.status = "";
   pane.exitCode = undefined;
   pane.mount.mockClear();
+  pane.connect.mockClear();
+  pane.discardPendingInput.mockClear();
+  apiMock.mockResolvedValue({});
 });
 
 afterEach(() => {
@@ -49,6 +51,26 @@ function exit(status: string, code: number) {
 }
 
 const tab = makeTab("ws", "group", "terminal", "term", "Terminal");
+
+it("mounts the terminal while the shell is starting", async () => {
+  let finishOpen!: (value: object) => void;
+  apiMock.mockReturnValueOnce(new Promise((resolve) => (finishOpen = resolve)));
+  render(<TerminalPane tab={tab} focused />);
+  expect(pane.mount).toHaveBeenCalledOnce();
+  expect(pane.connect).not.toHaveBeenCalled();
+  await act(async () => finishOpen({}));
+  expect(pane.connect).toHaveBeenCalledOnce();
+});
+
+it("discards early input when the terminal fails to open", async () => {
+  apiMock.mockRejectedValueOnce(new Error("open failed"));
+  render(<TerminalPane tab={tab} focused />);
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain("open failed"),
+  );
+  expect(pane.discardPendingInput).toHaveBeenCalledOnce();
+  expect(pane.connect).not.toHaveBeenCalled();
+});
 
 it("offers a restart after the process exits in the Russian interface", async () => {
   setLanguagePreference("ru");

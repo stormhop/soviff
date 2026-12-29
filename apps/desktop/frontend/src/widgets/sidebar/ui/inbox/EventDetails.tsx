@@ -153,7 +153,7 @@ export function EventDetails({
           <strong>{msg("Select an event")}</strong>
         </div>
       ) : (
-        <div className="inbox-details-scroll" key={item.id}>
+        <div className="inbox-details-scroll scrollbar-sleek" key={item.id}>
           <article className="inbox-letter">
             <div className="inbox-detail-crumbs">
               {space && <SpaceIcon space={space} />}

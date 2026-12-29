@@ -210,6 +210,22 @@ func saveSpaces(t *testing.T, a *API, spaces ...model.Space) {
 	}
 }
 
+func TestRemovedSpaceKeepsCommitTemplates(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Harness: h, Store: h.store}
+	home := model.Space{ID: "home", Name: "Home", Color: "blue", Icon: "layers"}
+	saveSpaces(t, a, home, model.Space{ID: "work", Name: "Work", Color: "green", Icon: "layers"})
+	if _, err := h.db.CommitTemplates("commit-templates/save", "", "", store.CommitTemplate{ID: "t", Scope: "space:work", Label: "Feature", Text: "feat: "}); err != nil {
+		t.Fatal(err)
+	}
+	saveSpaces(t, a, home)
+	result, err := h.db.CommitTemplates("commit-templates/list", "project", "home", store.CommitTemplate{})
+	if items, _ := result.([]store.CommitTemplate); err != nil || len(items) != 1 || items[0].Scope != "space:home" {
+		t.Fatal(result, err)
+	}
+}
+
 func TestSpaceAgentDefaults(t *testing.T) {
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()

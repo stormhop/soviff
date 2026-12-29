@@ -134,34 +134,6 @@ func (c Client) Create(ctx context.Context, fields map[string]any) (string, erro
 	err := c.Request(ctx, "POST", c.apiPrefix()+"/issue", map[string]any{"fields": fields}, &res)
 	return c.browseBase() + "/browse/" + url.PathEscape(res.Key), err
 }
-func (c Client) Comments(ctx context.Context, id string) (any, error) {
-	if c.AuthType == "server" {
-		var res struct {
-			Comments []struct {
-				Body   string
-				Author struct{ DisplayName string }
-			}
-		}
-		err := c.Request(ctx, "GET", "/rest/api/2/issue/"+url.PathEscape(id)+"/comment", nil, &res)
-		rows := []any{}
-		for _, v := range res.Comments {
-			rows = append(rows, map[string]any{"body": v.Body, "user": map[string]string{"login": v.Author.DisplayName}})
-		}
-		return rows, err
-	}
-	var res struct {
-		Comments []struct {
-			Body   Document
-			Author struct{ DisplayName string }
-		}
-	}
-	err := c.Request(ctx, "GET", "/rest/api/3/issue/"+url.PathEscape(id)+"/comment", nil, &res)
-	rows := []any{}
-	for _, v := range res.Comments {
-		rows = append(rows, map[string]any{"body": v.Body.String(), "user": map[string]string{"login": v.Author.DisplayName}})
-	}
-	return rows, err
-}
 
 var validID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 

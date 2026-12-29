@@ -7,7 +7,7 @@ async function run() {
   const preview = await startTempPreview("soviff-sidebar-activity-", process.env, { fixture: "demo" });
   let browser;
   try {
-    browser = await (process.env.WEBKIT ? webkit : chromium).launch();
+    browser = await (process.env.WEBKIT ? webkit.launch() : chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] }));
     for (const [language, width] of [
       ["ru", 220],
       ["ru", 246],
@@ -63,6 +63,21 @@ async function run() {
       const toggle = button(ru ? "Показать или скрыть боковую панель" : "Toggle sidebar");
       const inbox = page.locator(".ws-catalog [role=region]");
       const bar = inbox.locator(".inbox-toolbar");
+      const checkScrollbar = async (selector) => {
+        const area = page.locator(selector);
+        await area.waitFor();
+        const { style, width, gutter } = await area.evaluate((el) => {
+          const css = getComputedStyle(el);
+          return {
+            style: [css.overflowY, css.scrollbarGutter, css.scrollbarWidth, css.overscrollBehaviorY],
+            width: el.clientWidth,
+            gutter: el.offsetWidth - el.clientWidth,
+          };
+        });
+        assert.deepEqual(style, ["scroll", "stable", "auto", "none"], selector);
+        if (!process.env.WEBKIT) assert.equal(gutter, 11, selector + " must use the shared scrollbar");
+        return width;
+      };
       const shot = async (label) => {
         if (process.env.ACTIVITY_SHOTS)
           await page.screenshot({
@@ -104,6 +119,8 @@ async function run() {
       await page.locator('[data-workspace-layout="pagination"]').waitFor();
       await fits();
       await shot("inbox");
+      const listWidth = await checkScrollbar(".inbox-scroll");
+      assert.ok(await inbox.locator(".inbox-scroll").evaluate((el) => el.scrollHeight > el.clientHeight));
       const question = inbox.locator('[data-activity-inbox-key="activity-1"]');
       await question.hover();
       assert.equal(await question.locator("[data-inbox-pick]").count(), 0);
@@ -158,6 +175,7 @@ async function run() {
       await bar.getByRole("button", { name: ru ? "Поиск по событиям" : "Search activity" }).click();
       await bar.getByRole("textbox").fill("event 23");
       await inbox.getByText("Activity event 23", { exact: true }).waitFor();
+      assert.equal(await checkScrollbar(".inbox-scroll"), listWidth, "Filtering must preserve the list width");
       assert.equal(actions[0].action, "read");
       assert.deepEqual(
         actions[0].ids,
@@ -173,6 +191,10 @@ async function run() {
       assert.equal((await page.locator(".col-side").boundingBox()).width, 0);
       await toggle.click();
       await inbox.waitFor();
+      await button(ru ? "Развернуть входящие" : "Expand inbox").click();
+      await checkScrollbar(".inbox-screen .inbox-scroll");
+      await checkScrollbar(".inbox-details-scroll");
+      await shot("inbox-expanded");
       assert.deepEqual(errors, []);
       await page.close();
     }

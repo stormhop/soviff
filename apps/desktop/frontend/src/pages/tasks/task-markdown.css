@@ -131,7 +131,7 @@ a .task-image img { cursor: pointer; border: 0; }
   font-size: var(--text-xs);
 }
 .gl-suggestion-head > svg { width: 14px; height: 14px; flex: none; color: var(--primary); }
-.gl-suggestion-code { overflow-x: auto; padding-block: 4px; font: var(--text-xs)/20px var(--font-mono); }
+.gl-suggestion-code { overflow-x: auto; overscroll-behavior-x: none; padding-block: 4px; font: var(--text-xs)/20px var(--font-mono); }
 .gl-suggestion-line { display: flex; width: max-content; min-width: 100%; }
 .gl-suggestion-line[data-sign="+"] { background: color-mix(in srgb, var(--status-success) 14%, transparent); }
 .gl-suggestion-line[data-sign="-"] { background: color-mix(in srgb, var(--destructive) 13%, transparent); }

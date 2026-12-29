@@ -166,7 +166,7 @@ export function JiraBoard({
   }
 
   return (
-    <div ref={root} className="jira-board scrollbar-sleek scrollbar-sleek-persistent">
+    <div ref={root} className="jira-board scrollbar-sleek">
       <div className="jira-board-grid" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(208px, 1fr))`, minWidth: columns.length * 218 - 10 }}>
         {columns.map((column, index) => (
           <div key={index} className="jira-column-head">

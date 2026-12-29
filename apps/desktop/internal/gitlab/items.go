@@ -24,13 +24,14 @@ func ReadItemHeader(ctx context.Context, repo string, number int, merge bool) (g
 	}
 	var v struct {
 		item
-		Author struct{ Username string }
-		Target string `json:"target_branch"`
+		Created string `json:"created_at"`
+		Author  struct{ Username string }
+		Target  string `json:"target_branch"`
 	}
 	if err = json.Unmarshal(data, &v); err != nil {
 		return github.Item{}, err
 	}
-	out := github.Item{Task: github.Task{Repo: repo, Author: v.Author.Username, Number: number, Title: v.Title, Body: v.Description, URL: v.URL, State: v.State, Updated: v.Updated, Branch: v.Branch, Labels: v.Labels}, Base: v.Target}
+	out := github.Item{Task: github.Task{Repo: repo, Author: v.Author.Username, Number: number, Title: v.Title, Body: v.Description, URL: v.URL, State: v.State, Updated: v.Updated, Created: v.Created, Branch: v.Branch, Labels: v.Labels}, Base: v.Target}
 	for _, user := range v.Assignees {
 		out.Assignees = append(out.Assignees, user.Username)
 	}

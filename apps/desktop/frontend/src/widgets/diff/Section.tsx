@@ -29,7 +29,7 @@ import { DiffStat } from "../../shared/ui/DiffStat";
 import { ChevronDown, ChevronRight, ExternalLink, ListTree, Minus, Plus, Save, Undo2 } from "lucide-react";
 import { Hint } from "../../shared/ui/Hint";
 import { confirmAction } from "../../shared/ui/confirm-dialog";
-import { isEditableFileDiffScope } from "./file-diff-entity";
+import { fileDiffEntity, isEditableFileDiffScope } from "./file-diff-entity";
 import { fileExtension, isImageExt, isPdfExt } from "../editor/file-types";
 import { ImageDiffViewer } from "./ImageDiffViewer";
 import { readPreview } from "./preview-queue";
@@ -86,7 +86,9 @@ export const Section = memo(function Section({
   const review = useDiffNotes(ws, entity, file.path, notes, split, fail, drafts);
   const qc = useQueryClient();
   const large = (file.added || 0) + (file.deleted || 0) > 3000;
-  const editable = isEditableFileDiffScope(entity) && !file.submodule && file.status !== "D" && !file.binary;
+  const unmerged = file.status === "U" || Object.hasOwn(git?.conflictFiles ?? {}, file.path);
+  const editable = isEditableFileDiffScope(entity) && !file.submodule && file.status !== "D" && !file.binary &&
+    !(unmerged && git?.conflictFiles?.[file.path]?.missing);
   const ext = fileExtension(file.path);
   const image = isImageExt(ext) || isPdfExt(ext);
   const [ready, setReady] = useState(false);
@@ -206,10 +208,10 @@ export const Section = memo(function Section({
   }
   const [inspectHunks, showHunks] = useState(false);
   const main = useWorkspacesStore((s) => s.byId[ws]?.isMain);
-  const hunkMode =
+  const hunkMode = !unmerged && (
     entity === "diff:staged" ||
     entity === "diff:unstaged" ||
-    (main && entity === "diff:working" && stageState !== "partial");
+    (main && entity === "diff:working" && stageState !== "partial"));
   const hunks = useQuery({
     queryKey: [
       "diff-hunks",
@@ -254,7 +256,12 @@ export const Section = memo(function Section({
           {hunkMode && !file.binary && !file.submodule && (
             <Hint label={msg("Hunks")}><button aria-label={msg("Hunks")} aria-pressed={inspectHunks} onClick={() => showHunks(!inspectHunks)}><ListTree /></button></Hint>
           )}
-          {git && (
+          {git && unmerged && (
+            <button onClick={() => void openSidebarTab(ws, "diff", fileDiffEntity("diff:unstaged", file.path), file.path.split("/").pop()!)}>
+              {msg("Resolve")}
+            </button>
+          )}
+          {git && !unmerged && (
             <>
               <Hint label={staged ? msg("Unstage file") : msg("Stage file")}>
                 <button aria-label={staged ? msg("Unstage file") : msg("Stage file")} disabled={applying} onClick={() => void fileAction("stage")}>
@@ -309,6 +316,7 @@ export const Section = memo(function Section({
             <div className="diff-section-body">
               <DiffSurface
                 fit
+                unmerged={unmerged}
                 onEditor={(editor) => {
                   if (editor) fittedFiles.add(file);
                   else setPainted(false);
@@ -319,7 +327,7 @@ export const Section = memo(function Section({
                 split={split}
                 notes={notes}
                 whitespace={whitespace}
-                hunks={hunkButtons}
+                hunks={unmerged ? undefined : hunkButtons}
                 original={content.original.content}
                 modified={content.modified.content}
                 modifiedModel={editable ? document?.model : undefined}

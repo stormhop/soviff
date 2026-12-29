@@ -53,7 +53,7 @@ function checkHasSelectors(): Plugin {
           if (asset.type !== "asset" || !asset.fileName.endsWith(".css")) continue;
           const [selector] = slowHasSelectors(String(asset.source));
           if (selector)
-            this.error(`${asset.fileName}: a descendant selector inside :is(), :where() or :not() within :has() makes WebKit restyle the whole page on every DOM change: ${selector}`);
+            this.error(`${asset.fileName}: a bare span, div or *, or a descendant selector inside :is(), :where() or :not(), within :has() makes WebKit restyle the page on every DOM change: ${selector}`);
         }
       },
     },

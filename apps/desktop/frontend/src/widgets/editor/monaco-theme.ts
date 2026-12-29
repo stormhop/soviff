@@ -14,6 +14,8 @@ export type ThemeSurface = {
   accent: string;
   hover?: string;
   outline?: string;
+  added: string;
+  removed: string;
 };
 
 export type TextMateTokenColor = {
@@ -206,15 +208,6 @@ export function buildMonacoThemeData(
           "editorIndentGuide.activeBackground1": "#767994",
           "editorBracketMatch.background": "#585b7055",
           "editorBracketMatch.border": "#89b4fa",
-          "diffEditor.insertedLineBackground": "#9bb95533",
-          "diffEditor.insertedTextBackground": "#9ccc2c33",
-          "diffEditor.removedLineBackground": "#f38ba82b",
-          "diffEditor.removedTextBackground": "#f38ba838",
-          "diffEditorOverview.insertedForeground": "#9bb95566",
-          "diffEditorOverview.removedForeground": "#f38ba8aa",
-          "scrollbarSlider.background": "#79797966",
-          "scrollbarSlider.hoverBackground": "#6c708688",
-          "scrollbarSlider.activeBackground": "#7f849caa",
         }
       : scheme === "dark"
         ? {
@@ -226,29 +219,11 @@ export function buildMonacoThemeData(
             "editorIndentGuide.activeBackground1": "#736f65",
             "editorBracketMatch.background": "#40404066",
             "editorBracketMatch.border": "#a3a3a3",
-            "diffEditor.insertedLineBackground": "#22c55e1c",
-            "diffEditor.insertedTextBackground": "#22c55e30",
-            "diffEditor.removedLineBackground": "#ef444420",
-            "diffEditor.removedTextBackground": "#ef444434",
-            "diffEditorOverview.insertedForeground": "#22c55eaa",
-            "diffEditorOverview.removedForeground": "#ef4444aa",
-            "scrollbarSlider.background": "#52525255",
-            "scrollbarSlider.hoverBackground": "#73737388",
-            "scrollbarSlider.activeBackground": "#a3a3a3aa",
           }
         : {
             "editor.lineHighlightBackground": "#0000000a",
             "editorIndentGuide.background1": "#e6e9ef",
             "editorIndentGuide.activeBackground1": "#ccd0da",
-            "diffEditor.insertedLineBackground": "#40a02b1a",
-            "diffEditor.insertedTextBackground": "#40a02b2e",
-            "diffEditor.removedLineBackground": "#d20f391a",
-            "diffEditor.removedTextBackground": "#d20f392e",
-            "diffEditorOverview.insertedForeground": "#40a02b99",
-            "diffEditorOverview.removedForeground": "#d20f3999",
-            "scrollbarSlider.background": "#8c8fa12e",
-            "scrollbarSlider.hoverBackground": "#8c8fa155",
-            "scrollbarSlider.activeBackground": "#8c8fa177",
           };
 
   const paletteColors: monaco.editor.IColors =
@@ -265,6 +240,14 @@ export function buildMonacoThemeData(
           "editorBracketMatch.border": surface.outline ?? surface.hint,
         };
 
+  const diffColors = Object.fromEntries(
+    ([["inserted", surface.added], ["removed", surface.removed]] as const).flatMap(([side, tone]) => [
+      [`diffEditor.${side}LineBackground`, tone + "24"],
+      [`diffEditor.${side}TextBackground`, tone + "3d"],
+      [`diffEditorOverview.${side}Foreground`, tone + "aa"],
+    ]),
+  );
+
   return {
     base: scheme === "light" ? "vs" : "vs-dark",
     inherit: true,
@@ -276,6 +259,7 @@ export function buildMonacoThemeData(
       ...menuColors,
       ...editorColors,
       ...paletteColors,
+      ...diffColors,
       "editor.background": surface.bg,
       "editorGutter.background": surface.bg,
       "minimap.background": surface.bg,

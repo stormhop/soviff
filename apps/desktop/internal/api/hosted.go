@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -48,7 +47,7 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 	hostedMu.RLock()
 	accounts, loadErr := loadHosted(ctx)
 	switch route {
-	case "hosted/inbox/edit", "hosted/inbox/inline", "hosted/inbox/merge", "hosted/inbox/pull", "hosted/inbox/pipeline/approve", "hosted/inbox/issue/comment", "hosted/base", "hosted/inbox/detail", "hosted/reviews", "hosted/thread", "hosted/inbox/thread", "hosted/create-pr", "hosted/create-issue", "hosted/inbox/approval", "hosted/inbox/card", "hosted/inbox/reaction", "hosted/inbox/people", "hosted/inbox/labels/update", "hosted/inbox/pipeline/create", "hosted/inbox/pipeline/retry":
+	case "hosted/inbox/edit", "hosted/inbox/inline", "hosted/inbox/merge", "hosted/inbox/pull", "hosted/inbox/pipeline/approve", "hosted/inbox/issue/comment", "hosted/inbox/issue/react", "hosted/base", "hosted/inbox/detail", "hosted/reviews", "hosted/thread", "hosted/inbox/thread", "hosted/create-pr", "hosted/create-issue", "hosted/inbox/approval", "hosted/inbox/card", "hosted/inbox/reaction", "hosted/inbox/people", "hosted/inbox/labels/update", "hosted/inbox/pipeline/create", "hosted/inbox/pipeline/retry":
 		defer hostedMu.RUnlock()
 	default:
 		hostedMu.RUnlock()
@@ -142,19 +141,9 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 	case "hosted/tasks":
 		rows, err := tasks(ctx, dir, repo, r.Search, max(1, r.Offset))
 		for i := range rows {
-			rows[i].ProjectID = p.ID
+			rows[i].ProjectID, rows[i].Repo = p.ID, repo
 		}
 		return rows, err
-	case "hosted/comments":
-		n, err := strconv.Atoi(r.ID)
-		if err != nil || n < 1 {
-			return nil, errors.New("Invalid issue number")
-		}
-		if provider == "GitLab" {
-			return gitlab.Comments(ctx, dir, repo, r.Action, n)
-		}
-		data, err := github.Run(ctx, dir, "api", fmt.Sprintf("repos/%s/issues/%d/comments?per_page=100", repo, n))
-		return json.RawMessage(data), err
 	case "hosted/create-issue":
 		if strings.TrimSpace(r.Title) == "" {
 			return nil, errors.New("Enter an issue title")

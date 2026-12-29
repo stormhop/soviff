@@ -183,8 +183,6 @@ func main() {
 	configureNotifications(srv, app, window, notificationService)
 	activityCtx, stopActivity := context.WithCancel(context.Background())
 	defer stopActivity()
-	srv.WatchActivity(activityCtx, window.IsFocused)
-	srv.WatchServices(activityCtx, window.IsFocused)
 	srv.WarmSessions(activityCtx)
 	harness.WatchUsage()
 	app.Event.OnApplicationEvent(events.Common.SystemDidWake, func(*application.ApplicationEvent) {
@@ -251,10 +249,17 @@ func main() {
 		})
 		d.Show()
 	}
-	updateTray := configureMenuBar(app, showWindow, func() {
+	updateTray, markUnread := configureMenuBar(app, showWindow, func() {
 		showWindow()
 		dispatchCommand("open-settings")
 	}, quitCompletely)
+	setDockBadge := srv.Badge
+	srv.Badge = func(count int) {
+		setDockBadge(count)
+		markUnread(count)
+	}
+	srv.WatchActivity(activityCtx, window.IsFocused)
+	srv.WatchServices(activityCtx, window.IsFocused)
 	applyMenu := func(commands []api.MenuCommand, language string) {
 		if nativeRussian.Swap(language == "ru") != (language == "ru") {
 			updateTray()

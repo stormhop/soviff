@@ -10,19 +10,20 @@ import { underlyingRoute, useRouterStore } from "../shared/router/hash-router";
 import { ToastStack } from "../shared/ui/ToastNotifications";
 
 const Tasks = lazy(() => import("../pages/tasks/Tasks").then((m) => ({ default: m.Tasks })));
+const IssuePage = lazy(() => import("../pages/tasks/issue/IssuePage").then((m) => ({ default: m.IssuePage })));
 
 export function TasksWindow() {
   const route = useRouterStore(underlyingRoute);
   const toast = useWorkspaceStore((s) => s.toast);
   useEffect(() => {
-    if (route.screen === "tasks") return;
+    if (route.screen === "tasks" || route.screen === "issue") return;
     if (route.screen === "workspaces" && route.workspaceId)
       openTarget(route.workspaceId, route.tabId ?? (route.threadId && "chat:" + route.threadId));
     useRouterStore.getState().navigate({ screen: "tasks" }, { replace: true });
   }, [route]);
   return (
     <div className="tasks-window">
-      <Suspense fallback={<SkeletonPage />}><Tasks /></Suspense>
+      <Suspense fallback={<SkeletonPage />}>{route.screen === "issue" ? <IssuePage /> : <Tasks />}</Suspense>
       <SettingsOverlay />
       <ProjectAdmission />
       <NewWorkspaceDialogs />

@@ -13,13 +13,13 @@ import (
 )
 
 type ActivityPageRequest struct {
-	Page        int    `json:"page"`
-	Limit       int    `json:"limit"`
-	Source      string `json:"source"`
-	Status      string `json:"status"`
-	UnreadsOnly bool   `json:"unreadsOnly"`
-	Query       string `json:"query"`
-	Anchor      string `json:"anchor"`
+	Page        int      `json:"page"`
+	Limit       int      `json:"limit"`
+	Sources     []string `json:"sources"`
+	Status      string   `json:"status"`
+	UnreadsOnly bool     `json:"unreadsOnly"`
+	Query       string   `json:"query"`
+	Anchor      string   `json:"anchor"`
 }
 
 type ActivityPage struct {
@@ -124,13 +124,14 @@ func parseBoundary(token string) (inboxBoundary, error) {
 func (req ActivityPageRequest) filters() (string, []any, string) {
 	where := "1"
 	var args []any
-	switch req.Source {
-	case "", "All":
-	case "Agents":
-		where = "service=''"
-	default:
-		where = "service=?"
-		args = append(args, req.Source)
+	if len(req.Sources) > 0 {
+		where = "service IN (?" + strings.Repeat(",?", len(req.Sources)-1) + ")"
+		for _, source := range req.Sources {
+			if source == "Agents" {
+				source = ""
+			}
+			args = append(args, source)
+		}
 	}
 	if q := strings.TrimSpace(req.Query); q != "" {
 		where += ` AND (instr(unicode_lower(title||' '||body||' '||actor||' '||context||' '||item||' '||provider||' '||service),?)>0

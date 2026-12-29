@@ -74,6 +74,9 @@ func (a *API) applySpaces(before, after []model.Space) error {
 				return err
 			}
 		}
+		if err := db.MoveSpaceTemplates(old.ID, after[0].ID); err != nil {
+			return err
+		}
 	}
 	projects, err := db.Projects()
 	if err != nil {

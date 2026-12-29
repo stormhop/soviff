@@ -24,6 +24,7 @@ import type { ToastItem } from "../shared/ui/ToastNotifications";
 
 const InboxPage = lazy(() => import("../widgets/sidebar/ui/SidebarActivityInbox").then(m => ({ default: m.InboxPage })));
 const Tasks = lazy(() => import("../pages/tasks/Tasks").then(m => ({ default: m.Tasks })));
+const IssuePage = lazy(() => import("../pages/tasks/issue/IssuePage").then(m => ({ default: m.IssuePage })));
 const ServiceEventDialog = lazy(() => import("../pages/activity/ServiceEventDialog"));
 
 function dismissToast(id: string) {
@@ -47,7 +48,7 @@ function AppRoot() {
   const { columns: agentColumns, workspace, taskChat } = useWorkspaceColumns();
   const welcomeColumns = useWelcomeColumns(agentColumns[0]);
 
-  const page = screen === "tasks" ? <Tasks /> : screen === "inbox" ? <InboxPage /> : null;
+  const page = screen === "tasks" ? <Tasks /> : screen === "issue" ? <IssuePage /> : screen === "inbox" ? <InboxPage /> : null;
   const columns = page
     ? [...agentColumns, {
         id: screen,

@@ -1,7 +1,5 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
-  CircleCheck,
-  CircleDot,
   ExternalLink,
   FolderKanban,
   MessageSquare,
@@ -18,24 +16,15 @@ import {
 } from "../../shared/ui/dropdown-menu";
 import { SkeletonRows } from "../../shared/ui/skeleton";
 import { RailPageScroll } from "../rail-page/RailPage";
-import { browse, issueStateLabel, openItem, type Task } from "./data";
+import { browse, type Task } from "./data";
 import { GitLabLabels, GitLabPeople, GitLabPerson } from "./gitlab/GitLabBits";
 import { IssueChat } from "./gitlab/ReviewAgent";
-import { IssueDialog } from "./IssueDialog";
+import { IssueDetail, IssueState } from "./issue/IssueDetail";
+import { openIssue } from "./issue/open-issue";
 import { formatRelativeDate } from "./jira/helpers";
+import type { ListHandle, ListPosition } from "../../shared/ui/virtualized-list";
 import { TaskRows } from "./TaskRows";
 import type { AttachedWorkspaceInfo } from "./use-task-workspaces";
-
-function IssueState({ item }: { item: Task }) {
-  const closed = item.state.toLowerCase() === "closed";
-  const Icon = closed ? CircleCheck : CircleDot;
-  return (
-    <span className="gl-state" data-tone={closed ? "merged" : "success"}>
-      <Icon />
-      {issueStateLabel(item.state)}
-    </span>
-  );
-}
 
 function IssueActions({ item, workspace }: { item: Task; workspace: AttachedWorkspaceInfo | null }) {
   return (
@@ -58,6 +47,8 @@ function IssueActions({ item, workspace }: { item: Task; workspace: AttachedWork
   );
 }
 
+export type IssuePosition = ListPosition & { url: string };
+
 export function IssueList({
   rows,
   provider,
@@ -68,6 +59,7 @@ export function IssueList({
   split,
   repoNameById,
   attached,
+  position,
 }: {
   rows: Task[];
   provider: string;
@@ -78,11 +70,25 @@ export function IssueList({
   split: boolean;
   repoNameById: Record<string, string>;
   attached: (item: Task) => AttachedWorkspaceInfo | null;
+  position: RefObject<IssuePosition>;
 }) {
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
-  const [selected, select] = useState("");
+  const [selected, select] = useState(position.current.url);
+  const [restore] = useState(position.current);
+  const list = useRef<ListHandle>(null);
+  const [opened, setOpened] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (viewport) viewport.scrollTop = restore.scroll;
+  }, [viewport, restore]);
+  useLayoutEffect(() => {
+    opened?.focus({ preventScroll: true });
+  }, [opened]);
+  const show = (row: Task) => {
+    position.current = { ...(list.current?.snapshot() ?? restore), url: row.url };
+    openIssue(row, spaceId);
+  };
   const item = rows.find((row) => row.url === selected) ?? rows[0];
-  const open = (row: Task) => (split ? select(row.url) : openItem(row));
+  const open = (row: Task) => (split ? select(row.url) : show(row));
   return (
     <div className={split ? "review-split issue-split" : "gl-list"}>
       <div className={split ? "issue-queue" : "gl-table"}>
@@ -107,13 +113,14 @@ export function IssueList({
           )}
           {loading && !rows.length && <SkeletonRows rows={8} detail trailing className="p-3" />}
           {!!rows.length && (
-            <TaskRows rows={rows} viewport={viewport} rowHeight={67} className="issue-rows">
+            <TaskRows list={list} position={restore} rows={rows} viewport={viewport} rowHeight={67} className="issue-rows">
               {(row) => {
                 const workspace = attached(row);
                 return (
                   <div
                     role="button"
                     tabIndex={0}
+                    ref={!split && row.url === restore.url ? setOpened : undefined}
                     className={split ? "review-row" : "gl-table-row"}
                     aria-current={split && row.url === item?.url ? "true" : undefined}
                     onClick={() => open(row)}
@@ -124,7 +131,7 @@ export function IssueList({
                     }}
                   >
                     <span className="flex items-center gap-2">
-                      <IssueState item={row} />
+                      <IssueState state={row.state} />
                       {split && (
                         <time className="ml-auto text-xs text-muted-foreground">
                           {formatRelativeDate(row.updated, "en")}
@@ -136,7 +143,7 @@ export function IssueList({
                       <div className="gl-subline">
                         {!split && (
                           <span className="@min-[600px]/rail-page:hidden">
-                            <IssueState item={row} />
+                            <IssueState state={row.state} />
                           </span>
                         )}
                         <span className="gl-path">
@@ -179,13 +186,13 @@ export function IssueList({
         </RailPageScroll>
       </div>
       {split && item && (
-        <IssueDialog
+        <IssueDetail
           key={item.url}
           item={item}
           accountId={accountId}
           spaceId={spaceId}
           workspace={attached(item)}
-          inline
+          expand={() => show(item)}
         />
       )}
     </div>

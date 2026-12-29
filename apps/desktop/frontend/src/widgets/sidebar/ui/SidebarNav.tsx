@@ -1,6 +1,6 @@
 import type { ComponentProps, ComponentType } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Clock3, EyeOff, Plug, Settings2 } from "lucide-react";
+import { EyeOff, Plug, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { pausedAccount, spaceConnected, spaceName, useActiveSpace } from "../../../entities/space/model/spaces";
@@ -55,7 +55,7 @@ function ServiceRow({ service }: { service: Service }) {
       label={service}
       icon={serviceIcons[service]}
       data-task-source={service.toLowerCase()}
-      aria-current={route.screen === "tasks" && route.source === service ? "page" : undefined}
+      aria-current={(route.screen === "tasks" || (route.screen === "issue" && route.spaceId === space?.id)) && route.source === service ? "page" : undefined}
       onClick={() => useRouterStore.getState().navigate({ screen: "tasks", source: service })}
     >
       <span className="ws-nav-host">{host}</span>
@@ -119,11 +119,9 @@ export function SidebarFooter({
             <button
               type="button"
               className="inbox-wait"
-              data-compact={waiting >= 10 || unread >= 10 || undefined}
               aria-label={msg("{{count}} needs you", { count: waiting })}
               onClick={() => openInboxTab("waiting")}
             >
-              <Clock3 size={12} />
               {waiting > 99 ? "99+" : waiting}
             </button>
           </Hint>

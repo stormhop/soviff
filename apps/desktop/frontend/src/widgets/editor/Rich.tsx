@@ -135,7 +135,7 @@ export default function Rich({ doc }: { doc: FileDocument }) {
       onKeyDownCapture={(e) => (intent.current ||= isRichEditIntent(e.nativeEvent))}
     >
       {ed && <RichToolbar editor={ed} />}
-      <div className="relative min-h-0 flex-1 overflow-auto select-text" ref={scroll}>
+      <div className="relative min-h-0 flex-1 overflow-auto scrollbar-sleek select-text" ref={scroll}>
         <EditorContent editor={ed} />
         {ed && mounted && <TableBar editor={ed} scroll={scroll} />}
       </div>

@@ -151,7 +151,7 @@ export function useWorkspaceColumns() {
   const dockOpen = useWorkspaceStore((s) => s.dockOpen);
   const { data: providers } = useProvidersQuery();
   const providersList = useMemo(() => providers || [], [providers]);
-  const taskChat = useTaskChatColumn(route.screen === "tasks", (id, workspaceId, repo, path) => (
+  const taskChat = useTaskChatColumn(route.screen === "tasks" || route.screen === "issue", (id, workspaceId, repo, path) => (
     <WorkspaceChat
       key={id}
       threadId={id}

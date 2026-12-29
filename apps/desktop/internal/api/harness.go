@@ -513,6 +513,14 @@ func (h *Harness) GetThread(id string) (ThreadSnapshot, error) {
 	return snap, err
 }
 
+func (h *Harness) ReadChat(id string) (ThreadSnapshot, error) {
+	snap, err := h.db.ReadChat(id, true)
+	if err == nil {
+		snap.PromptSuggestion = h.promptSuggestion(id)
+	}
+	return snap, err
+}
+
 func (h *Harness) promptSuggestion(threadID string) string {
 	if value, ok := h.promptSuggestions.Load(threadID); ok {
 		if text, ok := value.(string); ok {

@@ -12,13 +12,17 @@ function moveTab(tab: Tab, scope: string, path: string) {
   apply(tab.worktreeId, { type: "patch", id: tab.id, patch: { entityId: fileDiffEntity(scope, path) } });
 }
 
-type GitSnapshot = Pick<GitState, "branch" | "head"> & FileSections;
+type GitSnapshot = Pick<GitState, "branch" | "head" | "conflictFiles"> & FileSections;
 const lastSeen = new Map<string, { path: string; branch: string; head: string }>();
 
 export async function followFile(tab: Tab, repo: string, git: GitSnapshot, missing: boolean, cancelled: () => boolean) {
   const file = parseFileDiffEntity(tab.entityId);
   if (!file || !["diff:staged", "diff:unstaged", "diff:working"].includes(file.scope)) return;
   const { path, scope } = file;
+  if (Object.hasOwn(git.conflictFiles ?? {}, path)) {
+    if (scope === "diff:staged" || (scope === "diff:working" && missing)) moveTab(tab, "diff:unstaged", path);
+    return;
+  }
   const contains = (files: { path: string }[]) => files.some((item) => item.path === path);
   const staged = contains(git.staged);
   const unstaged = contains(git.unstaged);

@@ -18,8 +18,9 @@ async function smoke() {
       preview.state,
       (await fs.readdir(preview.state)).find((name) => name.startsWith("demo-")),
     );
-    await fs.mkdir(path.join(home, ".config/ghostty"), { recursive: true });
-    await fs.writeFile(path.join(home, ".config/ghostty/config"), "background = #334455\nforeground = #ffeedd\n");
+    const ghostty = path.join(home, "ghostty");
+    await fs.mkdir(ghostty, { recursive: true });
+    await fs.writeFile(path.join(ghostty, "config"), "background = #334455\nforeground = #ffeedd\n");
     server = await createServer({
       root,
       cacheDir: path.join(preview.dir, "vite-cache"),
@@ -245,6 +246,26 @@ async function smoke() {
       button("Import Ghostty config").click(),
     );
     await check({ bg: "rgb(51, 68, 85)", fg: "#ffeedd" });
+    await fs.mkdir(path.join(ghostty, "themes"), { recursive: true });
+    await fs.writeFile(path.join(ghostty, "themes/Night Sky"), "background = #123456\nforeground = #fedcba\npalette = 1=#cc1122\n");
+    await fs.writeFile(path.join(ghostty, "config"), 'theme = light:Day,dark:Night Sky\nforeground = #abcdef\nfont-family = "Menlo"\nfont-size = 15\ncursor-style = underline\n');
+    const importDialog = page.getByRole("dialog", { name: "Import Ghostty settings?" });
+    const includeStyle = importDialog.getByRole("checkbox");
+    await button("Import Ghostty config").click();
+    assert.equal(await includeStyle.isChecked(), false);
+    await snap("ghostty-options");
+    await saved("terminalDarkColors", '{"background":"#123456","foreground":"#abcdef","red":"#cc1122"}', () => button("Import").click());
+    await check({ size: 14, style: "block" });
+    await button("Import Ghostty config").click();
+    await includeStyle.click();
+    await saved("terminalSize", 15, () => button("Import").click());
+    await check({ family: "Menlo, monospace", size: 15, style: "underline" });
+    await check({ bg: "rgb(18, 52, 86)", fg: "#abcdef" });
+    assert.equal(await pid(), initialPid);
+    await snap("ghostty");
+    await button("Reset Font family").click();
+    await button("Reset Font size").click();
+    await button("Reset Cursor shape").click();
     await saved("terminalDarkColors", "{}", () => button("Reset Dark color overrides").click());
     await saved("terminalTheme", "match", () => radio("Match app").click());
     await check({ bg: "rgb(30, 30, 46)" });
@@ -336,6 +357,20 @@ async function smoke() {
     assert.equal(await panes.nth(1).evaluate((n) => getComputedStyle(n).opacity), "0.6");
     await snap("split");
     await post("pty/kill-all");
+    await fs.writeFile(path.join(ghostty, "themes/Day"), "background = #f8f8ff\nforeground = #112233\n");
+    await post("settings/set", { patch: { uiLanguage: "ru", themeMode: "light", terminalTheme: "match" } });
+    await page.goto(url + "#screen=settings&sec=terminal&target=import-terminal-theme");
+    const importGhostty = button("Импортировать конфигурацию Ghostty");
+    await importGhostty.click();
+    const russianDialog = page.getByRole("dialog", { name: "Импортировать настройки Ghostty?" });
+    await russianDialog.getByRole("checkbox", { name: "Также импортировать настройки шрифта и курсора" }).waitFor();
+    await snap("ghostty-options-ru-light");
+    await russianDialog.getByRole("button", { name: "Отмена" }).click();
+    assert.equal((await post("settings/get")).terminalLightColors, "{}");
+    await importGhostty.click();
+    await saved("terminalLightColors", '{"background":"#f8f8ff","foreground":"#abcdef"}', () =>
+      russianDialog.getByRole("button", { name: "Импортировать", exact: true }).click(),
+    );
     assert.deepEqual(errors, []);
     console.log("PASS live terminal settings and preview");
   } catch (e) {

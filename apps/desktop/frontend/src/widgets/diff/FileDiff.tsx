@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "../../shared/ui/dropdown-menu";
 import { DiffSurface } from "../editor/DiffSurface";
+import { ConflictToolbar } from "./ConflictToolbar";
 import { DeletedFile, MissingFileBanner } from "../editor/MissingFile";
 import { Button } from "../../shared/ui/button";
 import { createNoteDrafts, useDiffNotes } from "./use-diff-notes";
@@ -50,7 +51,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
   const split = settings.gitFileDiffLayout === "split";
-  const editor = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
+  const [editor, setEditor] = useState<monaco.editor.IStandaloneDiffEditor | null>(null);
   const [error, fail] = useState("");
   const [applying, setApplying] = useState(false);
   const [inspectHunks, showHunks] = useState(false);
@@ -65,9 +66,12 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
   const file = files.data?.find((f) => f.path === path);
   const read = useQuery(fileSectionQuery(ws,scope,path,file?.previousPath));
   const gitlink = !!(file?.submodule || read.data?.original.gitlink || read.data?.modified.gitlink);
-  const editable = isEditableFileDiffScope(scope) && !gitlink && file?.status !== "D";
   const mutable = scope === "diff:working" || scope === "diff:staged" || scope === "diff:unstaged";
   const git = useGitStateQuery(repo, mutable);
+  const conflict = mutable && git.data?.conflictFiles && Object.hasOwn(git.data.conflictFiles, path)
+    ? git.data.conflictFiles[path] : undefined;
+  const unmerged = !!conflict || file?.status === "U";
+  const editable = isEditableFileDiffScope(scope) && !gitlink && file?.status !== "D" && !conflict?.missing;
   const missing = !!files.data && !file && !files.isFetching;
   useEffect(() => {
     if (!git.data || git.isFetching) return;
@@ -87,7 +91,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
   const staged = scope === "diff:staged" || (mutable && getFileStageState(git.data, path) === "full");
   const hunks = useQuery({
     queryKey: ["diff-hunks", repo, scope, path, git.data?.indexTree, read.data?.modified.mtime, git.data?.head],
-    enabled: inspectHunks && mutable && !!git.data && !!read.data && !read.data.modified.binary,
+    enabled: inspectHunks && !unmerged && mutable && !!git.data && !!read.data && !read.data.modified.binary,
     queryFn: () =>
       api<Diff>("git/preview", {
         repo,
@@ -117,7 +121,11 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
         await api<string>("git/discard-file", { ...expected, workspaceId: ws, hash: preview.hash });
       } else if (action === "hunk")
         await stageOrUnstageHunk({ repo, path, hunkIndex: index!, hash, mode: staged ? "staged" : "unstaged", gitState: state });
-      else await stageOrUnstageFile({ repo, path, unstage: staged || action === "unstage", gitState: state });
+      else if (unmerged) {
+        await document.save();
+        if (document.dirty || document.external || document.error || document.missing || !document.disk) return;
+        await stageOrUnstageFile({ repo, path, unstage: false, gitState: state, expectedMtime: document.disk.mtime });
+      } else await stageOrUnstageFile({ repo, path, unstage: staged || action === "unstage", gitState: state });
       void invalidateRepoQueries(repo);
       await qc.invalidateQueries({ queryKey: ["combined-diff", ws] });
     } catch (e) {
@@ -166,7 +174,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
   }, [language, hunks.data, scope, applying, inspectHunks]);
   const content = read.data;
   const changeCount = (file?.added ?? 0) + (file?.deleted ?? 0);
-  const canOpen = file?.status !== "D" && !gitlink;
+  const canOpen = file?.status !== "D" && !gitlink && !conflict?.missing;
   const slash = path.lastIndexOf("/");
   return (
     <section className="file-editor" data-file-diff={path} data-editable={editable}>
@@ -210,16 +218,16 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
           </button>
         </Hint>
         <Hint label={msg("Previous change")} keys="shift,F7">
-          <button type="button" className={iconButton} aria-label={msg("Previous change")} disabled={changeCount === 0} onClick={() => editor.current?.goToDiff("previous")}>
+          <button type="button" className={iconButton} aria-label={msg("Previous change")} disabled={changeCount === 0} onClick={() => editor?.goToDiff("previous")}>
             <ArrowUp size={14} />
           </button>
         </Hint>
         <Hint label={msg("Next change")} keys="F7">
-          <button type="button" className={iconButton} aria-label={msg("Next change")} disabled={changeCount === 0} onClick={() => editor.current?.goToDiff("next")}>
+          <button type="button" className={iconButton} aria-label={msg("Next change")} disabled={changeCount === 0} onClick={() => editor?.goToDiff("next")}>
             <ArrowDown size={14} />
           </button>
         </Hint>
-        {mutable && git.data && (
+        {mutable && git.data && !unmerged && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" className={iconButton} aria-label={msg("More diff actions")} disabled={applying}>
@@ -245,6 +253,15 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
           </DropdownMenu>
         )}
       </header>
+      {conflict && editable && !document.loading && content && !content.original.binary && !content.modified.binary && (
+        <ConflictToolbar
+          key={path}
+          editor={editor?.getModifiedEditor() ?? null}
+          model={document.model}
+          disabled={applying || !!document.external || document.missing || !!document.error}
+          resolve={() => void act("stage")}
+        />
+      )}
       {editable && document.error && <div role="alert" className="editor-toolbar">{document.error}</div>}
       {unsaved && <MissingFileBanner doc={document} tab={tab} onSave={() => void save()} />}
       {deletedFromDisk && (
@@ -308,17 +325,18 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
         <DiffSurface
           path={path}
           split={split}
-          hunks={hunkButtons}
+          hunks={unmerged ? undefined : hunkButtons}
           original={content.original.content}
           modified={content.modified.content}
           modifiedModel={editable ? document.model : undefined}
           editable={editable}
+          unmerged={unmerged}
           collapseUnchanged={false}
           revealLine={tab.location?.line}
           notes={notes}
           onNote={review.open}
           onEditor={(ed) => {
-            editor.current = ed;
+            setEditor(ed);
             review.setEditor(ed);
           }}
         />

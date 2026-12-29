@@ -7,6 +7,7 @@ import {
   isCommitMessageSaved,
   resolveCommitTemplate,
   suggestTemplateLabel,
+  templateFromMessage,
   type CommitTemplate,
 } from "./commit-templates";
 
@@ -49,6 +50,31 @@ describe("commit template helpers", () => {
     ).toBe("[PAY-819] billing-api (fix/PAY-819-retry)");
 
     expect(resolveCommitTemplate("[{{ticket}}] fix", { branch: "main" })).toBe("[{{ticket}}] fix");
+  });
+
+  it("takes the part of the branch after the last slash", () => {
+    const ctx = {
+      branch: "18.0.x/APP-10325",
+      linkedItems: [{ provider: "gitlab", type: "mr", number: 7 }],
+    };
+    expect(resolveCommitTemplate("feat: [{{branch-tail}}] ", ctx)).toBe("feat: [APP-10325] ");
+    expect(resolveCommitTemplate("[{{branch-tail}}]", { branch: "APP-7" })).toBe("[APP-7]");
+    expect(resolveCommitTemplate("[{{branch-tail}}]", {})).toBe("[{{branch-tail}}]");
+  });
+
+  it("turns a written message into a reusable format", () => {
+    const ctx = { branch: "18.0.x/APP-10325" };
+    const text = templateFromMessage("feat: [APP-10325] Move the helper", ctx);
+    expect(text).toBe("feat: [{{branch-tail}}] ");
+    expect(inferTemplateMode(text)).toBe("prefix");
+    expect(templateFromMessage("fix(ui)!: [APP-10325] Fix", ctx)).toBe("fix(ui)!: [{{branch-tail}}] ");
+    expect(templateFromMessage("Fix layout [APP-10325] again", ctx)).toBe("Fix layout [{{branch-tail}}] again");
+    expect(templateFromMessage("feat: [APP-1] Other", ctx)).toBe("feat: [APP-1] Other");
+    const saved = [{ ...sampleTemplates[0], text }];
+    expect(isCommitMessageSaved("feat: [APP-10325] Move the helper", saved, ctx)).toBe(true);
+    expect(applyCommitTemplate("Move the helper", saved[0], saved, { branch: "18.0.x/APP-2" })).toBe(
+      "feat: [APP-2] Move the helper",
+    );
   });
 
   it("applies prefix templates by prepending or swapping an existing known prefix", () => {

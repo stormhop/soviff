@@ -58,6 +58,11 @@ func newGitHubFixture(t *testing.T) *githubFixture {
 			fmt.Fprint(w, `{"items":[{"number":31,"title":"Fix search","state":"closed","draft":false,"comments":4,"pull_request":{"merged_at":"2026-12-02"},"user":{"login":"kim","avatar_url":"https://avatars.test/kim"},"html_url":"https://github.test/org/app/pull/31"}]}`)
 		case path == "/api/graphql" && strings.Contains(text, "InboxSummary"):
 			fmt.Fprint(w, `{"data":{"r0":{"item":{"headRefName":"fix","baseRefName":"main","mergeable":"CONFLICTING","reviewRequests":{"nodes":[{"requestedReviewer":{"slug":"core"}}]},"latestReviews":{"nodes":[{"author":{"login":"sam"}},{"author":{"login":"kim"}}]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]},"threads":{"nodes":[{"isResolved":false}]}}}}}`)
+		case path == "/api/graphql" && strings.Contains(text, "issue(number"):
+			fmt.Fprint(w, `{"data":{"repository":{"issue":{"id":"I_1","author":{"login":"kim","avatar_url":"https://avatars.test/kim"},"reactionGroups":[{"content":"HEART","viewerHasReacted":true,"reactors":{"totalCount":3}},{"content":"EYES","reactors":{"totalCount":0}}],
+				"comments":{"totalCount":101,"nodes":[{"id":"IC_1","body":"Same here","createdAt":"2026-12-02","author":{"login":"sam"},"reactionGroups":[{"content":"THUMBS_UP","reactors":{"totalCount":2}}]}]}}}}}`)
+		case path == "/api/graphql" && strings.Contains(text, "mutation") && strings.Contains(text, "ROCKET"):
+			fmt.Fprint(w, `{"data":{"addReaction":{"reactionGroups":[{"content":"ROCKET","viewerHasReacted":true,"reactors":{"totalCount":1}}]}}}`)
 		case path == "/api/graphql" && strings.Contains(text, "mutation"):
 			fmt.Fprint(w, `{"data":{}}`)
 		case path == "/api/graphql" && strings.Contains(text, "PullHistory"):
@@ -375,5 +380,33 @@ func TestIssueFiltersScopeAndOrder(t *testing.T) {
 	f.must("/issue/comment", func(r *Request) { r.Text = "Following up" })
 	if len(f.writes) != 1 || !strings.Contains(f.writes[0], "POST issues/31/comments") {
 		t.Fatal(f.writes)
+	}
+}
+
+func TestGitHubIssueReactions(t *testing.T) {
+	f := newGitHubFixture(t)
+	got := f.must("/issue/discussion", nil).(github.IssueDiscussion)
+	if !got.Partial || len(got.Reactions) != 1 || got.Reactions[0].Name != "HEART" || got.Reactions[0].Count != 3 || !got.Reactions[0].Mine {
+		t.Fatal(got)
+	}
+	if len(got.Comments) != 1 || got.Comments[0].Author != "sam" || (*got.Comments[0].Reactions)[0].Count != 2 || got.Participants["kim"].AvatarURL == "" {
+		t.Fatal(got.Comments, got.Participants)
+	}
+	for _, id := range []string{"", "IC_1"} {
+		f.writes = nil
+		list := f.must("/issue/react", func(r *Request) { r.Action, r.ID, r.Text = "add", id, "ROCKET" }).([]github.ItemReaction)
+		want := "I_1"
+		if id != "" {
+			want = id
+		}
+		if len(list) != 1 || !list[0].Mine || len(f.writes) != 1 || !strings.Contains(f.writes[0], `"`+want+`"`) {
+			t.Fatal(list, f.writes)
+		}
+	}
+	f.writes = nil
+	for _, change := range [][3]string{{"add", "IC_other", "ROCKET"}, {"add", "", "SKULL"}, {"flip", "", "ROCKET"}} {
+		if _, err := f.call("/issue/react", func(r *Request) { r.Action, r.ID, r.Text = change[0], change[1], change[2] }); err == nil || len(f.writes) > 0 {
+			t.Fatal("accepted", change, f.writes)
+		}
 	}
 }

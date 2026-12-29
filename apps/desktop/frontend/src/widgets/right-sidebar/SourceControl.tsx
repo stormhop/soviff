@@ -9,9 +9,11 @@ import { Button } from "../../shared/ui/button";
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "../../shared/ui/hover-card";
 import { FileListing } from "./FileListing";
 import { useCombinedNavigation } from "../diff/combined-navigation";
+import { hasUnsavedPath } from "../editor/buffers";
 import { ChangedFileMenu } from "./ChangedFileMenu";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
+import { projectSpaceId, spaceName, useSpaces } from "../../entities/space/model/spaces";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { osPlatform } from "../../app/platform";
@@ -87,7 +89,7 @@ import { openSidebarTab } from "./tabs";
 import { fileDiffEntity } from "../diff/file-diff-entity";
 import { followCommittedFiles } from "../diff/follow-file-diff";
 import { CommitTemplatesPopover, CommitTemplateSlashMenu, type TemplatePopoverView } from "./CommitTemplates";
-import { applyCommitTemplate, filterCommitTemplates, isCommitMessageSaved, type CommitTemplate } from "./commit-templates";
+import { applyCommitTemplate, filterCommitTemplates, isCommitMessageSaved, templateFromMessage, type CommitTemplate } from "./commit-templates";
 
 const BASE_PAGE_SIZE = 50;
 
@@ -421,11 +423,14 @@ export function SourceControl({
       api<WorkspaceNote[]>("diff/comments", { workspaceId: ws, action: "open-workspace" }, signal),
   });
   const projectId = workspace?.projectId ?? "";
+  const spaces = useSpaces();
+  const spaceId = projectSpaceId(project, spaces);
+  const space = spaces.find((item) => item.id === spaceId);
   const commitTemplatesQuery = useQuery({
-    queryKey: ["commit-templates", projectId],
+    queryKey: ["commit-templates", projectId, spaceId],
     enabled: !!s,
     queryFn: async () => {
-      const res = await api<CommitTemplate[]>("commit-templates/list", { projectId });
+      const res = await api<CommitTemplate[]>("commit-templates/list", { projectId, spaceId });
       return Array.isArray(res) ? res : [];
     },
   });
@@ -805,6 +810,8 @@ export function SourceControl({
     });
   }
   async function act(a: string, path = "") {
+    if ((a === "Stage" || a === "Keep deletion") && Object.hasOwn(state.conflictFiles ?? {}, path) && hasUnsavedPath(ws, path))
+      return fail(translate("Save the file before resolving this conflict"));
     switch (a) {
       case "Commit":
       case "Commit & Push":
@@ -890,13 +897,19 @@ export function SourceControl({
           if (revision === draftRevision.current) setMsg(generated);
         });
       case "Resolve":
+        if (conflicts.length) {
+          const target = conflicts[0].path;
+          return run(a, () => openSidebarTab(ws, "diff", fileDiffEntity("diff:unstaged", target), target.split("/").pop()!));
+        }
+        return;
+      case "Resolve with agent":
       case "Fix with AI": {
         const hookErrorText = [error?.summary, error?.detail].filter(Boolean).join("\n");
         return run(a, () =>
           post("agent-action", {
             action: "fix",
             prompt:
-              a === "Resolve"
+              a === "Resolve with agent"
                 ? "Resolve the current Git conflicts in this workspace."
                 : "Fix this failed commit hook.\n" +
                   hookErrorText +
@@ -1043,7 +1056,7 @@ export function SourceControl({
       const split =
         !!event && (event.altKey || event.shiftKey || (osPlatform === "mac" ? event.metaKey : event.ctrlKey));
       intent.cancel();
-      if (preview && !split && combined?.reveal(f.path)) return;
+      if (preview && !split && !isConflict(f) && combined?.reveal(f.path)) return;
       void openSidebarTab(ws, "diff", fileId, name, !split && preview, split, undefined, split).catch((e) =>
         fail(message(e)),
       );
@@ -1591,7 +1604,7 @@ export function SourceControl({
             </b>
             <div className="rs-line">
               {[
-                "Resolve",
+                ...(conflicts.length ? ["Resolve"] : []),
                 "Continue",
                 ...(operation.data === "merge" ? [] : ["Skip"]),
                 "Abort",
@@ -1606,6 +1619,13 @@ export function SourceControl({
                   {translate(a)}
                 </button>
               ))}
+              {!!conflicts.length && (
+                <Hint label={translate("Resolve with agent")}>
+                  <button className="rs-btn" aria-label={translate("Resolve with agent")} disabled={!!busy} onClick={() => void act("Resolve with agent")}>
+                    <Sparkles />
+                  </button>
+                </Hint>
+              )}
             </div>
           </div>
         )}
@@ -2150,7 +2170,7 @@ export function SourceControl({
                         setTemplateView(
                           draftAlreadySaved
                             ? { mode: "list" }
-                            : { mode: "form", prefillText: msg, closeOnSave: true },
+                            : { mode: "form", prefillText: templateFromMessage(msg, templateCtx), closeOnSave: true },
                         );
                         setTemplatesOpen(true);
                       }}
@@ -2172,6 +2192,8 @@ export function SourceControl({
                 templates={commitTemplates}
                 projectId={projectId}
                 projectName={project?.displayName ?? ""}
+                spaceScope={`space:${spaceId}`}
+                spaceLabel={space ? spaceName(space) : ""}
                 currentMessage={msg}
                 ctx={templateCtx}
                 disabled={!!busy || !canWriteMessage}

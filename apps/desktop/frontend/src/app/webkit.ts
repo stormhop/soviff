@@ -6,15 +6,17 @@ function elementOf(node: Node) {
 
 export function initTextSelection() {
   if (typeof Highlight === "undefined" || !("highlights" in CSS)) return;
+  const { highlights } = CSS;
   const highlight = new Highlight();
-  CSS.highlights.set("chat-selection", highlight);
   document.documentElement.classList.add("text-selection");
   document.addEventListener("selectionchange", () => {
     highlight.clear();
     const selection = document.getSelection();
-    if (!selection?.rangeCount || selection.isCollapsed) return;
-    const range = selection.getRangeAt(0);
-    if (elementOf(range.commonAncestorContainer)?.closest(TRANSCRIPT)) highlight.add(range);
+    const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : undefined;
+    if (range && elementOf(range.commonAncestorContainer)?.closest(TRANSCRIPT)) {
+      highlight.add(range);
+      highlights.set("chat-selection", highlight);
+    } else highlights.delete("chat-selection");
   });
 }
 

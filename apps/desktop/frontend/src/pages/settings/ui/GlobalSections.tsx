@@ -18,6 +18,7 @@ import { validateTerminalColors } from "../../../widgets/terminal-pane/appearanc
 import { SessionSettings } from "../../../widgets/terminal-pane/SessionSettings";
 import { QuickCommandSettings } from "../../../widgets/terminal-pane/QuickCommands";
 import { Button } from "../../../shared/ui/button";
+import { confirmAction } from "../../../shared/ui/confirm-dialog";
 import { Switch } from "../../../shared/ui/switch";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { api } from "../../../shared/api/client";
@@ -152,24 +153,43 @@ export function GlobalSections({
   ) : null;
 
   async function importTheme(name: string, text?: string) {
-    const colors = await api("terminal/import-theme", { name, text }).catch(() => {
-      throw new Error(msg(name === "ghostty"
-        ? "Could not read colors from the Ghostty config."
-        : "No supported terminal colors found in this file."));
-    });
     const dark =
       s.terminalTheme === "dark" ||
       (s.terminalTheme !== "light" &&
         document.documentElement.classList.contains("dark"));
-    if (
-      !(await update({
-        [dark ? "terminalDarkColors" : "terminalLightColors"]:
-          validateTerminalColors(JSON.stringify(colors)),
-      }))
-    ) {
+    const patch: Partial<typeof s> = {};
+    let colors: Record<string, string> | null;
+    if (name === "ghostty") {
+      type Style = Pick<typeof s, "terminalFont" | "terminalSize" | "terminalCursor" | "terminalBlink" | "terminalCursorOpacity">;
+      const theme = await api<{ colors: typeof colors; style: Partial<Style> }>("terminal/import-theme", {
+        name, action: "appearance", mode: dark ? "dark" : "light",
+      }).catch(() => {
+        throw new Error(msg("Could not read the Ghostty theme, font or cursor settings."));
+      });
+      colors = theme.colors;
+      if (Object.keys(theme.style).length) {
+        const applyStyle = () => Object.assign(patch, theme.style);
+        const confirmed = await confirmAction({
+          title: msg("Import Ghostty settings?"),
+          description: colors
+            ? msg("This will replace the colors of the active terminal theme.")
+            : msg("No colors found. Import the available font and cursor settings?"),
+          option: colors ? { label: msg("Also import font and cursor settings"), onConfirm: applyStyle } : undefined,
+          confirmLabel: msg("Import"),
+        });
+        if (!confirmed) return;
+        if (!colors) applyStyle();
+      }
+    } else {
+      colors = await api<Record<string, string>>("terminal/import-theme", { name, text }).catch(() => {
+        throw new Error(msg("No supported terminal colors found in this file."));
+      });
+    }
+    if (colors) patch[dark ? "terminalDarkColors" : "terminalLightColors"] = validateTerminalColors(JSON.stringify(colors));
+    if (!(await update(patch))) {
       throw new Error(msg("Could not save terminal colors"));
     }
-    setMessage(msg("Theme imported"));
+    setMessage(colors ? msg("Theme imported") : msg("Terminal settings imported"));
   }
 
   switch (tab) {

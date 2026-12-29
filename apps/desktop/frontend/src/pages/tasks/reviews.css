@@ -15,6 +15,7 @@
 .review-queue {
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: none;
   overflow-anchor: none;
   border-right: 1px solid var(--border);
 }
@@ -60,6 +61,7 @@
   padding: 9px var(--review-pad) 0;
   max-height: 42%;
   overflow-y: auto;
+  overscroll-behavior: none;
   overflow-x: hidden;
 }
 .review-jira { max-width: 34%; }
@@ -88,6 +90,10 @@
   overscroll-behavior-x: none;
   scrollbar-width: none;
 }
+.review-tabs > [data-slot="toggle-group"]::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
 .review-count {
   display: inline-block;
   margin-left: 5px;
@@ -102,6 +108,7 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
+  overscroll-behavior: none;
   padding: 14px var(--review-pad);
 }
 .review-scroll > :is(.task-issue-markdown, .review-thread) {

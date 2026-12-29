@@ -88,7 +88,37 @@ async function smoke() {
     await page.getByRole("button", { name: "Manage sessions", exact: true }).waitFor();
     await page.goto(preview.url + "/#screen=workspaces&ws=" + workspace.id);
     await page.getByRole("button", { name: "New tab", exact: true }).last().click();
+    let releaseOpen;
+    const gate = new Promise((resolve) => { releaseOpen = resolve; });
+    await page.route("**/api/pty/open", async (route) => {
+      await gate;
+      await route.continue();
+    }, { times: 1 });
+    await page.evaluate(() => {
+      document.addEventListener("click", () => {
+        const start = performance.now();
+        const observer = new MutationObserver(() => {
+          if (!document.querySelector(".terminal-grid textarea")) return;
+          window.mountMs = Math.round(performance.now() - start);
+          observer.disconnect();
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+      }, { once: true, capture: true });
+    });
+    const opening = page.waitForRequest((request) => request.url().endsWith("/api/pty/open"));
     await page.getByRole("group", { name: "New tab actions" }).getByRole("menuitem", { name: "New Terminal", exact: true }).click();
+    await opening;
+    const earlyInput = page.getByRole("textbox", { name: "Terminal input" });
+    try {
+      await earlyInput.waitFor({ state: "attached" });
+      console.log("Terminal mounted before PTY response in", await page.evaluate(() => window.mountMs), "ms");
+      await earlyInput.focus();
+      await page.keyboard.insertText("echo early-$((3+4))");
+      await page.keyboard.press("Enter");
+    } finally {
+      releaseOpen();
+    }
+    await page.waitForFunction(() => window.received.includes("early-7"));
     let first;
     for (let i = 0; i < 80 && !first; i++) {
       first = (await post("pty/list", { workspaceId: workspace.id }))[0];

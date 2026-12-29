@@ -21,4 +21,6 @@ By default Soviff handles its shortcuts first. If you use Vim, tmux or a shell w
 
 ## Appearance
 
-**Settings → Terminal** controls the shell, fonts, cursor, colors, copy on select and the number of saved lines. You can import a theme from Ghostty.
+**Settings → Terminal** controls the shell, fonts, cursor, colors, copy on select and the number of saved lines.
+
+Under **Appearance**, select **Import Ghostty config** to copy colors into the active light or dark theme. Soviff reads named themes from your Ghostty themes folder and the installed macOS app. Colors set in the config take priority. If the config also specifies a font or cursor style, you can choose to import those settings for all terminals. Open tabs update immediately.

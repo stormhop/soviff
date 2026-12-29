@@ -32,12 +32,29 @@ export function extractCommitTicket(ctx: CommitTemplateContext): string {
   return match ? match[1].toUpperCase() : "";
 }
 
+export function branchTail(branch: string | undefined): string {
+  return branch?.trim().split("/").at(-1) ?? "";
+}
+
+const BRANCH_TAIL = "{{branch-tail}}";
+
+export function templateFromMessage(message: string, ctx: CommitTemplateContext): string {
+  const tail = branchTail(ctx.branch);
+  const at = tail ? message.indexOf(`[${tail}]`) : -1;
+  if (at < 0) return message;
+  const end = at + tail.length + 2;
+  const start = message.slice(0, at);
+  if (/^(?:\w+(?:\([^)]*\))?!?: )?$/.test(start)) return `${start}[${BRANCH_TAIL}] `;
+  return `${start}[${BRANCH_TAIL}]${message.slice(end)}`;
+}
+
 export function resolveCommitTemplate(text: string, ctx: CommitTemplateContext): string {
   const ticket = extractCommitTicket(ctx);
   const branch = ctx.branch?.trim() ?? "";
   const project = ctx.projectName?.trim() ?? "";
   return text
     .replaceAll("{{ticket}}", ticket || "{{ticket}}")
+    .replaceAll(BRANCH_TAIL, branchTail(branch) || BRANCH_TAIL)
     .replaceAll("{{branch}}", branch || "{{branch}}")
     .replaceAll("{{project}}", project || "{{project}}");
 }
@@ -71,9 +88,11 @@ export function isCommitMessageSaved(
 ): boolean {
   const trimmed = message.trim();
   if (!trimmed) return false;
+  const generalized = templateFromMessage(message, ctx).trim();
   return templates.some(
     (item) =>
       item.text.trim() === trimmed ||
+      item.text.trim() === generalized ||
       resolveCommitTemplate(item.text, ctx).trim() === trimmed,
   );
 }

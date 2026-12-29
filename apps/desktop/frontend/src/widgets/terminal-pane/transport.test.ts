@@ -85,6 +85,55 @@ describe("terminal binary mux transport", () => {
     expect(Array.from(decoded!.payload)).toEqual([1, 2, 3, 4]);
   });
 
+  it("queues input until a new pane attaches on an open connection", async () => {
+    const transport = new TerminalTransport();
+    const listener = {
+      getAttachState: () => ({ offset: 0, cols: 80, rows: 24, visible: true }),
+      onOpen: vi.fn(),
+      onReconnecting: vi.fn(),
+      onOutput: vi.fn(),
+      onReset: vi.fn(),
+      onExited: vi.fn(),
+      onError: vi.fn(),
+    };
+    transport.attach("first", listener);
+    await Promise.resolve();
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    const sent = ws.sent.length;
+    transport.sendInput("second", "early input\n");
+    expect(ws.sent).toHaveLength(sent);
+    transport.attach("second", listener);
+    expect(ws.sent).toHaveLength(sent + 2);
+    expect(decodeMuxFrame(ws.sent[sent].buffer as ArrayBuffer)!.type).toBe(FRAME_ATTACH);
+    const input = decodeMuxFrame(ws.sent[sent + 1].buffer as ArrayBuffer)!;
+    expect(input.type).toBe(FRAME_INPUT);
+    expect(new TextDecoder().decode(input.payload.subarray(4))).toBe("early input\n");
+  });
+
+  it("discards queued input when opening a pane fails", async () => {
+    const transport = new TerminalTransport();
+    const listener = {
+      getAttachState: () => ({ offset: 0, cols: 80, rows: 24, visible: true }),
+      onOpen: vi.fn(),
+      onReconnecting: vi.fn(),
+      onOutput: vi.fn(),
+      onReset: vi.fn(),
+      onExited: vi.fn(),
+      onError: vi.fn(),
+    };
+    transport.attach("first", listener);
+    await Promise.resolve();
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    const sent = ws.sent.length;
+    transport.sendInput("failed", "stale input\n");
+    transport.discardPendingInput("failed");
+    transport.attach("failed", listener);
+    expect(ws.sent).toHaveLength(sent + 1);
+    expect(decodeMuxFrame(ws.sent[sent].buffer as ArrayBuffer)!.type).toBe(FRAME_ATTACH);
+  });
+
   it("multiplexes attach, input, resize, visibility, output, reset, exit, and coalesced ACK", async () => {
     const transport = new TerminalTransport();
     const onOpen = vi.fn();

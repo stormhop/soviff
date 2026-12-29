@@ -15,7 +15,14 @@ type CommitTemplate struct {
 	SortOrder int    `json:"sortOrder"`
 }
 
-func (s *Store) CommitTemplates(op, project string, tpl CommitTemplate) (any, error) {
+const spaceTemplateScope = "space:"
+
+func (s *Store) MoveSpaceTemplates(from, to string) error {
+	_, err := s.db.Exec("UPDATE commit_templates SET scope=? WHERE scope=?", spaceTemplateScope+to, spaceTemplateScope+from)
+	return err
+}
+
+func (s *Store) CommitTemplates(op, project, space string, tpl CommitTemplate) (any, error) {
 	switch op {
 	case "commit-templates/save":
 		if tpl.Mode == "" {
@@ -39,8 +46,8 @@ func (s *Store) CommitTemplates(op, project string, tpl CommitTemplate) (any, er
 		return true, err
 	}
 	rows, err := s.db.Query(
-		"SELECT id,scope,label,text,mode,pinned,sort_order FROM commit_templates WHERE ?='' OR scope IN ('global',?) ORDER BY CASE WHEN scope='global' THEN 1 ELSE 0 END, pinned DESC, sort_order ASC, label ASC, id ASC",
-		project, project,
+		"SELECT id,scope,label,text,mode,pinned,sort_order FROM commit_templates WHERE ?='' OR scope IN ('global',?,?) ORDER BY CASE scope WHEN 'global' THEN 2 WHEN ? THEN 1 ELSE 0 END, pinned DESC, sort_order ASC, label ASC, id ASC",
+		project, project, spaceTemplateScope+space, spaceTemplateScope+space,
 	)
 	if err != nil {
 		return nil, err

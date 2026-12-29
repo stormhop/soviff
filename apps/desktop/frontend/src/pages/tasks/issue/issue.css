@@ -1,0 +1,23 @@
+.issue-comments { display: grid; gap: 14px; margin-top: 14px; min-width: 0; scroll-margin-top: 8px; }
+.issue-comments > * { min-width: 0; }
+.issue-no-comments { position: relative; padding: 4px 0; background: var(--workspace-body); color: var(--workspace-sub); font-size: var(--text-ui); }
+.issue-description :is(h1, h2, h3, h4) { scroll-margin-top: 8px; }
+.issue-detail .gl-byline { flex-wrap: wrap; color: var(--workspace-sub); }
+.review-detail.issue-detail[data-provider] .gl-people-panel > section[data-people="assignee"] { border: 0; margin: 0; padding: 0; }
+.issue-outline { display: grid; border-left: 2px solid var(--workspace-line); }
+.issue-outline button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: -2px;
+  padding: 5px 10px;
+  border-left: 2px solid transparent;
+  color: var(--workspace-sub);
+  font-size: var(--text-ui);
+  text-align: left;
+}
+.issue-outline button:hover { background: var(--workspace-hover); color: var(--workspace-ink); }
+.issue-outline button[aria-current="location"] { border-color: var(--workspace-accent); color: var(--workspace-ink); font-weight: 500; }
+@container review (width < 835px) {
+  .issue-detail .gl-people-panel > section:has(> .issue-outline) { display: none; }
+}

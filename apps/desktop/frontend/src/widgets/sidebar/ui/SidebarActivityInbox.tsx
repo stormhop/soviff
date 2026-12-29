@@ -1,6 +1,5 @@
 import { useState, useCallback, useMemo, useRef, useEffect, useLayoutEffect } from "react";
 import { CheckCheck, CircleCheck, Inbox, Layers, Maximize2, PanelLeft, X } from "lucide-react";
-import { useVirtualizer, type Range } from "@tanstack/react-virtual";
 import { toast } from "sonner";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
@@ -11,7 +10,6 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { EmptyState } from "../../../shared/ui/empty-state";
 import { SkeletonRows } from "../../../shared/ui/skeleton";
 import { Button } from "../../../shared/ui/button";
-import { holdsPosition, measureVisible, withPinned } from "../../../shared/lib/virtual-list";
 import { RailPage, RailPageHeader } from "../../../pages/rail-page/RailPage";
 import { activityContext, category } from "../../../pages/activity/events";
 import { EventDetails } from "./inbox/EventDetails";
@@ -28,6 +26,10 @@ import {
   useInboxPages,
 } from "./inbox/model";
 import "./inbox/inbox.css";
+
+function eventRows(node: HTMLElement) {
+  return [...node.querySelectorAll<HTMLElement>("[data-activity-inbox-key]")];
+}
 
 function useEventContext() {
   const projects = useProjectsStore((s) => s.byId);
@@ -112,88 +114,48 @@ function ActivityInbox({ wide }: { wide: boolean }) {
       useInbox.setState({ selected: active.id });
   }, [active, query.isPlaceholderData, selected, wide]);
   const blocked = query.isPlaceholderData || readBusy;
-  const hasFilters = filter.source !== "All" || filter.status !== "All" || !!filter.query;
+  const hasFilters = filter.sources.length > 0 || filter.status !== "All" || !!filter.query;
   const scroll = useRef<HTMLDivElement>(null);
-  const positions = useRef<{ id: string; top: number } | undefined>(undefined);
-  const keyOf = useCallback((i: number) => groups[i].item.id, [groups]);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const node = scroll.current;
-    if (wide || !node) return;
-    const update = () => setWidth(node.clientWidth);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [wide]);
-  const sizes = useMemo(
-    () => new Map(groups.map(({ item, count }) => [
-      item.id, [width, item.createdAt, item.readAt, item.resolvedAt, count].join("/"),
-    ])),
-    [groups, width],
-  );
-  const [measured, setMeasured] = useState(new Map<string, string>());
-  const pending = useMemo(() => groups.flatMap(({ item }, i) =>
-    measured.get(item.id) === sizes.get(item.id) ? [] : [i]), [groups, measured, sizes]);
-  const rangeExtractor = useCallback((range: Range) => withPinned(range, pending), [pending]);
-  const list = useVirtualizer({
-    count: groups.length,
-    enabled: !wide,
-    getScrollElement: () => scroll.current,
-    getItemKey: keyOf,
-    rangeExtractor,
-    overscan: 5,
-    estimateSize: (i) => (groups[i].item.kind === "completed" && groups[i].item.readAt ? 53 : 112),
-    measureElement: measureVisible,
-    useAnimationFrameWithResizeObserver: true,
-  });
-  list.shouldAdjustScrollPositionOnItemSizeChange = holdsPosition;
-  const rows = list.getVirtualItems();
-  useLayoutEffect(() => {
-    if (wide || !width || !rows.length || !pending.length) return;
-    for (const i of pending) {
-      const node = list.elementsCache.get(keyOf(i));
-      if (node instanceof HTMLElement) list.resizeItem(i, node.offsetHeight);
-    }
-    setMeasured(sizes);
-  }, [wide, width, pending, list, keyOf, sizes, rows]);
-  const moveTo = useCallback(
-    (i: number) => {
-      if (i < 0) return;
-      if (!wide) list.scrollToIndex(i, { align: "auto" });
-      else
-        scroll.current
-          ?.querySelectorAll<HTMLElement>("[data-activity-inbox-key]")
-          [i]?.scrollIntoView({ block: "nearest" });
-    },
-    [wide, list],
-  );
+  const reading = useRef<{ top: number; rows: { id: string; top: number }[] }>({ top: 0, rows: [] });
   const location = page + "-" + generation;
   const revealed = useRef("");
+  const remember = useCallback(() => {
+    const node = scroll.current;
+    if (!node) return;
+    const top = node.scrollTop;
+    const rows = eventRows(node)
+      .filter((row) => row.offsetTop + row.offsetHeight > top)
+      .map((row) => ({ id: row.dataset.activityInboxKey!, top: row.offsetTop }));
+    reading.current = { top, rows };
+  }, []);
+  const moveTo = useCallback((i: number) => {
+    if (i >= 0 && scroll.current) eventRows(scroll.current)[i]?.scrollIntoView({ block: "nearest" });
+  }, []);
   useLayoutEffect(() => {
-    if (query.isPlaceholderData || !first || revealed.current === location) return;
-    revealed.current = location;
-    if (scroll.current) scroll.current.scrollTop = 0;
-    if (selectedIndex >= 0) moveTo(selectedIndex);
-  }, [first, location, selectedIndex, query.isPlaceholderData, moveTo]);
-  useLayoutEffect(() => {
-    const saved = positions.current;
-    if (!saved || query.isFetching) return;
-    positions.current = undefined;
-    const i = groups.findIndex((g) => g.item.id === saved.id);
-    if (i < 0) {
-      if (scroll.current) scroll.current.scrollTop = 0;
-      return;
+    const node = scroll.current;
+    if (!node || query.isPlaceholderData || !first) return;
+    if (revealed.current !== location) {
+      revealed.current = location;
+      node.scrollTop = 0;
+      moveTo(selectedIndex);
+    } else if (node.scrollTop > 0) {
+      const tops = new Map(eventRows(node).map((row) => [row.dataset.activityInboxKey, row.offsetTop]));
+      const kept = reading.current.rows.find((row) => tops.has(row.id));
+      const shift = kept ? tops.get(kept.id)! - kept.top : 0;
+      const clamped = node.scrollTop >= node.scrollHeight - node.clientHeight - 1;
+      if (shift) node.scrollTop = (clamped ? reading.current.top : node.scrollTop) + shift;
     }
-    const offset = list.getOffsetForIndex(i, "start");
-    if (offset) list.scrollToOffset(offset[0] - saved.top);
-  }, [groups, query.isFetching, list]);
+    remember();
+  }, [groups, first, location, selectedIndex, query.isPlaceholderData, moveTo, remember]);
+  useEffect(() => {
+    const node = scroll.current;
+    if (!node) return;
+    const observer = new ResizeObserver(remember);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [remember]);
   function append(previous: boolean) {
     if (query.isFetching) return;
-    const node = scroll.current;
-    const visible = list.getVirtualItems().find((item) => item.end > (node?.scrollTop ?? 0));
-    if (visible && node)
-      positions.current = { id: groups[visible.index].item.id, top: visible.start - node.scrollTop };
     if (previous) void query.fetchPreviousPage();
     else void query.fetchNextPage();
   }
@@ -278,18 +240,14 @@ function ActivityInbox({ wide }: { wide: boolean }) {
     useInbox.setState({ page: target, selected: "" });
   }
   function expand() {
-    const visible = list.getVirtualItems().find((v) => v.end > (scroll.current?.scrollTop ?? 0));
-    const selectedVisible =
-      active &&
-      list
-        .getVirtualItems()
-        .some(
-          (row) =>
-            row.index === index &&
-            row.end > (scroll.current?.scrollTop ?? 0) &&
-            row.start < (scroll.current?.scrollTop ?? 0) + (scroll.current?.clientHeight ?? 0),
-        );
-    const item = selectedVisible ? active : visible && groups[visible.index]?.item;
+    const node = scroll.current;
+    const shown = node
+      ? eventRows(node)
+          .filter((row) => row.offsetTop + row.offsetHeight > node.scrollTop && row.offsetTop < node.scrollTop + node.clientHeight)
+          .map((row) => row.dataset.activityInboxKey)
+      : [];
+    const selectedVisible = active && shown.includes(active.id);
+    const item = selectedVisible ? active : groups.find((row) => row.item.id === shown[0])?.item;
     const pos = item ? items.findIndex((e) => e.id === item.id) : 0;
     expandInbox(
       selectedVisible || start > 1 || pos > 0 ? (item?.id ?? "") : "",
@@ -398,6 +356,7 @@ function ActivityInbox({ wide }: { wide: boolean }) {
       <div
         className="inbox-scroll scrollbar-sleek"
         ref={scroll}
+        onScroll={remember}
         aria-busy={query.isFetching}
         inert={blocked}
         data-stale={query.isPlaceholderData || undefined}
@@ -423,21 +382,8 @@ function ActivityInbox({ wide }: { wide: boolean }) {
             role="list"
             aria-label={msg("Activity")}
             className="inbox-list"
-            style={wide ? undefined : { height: list.getTotalSize() }}
           >
-            {wide
-              ? groups.map(renderRow)
-              : rows.map((row) => (
-                  <div
-                    key={row.key}
-                    className="inbox-virtual-row"
-                    data-index={row.index}
-                    ref={list.measureElement}
-                    style={{ transform: "translateY(" + row.start + "px)" }}
-                  >
-                    {renderRow(groups[row.index])}
-                  </div>
-                ))}
+            {groups.map(renderRow)}
           </div>
         )}
       </div>
@@ -455,7 +401,7 @@ function ActivityInbox({ wide }: { wide: boolean }) {
           go={go}
           top={() => {
             if (start > 1) resetInbox(filter);
-            else list.scrollToOffset(0);
+            else scroll.current?.scrollTo(0, 0);
           }}
         />
       )}

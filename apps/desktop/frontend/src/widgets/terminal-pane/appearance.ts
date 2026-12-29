@@ -71,7 +71,8 @@ export function applyTerminalAppearance(
           ? terminalThemes.tangoLight
           : appTerminalThemes[appTheme];
   const theme = { ...base, ...colors, overviewRulerBorder: "transparent" };
-  if (s.terminalTheme === "match" && selected === "soviff") {
+  const matchesApp = s.terminalTheme === "match" && selected === "soviff";
+  if (matchesApp) {
     const styles = getComputedStyle(document.documentElement);
     const background = styles.getPropertyValue("--terminal-background").trim();
     const foreground = styles.getPropertyValue("--foreground").trim();
@@ -98,6 +99,10 @@ export function applyTerminalAppearance(
   ) {
     term.options.theme = theme;
   }
+  const thumb = (custom: string | undefined, strength: number) =>
+    custom ?? (matchesApp ? "" : `color-mix(in srgb, ${theme.foreground} ${strength}%, transparent)`);
+  host.style.setProperty("--scrollbar-thumb", thumb(colors.scrollbarSliderBackground, 32));
+  host.style.setProperty("--scrollbar-thumb-hover", thumb(colors.scrollbarSliderHoverBackground, 52));
   host.style.backgroundColor = theme.background;
   term.options.minimumContrastRatio =
     s.terminalMinimumContrast ||

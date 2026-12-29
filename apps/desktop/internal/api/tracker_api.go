@@ -41,8 +41,6 @@ func trackerRoute(ctx context.Context, route string, r Request) (any, error) {
 			rows[i].ProjectID = provider
 		}
 		return rows, err
-	case "hosted/comments":
-		return j.Comments(ctx, r.ID)
 	case "hosted/options":
 		return j.Options(ctx, r.EntityID, r.ID)
 	case "hosted/create-issue":

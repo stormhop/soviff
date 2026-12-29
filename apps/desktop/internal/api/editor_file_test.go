@@ -161,3 +161,72 @@ func TestEditorFileMediaAndRawServe(t *testing.T) {
 		t.Fatalf("expected range body 2345, got %q", rec.Body.String())
 	}
 }
+
+func TestEditorConflictSections(t *testing.T) {
+	r := repo(t)
+	run(t, r, "switch", "-c", "incoming")
+	write(t, r, "grooming.md", "incoming\n")
+	write(t, r, "hello.go", "incoming modification\n")
+	run(t, r, "add", "-A")
+	run(t, r, "commit", "-m", "Incoming")
+	run(t, r, "switch", "main")
+	run(t, r, "rm", "hello.go")
+	write(t, r, "grooming.md", "current\n")
+	run(t, r, "add", "-A")
+	run(t, r, "commit", "-m", "Current")
+	if _, err := git(r, "merge", "incoming"); err == nil {
+		t.Fatal("expected conflicts")
+	}
+
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Harness: h, Store: h.store}
+	project, err := a.workspaceRoute("project/add", Request{Query: Query{Path: r}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := h.workspaceList(project.(model.Project).ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := readText(t, r, "grooming.md")
+	for _, tc := range []struct{ entity, path, left, right string }{
+		{"diff:unstaged", "grooming.md", "current\n", marked},
+		{"diff:staged", "grooming.md", "current\n", "current\n"},
+		{"diff:unstaged", "hello.go", "incoming modification\n", "incoming modification\n"},
+	} {
+		result, err := a.editorDiff(t.Context(), ws[0], "diff/section", Request{EntityID: tc.entity, Query: Query{Path: tc.path}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		section := result.(map[string]editorFile)
+		if section["original"].Content != tc.left || section["modified"].Content != tc.right {
+			t.Fatalf("%s %s: %+v", tc.entity, tc.path, section)
+		}
+	}
+	q := Query{Repo: r, Mode: "unstaged", Path: "grooming.md"}
+	preview, err := IndexPreview(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ChangeIndex(q, preview.Hash, nil); err == nil || err.Error() != "Remove the remaining conflict markers before marking this file as resolved" {
+		t.Fatalf("expected markers to block staging, got %v", err)
+	}
+	write(t, r, q.Path, "combined\n")
+	preview, err = IndexPreview(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := Request{Query: q, ExpectedMtime: "stale"}
+	req.Hash = preview.Hash
+	if _, err = a.updateIndexWithUndo(req, checkoutVersion{}); err != errEditorConflict {
+		t.Fatalf("expected a stale resolution to fail, got %v", err)
+	}
+	if err := ChangeIndex(q, preview.Hash, nil); err != nil {
+		t.Fatal(err)
+	}
+	if run(t, r, "show", ":grooming.md") != "combined" || run(t, r, "ls-files", "-u", "--", q.Path) != "" ||
+		run(t, r, "ls-files", "-u", "--", "hello.go") == "" {
+		t.Fatal("expected only the reviewed file to be resolved")
+	}
+}

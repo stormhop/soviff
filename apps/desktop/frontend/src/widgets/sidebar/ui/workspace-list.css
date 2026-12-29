@@ -120,8 +120,7 @@
   overflow-y: auto;
   flex: 1;
   min-height: 0;
-  scrollbar-width: thin;
-  scrollbar-gutter: auto;
+  scrollbar-gutter: stable;
   scroll-padding-block-start: 38px;
   overscroll-behavior: none;
   overflow-anchor: none;
@@ -236,6 +235,7 @@
   max-height: 60%;
   padding: 6px;
   overflow-y: auto;
+  overscroll-behavior: none;
   border: 1px solid var(--workspace-outline);
   border-radius: var(--radius-panel);
   background: var(--popover);

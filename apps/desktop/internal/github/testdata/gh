@@ -2,9 +2,10 @@
 case "$1 $2" in
  "api graphql")
  if [ "$RATE_LIMIT" = true ];then echo 'API rate limit exceeded' >&2;exit 1;fi
- case "$*" in *TaskReviews*) cat "$FIXTURES/task-reviews.json";; *mutation*) echo '{}';; *'If-None-Match:'*) printf 'HTTP/1.1 304 Not Modified\r\n\r\n';; *) printf 'HTTP/1.1 200 OK\r\nETag: "abc"\r\n\r\n';cat "$FIXTURES/reviews.json";; esac;;
+ case "$*" in *'issue(number'*) echo '{"data":{"repository":{"issue":{"id":"I_19","comments":{"totalCount":1,"nodes":[{"id":"IC_1","body":"Ready for review","createdAt":"2026-12-01T10:00:00Z","author":{"login":"sam"}}]}}}}}';; *TaskReviews*) cat "$FIXTURES/task-reviews.json";; *mutation*) echo '{}';; *'If-None-Match:'*) printf 'HTTP/1.1 304 Not Modified\r\n\r\n';; *) printf 'HTTP/1.1 200 OK\r\nETag: "abc"\r\n\r\n';cat "$FIXTURES/reviews.json";; esac;;
  "api search/issues"*) cat "$FIXTURES/tasks.json";;
  "api repos/example/notebook/pulls/42/files"*) printf '%s\n' '[{"filename":"review.go","status":"modified","patch":"@@ -8,2 +8,3 @@\n-return nil\n+if empty() { return nil }\n matches := search(q)\n+return matches"}]';;
+ "api repos/example/notebook/issues/19") echo '{"title":"Search across task sources","body":"Support searching across connected **task sources**.","html_url":"https://github.com/example/notebook/issues/19","state":"open","created_at":"2026-12-01T09:00:00Z"}';;
  "api repos/"*) echo '[{"body":"Ready for review","user":{"login":"sam"}}]';;
  "run view") echo 'TestSearch failed: empty result';;
  "pr create"|"issue create") echo https://github.com/example/notebook/pull/42;;

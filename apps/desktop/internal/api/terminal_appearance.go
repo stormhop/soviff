@@ -6,7 +6,6 @@ import (
 	"gopkg.in/yaml.v3"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,36 +16,20 @@ var colorHex = regexp.MustCompile("^(?:#|0x)?([a-fA-F0-9]{6})$")
 
 func terminalColors(format, text string) (map[string]string, error) {
 	if format == "ghostty" && text == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, err
+		theme, err := readGhosttyAppearance("dark")
+		if err == nil && len(theme.Colors) == 0 {
+			err = errors.New("No terminal colors found")
 		}
-		var b []byte
-		for _, dir := range []string{
-			filepath.Join(home, ".config", "ghostty"),
-			filepath.Join(home, "Library", "Application Support", "com.mitchellh.ghostty"),
-		} {
-			b, err = os.ReadFile(filepath.Join(dir, "config.ghostty"))
-			if os.IsNotExist(err) {
-				b, err = os.ReadFile(filepath.Join(dir, "config"))
-			}
-			if !os.IsNotExist(err) {
-				break
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
-		text = string(b)
+		return theme.Colors, err
 	}
 	colors := map[string]string{}
 	add := func(k, v string) {
-		match := colorHex.FindStringSubmatch(strings.TrimSpace(v))
+		match := colorHex.FindStringSubmatch(strings.Trim(strings.TrimSpace(v), "\"'"))
 		if match != nil {
 			colors[k] = "#" + match[1]
 		}
 	}
-	names := map[string]string{"background": "background", "foreground": "foreground", "cursor": "cursor", "cursor-color": "cursor", "cursor_text_color": "cursorAccent", "selection_background": "selectionBackground", "selection_foreground": "selectionForeground", "selection-background": "selectionBackground", "selection-foreground": "selectionForeground"}
+	names := map[string]string{"background": "background", "foreground": "foreground", "cursor": "cursor", "cursor-color": "cursor", "cursor-text": "cursorAccent", "cursor_text_color": "cursorAccent", "selection_background": "selectionBackground", "selection_foreground": "selectionForeground", "selection-background": "selectionBackground", "selection-foreground": "selectionForeground"}
 	if format == "warp" || format == "yaml" {
 		var data map[string]any
 		if err := yaml.Unmarshal([]byte(text), &data); err != nil {

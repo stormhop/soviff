@@ -87,6 +87,15 @@ describe("diff tab after a change outside the Git panel", () => {
     expect(lookups()).toEqual([]);
   });
 
+  it("switches an open staged diff to the editable conflict even when Git lists both sides", async () => {
+    const tab = openTab(fileDiffEntity("diff:staged", "a.ts"));
+    const git = { ...snapshot("h1", ["a.ts"], ["a.ts"]), conflictFiles: { "a.ts": { kind: "AA", missing: false } } };
+    await followFile(tab, "/repo", git, false, () => false);
+    expect(entityOf(tab.id)).toBe(fileDiffEntity("diff:unstaged", "a.ts"));
+    await follow(tab, snapshot("h1", ["a.ts"], []));
+    expect(entityOf(tab.id)).toBe(fileDiffEntity("diff:staged", "a.ts"));
+  });
+
   it.each(["diff:unstaged", "diff:staged", "diff:working"])("opens the commit that took the file from %s", async (scope) => {
     const tab = openTab(fileDiffEntity(scope, "a.ts"));
     await follow(tab, scope === "diff:unstaged" ? snapshot("h1", [], ["a.ts"]) : snapshot("h1", ["a.ts"], []));

@@ -44,7 +44,7 @@ func TestActivityPageKeepsSnapshotBoundaryAndReadsFullServiceHistory(t *testing.
 		t.Fatalf("legacy length=%d err=%v", len(legacy), err)
 	}
 	start = time.Now()
-	page, err := db.ActivityPage(ActivityPageRequest{Page: 1, Limit: 20, Source: "Jira"})
+	page, err := db.ActivityPage(ActivityPageRequest{Page: 1, Limit: 20, Sources: []string{"Jira"}})
 	pageDuration := time.Since(start)
 	if err != nil || len(page.Items) != 20 || page.Total != 10000 || page.Unread != 10000 || page.Anchor == "" || page.Items[0].ID != "jira:09999" {
 		t.Fatalf("page=%+v err=%v", page, err)
@@ -56,25 +56,50 @@ func TestActivityPageKeepsSnapshotBoundaryAndReadsFullServiceHistory(t *testing.
 		t.Fatalf("summary=%+v err=%v", summary, err)
 	}
 	start = time.Now()
-	second, err := db.ActivityPage(ActivityPageRequest{Page: 2, Limit: 20, Source: "Jira", Anchor: page.Anchor})
+	second, err := db.ActivityPage(ActivityPageRequest{Page: 2, Limit: 20, Sources: []string{"Jira"}, Anchor: page.Anchor})
 	if err != nil || len(second.Items) != 20 || second.Items[0].ID == page.Items[19].ID {
 		t.Fatalf("second=%+v err=%v", second, err)
 	}
 	if _, err := db.db.Exec(`INSERT INTO service_activity(id,space_id,service,account_id,project_id,kind,context,item,actor,title,body,url,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, "jira:new", "space", "Jira", "account", "APP", "service.status", "APP", "APP-1", "Ada", "New issue", "Status changed", "", time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC).Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
-	third, err := db.ActivityPage(ActivityPageRequest{Page: 3, Limit: 20, Source: "Jira", Anchor: page.Anchor})
+	third, err := db.ActivityPage(ActivityPageRequest{Page: 3, Limit: 20, Sources: []string{"Jira"}, Anchor: page.Anchor})
 	if err != nil || third.NewCount != 1 || third.Total != 10000 {
 		t.Fatalf("third=%+v err=%v", third, err)
 	}
 	if _, err := db.db.Exec(`DELETE FROM service_activity WHERE id='jira:09999'`); err != nil {
 		t.Fatal(err)
 	}
-	fourth, err := db.ActivityPage(ActivityPageRequest{Page: 1, Limit: 20, Source: "Jira", Anchor: page.Anchor})
+	fourth, err := db.ActivityPage(ActivityPageRequest{Page: 1, Limit: 20, Sources: []string{"Jira"}, Anchor: page.Anchor})
 	if err != nil || fourth.Anchor != page.Anchor || fourth.Total != 9999 {
 		t.Fatalf("fourth=%+v err=%v", fourth, err)
 	}
 	t.Logf("10k insert=%s legacy list(500)=%s paged first 20=%s summary=%s", before, legacyDuration, pageDuration, summaryDuration)
+}
+
+func TestActivityPageCombinesSources(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.db.Exec(`INSERT INTO activity(id,kind,title,body,created_at) VALUES('agent','completed','Agent','','2026-12-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, service := range []string{"Jira", "GitLab", "GitHub"} {
+		if _, err := db.db.Exec(`INSERT INTO service_activity(id,space_id,service,account_id,project_id,kind,context,item,actor,title,body,url,created_at) VALUES(?,'s',?,'a','p','service.comment','P','1','Ada','Event','','','2026-12-02T00:00:00Z')`, service, service); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, test := range []struct {
+		sources []string
+		want    int
+	}{{nil, 4}, {[]string{"Agents"}, 1}, {[]string{"Jira", "GitHub"}, 2}, {[]string{"Agents", "GitLab"}, 2}, {[]string{"Agents", "Jira", "GitLab", "GitHub"}, 4}} {
+		page, err := db.ActivityPage(ActivityPageRequest{Sources: test.sources})
+		if err != nil || page.Total != test.want || page.Unread != test.want || len(page.Items) != test.want {
+			t.Fatalf("sources=%v page=%+v err=%v", test.sources, page, err)
+		}
+	}
 }
 
 func TestActivityPageReadVersionsRestoreAndRelated(t *testing.T) {
@@ -165,7 +190,7 @@ func TestActivityPageMixedTenThousandAgentRowsAndServiceRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	started := time.Now()
-	page, err := db.ActivityPage(ActivityPageRequest{Page: 1, Limit: 20, Source: "All"})
+	page, err := db.ActivityPage(ActivityPageRequest{Page: 1, Limit: 20})
 	elapsed := time.Since(started)
 	if err != nil || page.Total != 10002 || len(page.Items) != 20 || page.Items[0].ID != "jira:1" {
 		t.Fatalf("page=%+v err=%v", page, err)

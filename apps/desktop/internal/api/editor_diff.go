@@ -78,6 +78,32 @@ func (a *API) diffQuery(w model.Workspace, entity string) (Query, error) {
 	return q, nil
 }
 
+func indexDiffObject(ctx context.Context, repo, path string) (string, bool, error) {
+	entries, err := gitWithContext(ctx, 8*time.Second, repo, "ls-files", "--stage", "-z", "--", path)
+	if err != nil {
+		return "", false, err
+	}
+	var stages [4]struct{ mode, oid string }
+	for entry := range strings.SplitSeq(entries, "\x00") {
+		meta, name, ok := strings.Cut(entry, "\t")
+		if !ok || name != path {
+			continue
+		}
+		fields := strings.Fields(meta)
+		if len(fields) != 3 || len(fields[2]) != 1 || fields[2][0] < '0' || fields[2][0] > '3' {
+			return "", false, errors.New("Git returned an invalid index entry")
+		}
+		stage := &stages[fields[2][0]-'0']
+		stage.mode, stage.oid = fields[0], fields[1]
+	}
+	for _, i := range []int{0, 2, 3, 1} {
+		if stages[i].oid != "" {
+			return stages[i].oid, stages[i].mode == "160000", nil
+		}
+	}
+	return "", false, nil
+}
+
 func (a *API) editorDiff(ctx context.Context, w model.Workspace, route string, r Request) (any, error) {
 	if route == "diff/prepare" {
 		db := a.Harness.DB()
@@ -171,7 +197,19 @@ func (a *API) editorDiff(ctx context.Context, w model.Workspace, route string, r
 	}
 	blob := func(rev, path string) (editorFile, error) {
 		data, e := gitCommandLimit(ctx, 8*time.Second, w.Path, nil, nil, 64<<20, "cat-file", "blob", rev+":"+path)
-		if e != nil {
+		if e != nil && rev == "" {
+			oid, link, err := indexDiffObject(ctx, w.Path, path)
+			if err != nil {
+				return editorFile{}, err
+			}
+			if oid == "" {
+				return decodeEditorFile(nil), nil
+			}
+			if link {
+				return gitlinkContent(oid), nil
+			}
+			data, e = gitCommandLimit(ctx, 8*time.Second, w.Path, nil, nil, 64<<20, "cat-file", "blob", oid)
+		} else if e != nil {
 			if oid := gitlinkOID(w.Path, rev, path); oid != "" {
 				return gitlinkContent(oid), nil
 			}

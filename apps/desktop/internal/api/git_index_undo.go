@@ -50,7 +50,7 @@ func (a *API) updateIndexWithUndo(req Request, version checkoutVersion) (map[str
 	if err != nil {
 		return nil, err
 	}
-	if err = updateReviewedIndex(req.Query, req.Hash, req.HunkIndex, preview, file, patch); err != nil {
+	if err = updateReviewedIndex(req.Query, req.Hash, req.HunkIndex, preview, file, patch, req.ExpectedMtime); err != nil {
 		return nil, err
 	}
 	after, err := indexEntries(req.Repo, paths)

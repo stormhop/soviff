@@ -109,9 +109,16 @@ async function run() {
     await page.route("**/api/hosted/inbox/issues", (route) => {
       const req = route.request().postDataJSON();
       calls.push(req);
-      const rows = [
+      return route.fulfill({ json: issues(req.provider) });
+    });
+    await page.route("**/api/hosted/inbox/issue", (route) => {
+      const req = route.request().postDataJSON();
+      return route.fulfill({ json: issues(req.provider).find((row) => row.number === req.offset) });
+    });
+    function issues(provider) {
+      return [
         {
-          provider: req.provider,
+          provider,
           projectId: "",
           repo: "stormhop/kurlo",
           number: 87,
@@ -120,7 +127,7 @@ async function run() {
           state: "open",
           title: "Наследование скриптов в коллекции",
           body,
-          url: `https://${req.provider === "GitLab" ? "gitlab.com" : "github.com"}/stormhop/kurlo/issues/87`,
+          url: `https://${provider === "GitLab" ? "gitlab.com" : "github.com"}/stormhop/kurlo/issues/87`,
           updated: "2026-12-11T12:00:00Z",
           labels: ["bug", "collections", "scripts"],
           labelColors: { bug: "d73a4a", collections: "0075ca", scripts: "8957e5" },
@@ -128,7 +135,7 @@ async function run() {
           author: "maria",
         },
         {
-          provider: req.provider,
+          provider,
           projectId: "",
           repo: "stormhop/kurlo",
           number: 88,
@@ -137,17 +144,18 @@ async function run() {
           state: "closed",
           title: "Задача без описания",
           body: "",
-          url: `https://${req.provider === "GitLab" ? "gitlab.com" : "github.com"}/stormhop/kurlo/issues/88`,
+          url: `https://${provider === "GitLab" ? "gitlab.com" : "github.com"}/stormhop/kurlo/issues/88`,
           updated: "2026-12-11T11:00:00Z",
           labels: [],
           assignees: [],
           author: "alex",
         },
       ];
-      return route.fulfill({ json: rows });
-    });
+    }
     let failGitLabComments = true;
-    await page.route("**/api/hosted/inbox/comments", (route) => {
+    const reactions = { "": [{ name: "HEART", count: 2, mine: false }], maria: [], alex: [{ name: "EYES", count: 1, mine: true }] };
+    const note = (id, body, created) => ({ id, author: id, body, created, reactions: reactions[id] });
+    await page.route("**/api/hosted/inbox/issue/discussion", (route) => {
       const req = route.request().postDataJSON();
       calls.push(req);
       if (req.provider === "GitLab" && failGitLabComments) {
@@ -155,22 +163,26 @@ async function run() {
         return route.fulfill({ status: 503, json: { error: "Comments unavailable" } });
       }
       return route.fulfill({
-        json:
-          req.offset === 88
-            ? []
-            : [
-                {
-                  body: "Проверил на коллекции с несколькими вложенными папками.",
-                  user: { login: "maria" },
-                  created_at: "2026-12-10T10:00:00Z",
-                },
-                {
-                  body: "Добавил архив с минимальным примером.",
-                  user: { login: "alex" },
-                  created_at: "2026-12-11T10:00:00Z",
-                },
-              ],
+        json: {
+          reactions: reactions[""],
+          comments:
+            req.offset === 88
+              ? []
+              : [
+                  note("maria", "Проверил на коллекции с несколькими вложенными папками.", "2026-12-10T10:00:00Z"),
+                  note("alex", "Добавил архив с минимальным примером.", "2026-12-11T10:00:00Z"),
+                ],
+        },
       });
+    });
+    await page.route("**/api/hosted/inbox/issue/react", (route) => {
+      const { id, action, text } = route.request().postDataJSON();
+      calls.push({ react: [id, action, text] });
+      const list = reactions[id].filter((item) => item.name !== text);
+      const current = reactions[id].find((item) => item.name === text)?.count ?? 0;
+      const count = current + (action === "add" ? 1 : -1);
+      reactions[id] = count ? [...list, { name: text, count, mine: action === "add" }] : list;
+      return route.fulfill({ json: reactions[id] });
     });
     await page.request.post(preview.url + "/api/settings/set", { data: { patch: { uiLanguage: language } } });
     await connectSpaces(preview.url, { GitHub: "personal", GitLab: "work" });
@@ -181,31 +193,41 @@ async function run() {
       .filter({ hasText: /^Issues$/ })
       .click();
 
-    await page.getByText("Наследование скриптов в коллекции").first().click();
-    const dialog = page.locator(".task-issue");
+    const row = page.locator(".issue-rows [role=button]").filter({ hasText: "Наследование скриптов в коллекции" });
+    await row.click();
+    const dialog = page.locator(".issue-detail");
     await dialog.waitFor();
-    await dialog.locator(".task-issue-markdown table").waitFor({ state: "attached" });
+    assert.match(page.url(), /screen=issue&source=GitHub&repo=stormhop%2Fkurlo&number=87/);
+    assert.equal(await page.getByRole("dialog").count(), 0, "an issue opens as a page");
+    await dialog.locator(".issue-description table").waitFor({ state: "attached" });
     await dialog.getByRole("checkbox").waitFor();
     assert.equal(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
-    assert((await dialog.locator(".task-issue-markdown pre").count()) >= 2);
-    assert((await dialog.locator(".task-issue-markdown h3").count()) >= 2);
-    assert((await dialog.locator(".task-issue-markdown table").count()) === 1);
+    assert((await dialog.locator(".issue-description pre").count()) >= 2);
+    assert((await dialog.locator(".issue-description h3").count()) >= 2);
     assert.equal(await dialog.getByRole("checkbox").count(), 1);
     await dialog.getByRole("link", { name: "Func-Inherit-Test.zip" }).waitFor();
     for (const heading of ["Шаги для воспроизведения", "Ожидаемый результат", "Proposed solution"]) {
-      await dialog.locator(".task-issue-outline").getByRole("button", { name: heading }).click();
-      await page.waitForFunction(() => document.querySelector(".task-issue-scroll")?.scrollTop > 0);
+      await dialog.locator(".issue-outline").getByRole("button", { name: heading }).click();
+      await page.waitForFunction(() => document.querySelector(".issue-detail .review-scroll")?.scrollTop > 0);
     }
-    await dialog.locator(".task-issue-scroll").evaluate((el) => (el.scrollTop = 0));
-    const originalWidth = await dialog.evaluate((el) => el.offsetWidth);
-    await dialog.getByRole("button", { name: /^Expand$|^Развернуть$/ }).click();
-    await page.waitForFunction(
-      (width) => document.querySelector(".task-issue")?.offsetWidth > width, originalWidth,
-    );
-    await dialog.getByRole("button", { name: /^Collapse$|^Свернуть$/ }).click();
-    await page.waitForFunction(
-      (width) => document.querySelector(".task-issue")?.offsetWidth === width, originalWidth,
-    );
+    await dialog.locator(".review-scroll").evaluate((el) => (el.scrollTop = 0));
+    const own = dialog.locator(".issue-description .pull-reactions");
+    const heart = own.locator('.gl-reaction[data-reaction="HEART"]');
+    assert.match(await heart.innerText(), /2$/);
+    assert.equal(await heart.getAttribute("aria-pressed"), "false");
+    await heart.click();
+    await own.locator('.gl-reaction[data-reaction="HEART"][aria-pressed="true"]').filter({ hasText: "3" }).waitFor();
+    await heart.click();
+    await own.locator('.gl-reaction[data-reaction="HEART"][aria-pressed="false"]').filter({ hasText: "2" }).waitFor();
+    const comment = dialog.locator('[data-comment="maria"]');
+    await comment.getByRole("button", { name: "Add reaction" }).click();
+    await page.locator('.gl-reaction-menu [data-reaction="ROCKET"]').click();
+    await comment.locator('.gl-reaction[data-reaction="ROCKET"][aria-pressed="true"]').filter({ hasText: "1" }).waitFor();
+    await dialog.locator('[data-comment="alex"] .gl-reaction[data-reaction="EYES"]').click();
+    await dialog.locator('[data-comment="alex"] .gl-reaction').waitFor({ state: "detached" });
+    assert.deepEqual(calls.filter((call) => call.react).map((call) => call.react), [
+      ["", "add", "HEART"], ["", "remove", "HEART"], ["maria", "add", "ROCKET"], ["alex", "remove", "EYES"],
+    ]);
     const block = dialog.locator(".task-issue-code").first();
     const wrap = block.getByRole("button", { name: /Wrap long lines|Переносить длинные строки/ });
     const codeOverflows = () => block.locator("pre").evaluate((el) => el.scrollWidth > el.clientWidth + 1);
@@ -222,13 +244,10 @@ async function run() {
       const overflow = await dialog.evaluate((el) => ({
         dialog: el.scrollWidth <= el.clientWidth + 1,
         content:
-          el.querySelector(".task-issue-scroll").scrollWidth <=
-          el.querySelector(".task-issue-scroll").clientWidth + 1,
-        footer:
-          el.querySelector(".task-issue-footer").scrollWidth <=
-          el.querySelector(".task-issue-footer").clientWidth + 1,
+          el.querySelector(".review-scroll").scrollWidth <=
+          el.querySelector(".review-scroll").clientWidth + 1,
       }));
-      assert.deepEqual(overflow, { dialog: true, content: true, footer: true });
+      assert.deepEqual(overflow, { dialog: true, content: true });
       await page.mouse.move(0, 0);
 
       if (!process.env.TASK_SHOTS) return;
@@ -243,11 +262,11 @@ async function run() {
     };
     if (process.env.TASK_SHOTS) await copyCode.waitFor();
     await screenshot("wide-top", 1440);
-    await dialog.locator(".task-issue-scroll").evaluate((el) => (el.scrollTop = 0));
-    const header = dialog.locator(".task-issue-header");
+    await dialog.locator(".review-scroll").evaluate((el) => (el.scrollTop = 0));
+    const header = dialog.locator(".review-heading");
     await header.getByRole("button", { name: /Copy URL|Копировать URL/ }).waitFor();
     await dialog
-      .locator(".task-issue-markdown button")
+      .locator(".issue-description .task-issue-markdown button")
       .filter({ has: page.locator("svg") })
       .first()
       .waitFor();
@@ -255,24 +274,21 @@ async function run() {
     await screenshot("compact", 520);
     await page.setViewportSize({ width: 1440, height: 900 });
     await dialog
-      .locator(".task-issue-outline")
+      .locator(".issue-outline")
       .getByRole("button", { name: "Шаги для воспроизведения" })
       .click();
     await dialog
-      .locator('.task-issue-outline [aria-current="location"]')
+      .locator('.issue-outline [aria-current="location"]')
       .filter({ hasText: "Шаги для воспроизведения" })
       .waitFor();
     await screenshot("middle", 1440);
-    const scroll = dialog.locator(".task-issue-scroll");
+    const scroll = dialog.locator(".review-scroll");
     await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight));
     await screenshot("wide-bottom", 1440);
     await page.setViewportSize({ width: 720, height: 760 });
     await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight));
     await screenshot("narrow-bottom", 720);
-    const footer = dialog.locator(".task-issue-footer");
-    await footer.getByRole("button", { name: /Open in browser|Открыть в браузере/ }).waitFor();
-    await footer.getByRole("button", { name: "Chat", exact: true }).waitFor();
-    assert.equal(await footer.getByRole("button", { name: /workspace/i }).count(), 0);
+    await header.getByRole("button", { name: "Chat", exact: true }).waitFor();
     await header.getByRole("button", { name: /Copy URL|Копировать URL/ }).click();
     assert.match(await page.evaluate(() => window.__copiedText), /github.com\/stormhop\/kurlo\/issues\/87/);
     await Promise.all([
@@ -286,11 +302,25 @@ async function run() {
     );
     await Promise.all([
       page.waitForResponse("**/api/terminal/open-link"),
-      footer.getByRole("button", { name: /Open in browser|Открыть в браузере/ }).click(),
+      header.getByRole("button", { name: "Open #87 in GitHub" }).click(),
     ]);
     assert(calls.some((call) => call.action === "open-link" && /issues\/87/.test(call.text)));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.reload();
+    await dialog.getByRole("heading", { name: /Наследование скриптов/ }).waitFor();
+    await header.getByRole("button", { name: "Back", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    await row.waitFor();
+    const search = page.getByRole("textbox", { name: /Search issues/ }).or(page.locator(".gl-search input")).first();
+    await search.fill("Наследование");
+    await page.waitForResponse("**/api/hosted/inbox/issues");
+    await row.click();
+    await dialog.waitFor();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
+    assert.equal(await search.inputValue(), "Наследование", "the list keeps its search after Back");
+    await page.waitForFunction(() => document.activeElement?.textContent.includes("Наследование скриптов"));
+    await search.fill("");
     await chooseSource(page, "gitlab-issues");
     await page.getByText("Наследование скриптов в коллекции").first().click();
     await dialog.getByRole("alert").filter({ hasText: "Comments unavailable" }).waitFor();
@@ -303,19 +333,15 @@ async function run() {
     await chooseSource(page, "github");
     await page.locator('[data-slot="toggle-group-item"]').filter({ hasText: /^Issues$/ }).click();
     await page.getByText("Задача без описания").click();
-    const emptyDialog = page.locator(".task-issue");
+    const emptyDialog = page.locator(".issue-detail");
     await emptyDialog.waitFor();
     await emptyDialog.getByText(/Описание не добавлено|No description provided/).waitFor();
     await emptyDialog
-      .locator(".task-issue-header")
+      .locator(".review-heading")
       .getByText("Closed", { exact: true })
       .waitFor();
     await screenshot("empty", 1440);
     await emptyDialog.getByText(/Комментариев пока нет|No comments/).waitFor();
-    assert.equal(
-      await emptyDialog.locator(".task-issue-footer").evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
-      true,
-    );
     await page.keyboard.press("Escape");
     assert.deepEqual(errors, []);
     console.log("GitHub and GitLab issue detail passed");

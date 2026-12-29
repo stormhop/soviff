@@ -239,6 +239,9 @@ class Pane {
     if (!data || !this.running || this.disposed) return;
     terminalTransport.sendInput(this.id, data);
   }
+  discardPendingInput() {
+    terminalTransport.discardPendingInput(this.id);
+  }
   setVisible(visible: boolean) {
     if (this.disposed) return;
     const changed = this.visible !== visible;
@@ -397,7 +400,7 @@ class Pane {
       if (dims.cols !== this.lastCols || dims.rows !== this.lastRows) {
         this.lastCols = dims.cols;
         this.lastRows = dims.rows;
-        if (this.running) {
+        if (this.running && this.connected) {
           terminalTransport.sendResize(this.id, dims.cols, dims.rows);
         }
       }

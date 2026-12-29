@@ -30,6 +30,15 @@
   --workspace-solid: #4a628d;
   --workspace-active: #dee1e9;
   --workspace-hover: #e6e9f1;
+  --hue-red: #af2e2b;
+  --hue-green: #0d6f3b;
+  --hue-amber: #82590e;
+  --hue-blue: #2956a2;
+  --hue-purple: #6a50a0;
+  --hue-orange: #9f4418;
+  --hue-syntax-keyword: #0000ff;
+  --hue-syntax-number: #098658;
+  --hue-syntax-function: #795e26;
 }
 
 .dark,
@@ -46,26 +55,44 @@
   --workspace-hint: #a39b90;
   --workspace-accent: #90beaf;
   --workspace-solid: #7eac9f;
-  --workspace-active: #34322f;
-  --workspace-hover: #2b2926;
+  --workspace-active: #383531;
+  --workspace-hover: #2e2c28;
+  --hue-red: #e08585;
+  --hue-green: #77ba94;
+  --hue-amber: #d1ab70;
+  --hue-blue: #7d9ed8;
+  --hue-purple: #a594dd;
+  --hue-orange: #da9670;
+  --hue-syntax-keyword: #569cd6;
+  --hue-syntax-number: #b5cea8;
+  --hue-syntax-function: #dcdcaa;
 }
 
-.dark[data-theme="catppuccin-mocha"],
+:root[data-theme="catppuccin-mocha"],
 [data-scheme="catppuccin-mocha"] {
   --workspace-rail: #161721;
   --workspace-side: #191a26;
   --workspace-body: #1e1e2e;
-  --workspace-card: #272737;
+  --workspace-card: #242435;
   --workspace-line: #303042;
-  --workspace-subline: #292b3a;
+  --workspace-subline: #2b2d3d;
   --workspace-outline: #3c3f52;
   --workspace-ink: #cdd6f4;
   --workspace-sub: #afb4cc;
   --workspace-hint: #999fb9;
   --workspace-accent: #b0c0e0;
   --workspace-solid: #a1b4db;
-  --workspace-active: #323445;
-  --workspace-hover: #292b3c;
+  --workspace-active: #35374a;
+  --workspace-hover: #2c2e40;
+  --hue-red: #ee8fa9;
+  --hue-green: #a6e3a1;
+  --hue-amber: #f7e2b4;
+  --hue-blue: #8db4f5;
+  --hue-purple: #caa8f2;
+  --hue-orange: #f6b58c;
+  --hue-syntax-keyword: #f5c2e7;
+  --hue-syntax-number: #94e2d5;
+  --hue-syntax-function: #89b4fa;
 }
 
 :root[data-theme="github-light"],
@@ -80,20 +107,16 @@
   --workspace-ink: #1f2328;
   --workspace-sub: #424a53;
   --workspace-hint: #59636e;
-  --workspace-accent: #4169a1;
+  --workspace-accent: #3c639a;
   --workspace-solid: #466fab;
-  --workspace-active: #e4e8eb;
-  --workspace-hover: #ecf0f3;
-}
-
-:root[data-theme="github-light"] {
-  --hue-muted: var(--workspace-hint);
-  --hue-red: #bb4946;
-  --hue-green: #3c7947;
-  --hue-amber: #8b6834;
-  --hue-blue: #3369b4;
-  --hue-purple: #7657be;
-  --hue-orange: #a65935;
+  --workspace-active: #dde2e7;
+  --workspace-hover: #e8ecf0;
+  --hue-red: #b91d28;
+  --hue-green: #00702a;
+  --hue-amber: #865901;
+  --hue-blue: #075dc3;
+  --hue-purple: #7244c5;
+  --hue-orange: #a54200;
   --hue-syntax-keyword: #0969da;
   --hue-syntax-number: #953800;
   --hue-syntax-function: #814fdd;
@@ -115,16 +138,12 @@
   --workspace-solid: #7c5eb9;
   --workspace-active: #ced2da;
   --workspace-hover: #d6dae2;
-}
-
-:root[data-theme="catppuccin-latte"] {
-  --hue-muted: var(--workspace-hint);
-  --hue-red: #a43941;
-  --hue-green: #3e6a35;
-  --hue-amber: #915330;
-  --hue-blue: #335eb3;
-  --hue-purple: #6c47ad;
-  --hue-orange: #9b5230;
+  --hue-red: #ac002b;
+  --hue-green: #186800;
+  --hue-amber: #7d5000;
+  --hue-blue: #094ccc;
+  --hue-purple: #7328ce;
+  --hue-orange: #9b3800;
   --hue-syntax-keyword: #0a54e8;
   --hue-syntax-number: #aa3f01;
   --hue-syntax-function: #7f2bee;
@@ -146,16 +165,12 @@
   --workspace-solid: #416086;
   --workspace-active: #dcdacf;
   --workspace-hover: #e4e2d7;
-}
-
-:root[data-theme="flexoki-paper"] {
-  --hue-muted: var(--workspace-hint);
-  --hue-red: #9d453d;
-  --hue-green: #505f2b;
-  --hue-amber: #955434;
-  --hue-blue: #376092;
-  --hue-purple: #5b498a;
-  --hue-orange: #955434;
+  --hue-red: #a9362e;
+  --hue-green: #3d6b08;
+  --hue-amber: #795b00;
+  --hue-blue: #285fa0;
+  --hue-purple: #5d4398;
+  --hue-orange: #a04205;
   --hue-syntax-keyword: #205ea6;
   --hue-syntax-number: #5e409d;
   --hue-syntax-function: #5e409d;
@@ -177,16 +192,12 @@
   --workspace-solid: #8eb5dc;
   --workspace-active: #404750;
   --workspace-hover: #373e47;
-}
-
-:root[data-theme="github-dimmed"] {
-  --hue-muted: var(--workspace-hint);
-  --hue-red: #df837a;
-  --hue-green: #81be81;
-  --hue-amber: #cfad69;
-  --hue-blue: #82b5ea;
-  --hue-purple: #b89edf;
-  --hue-orange: #e5a572;
+  --hue-red: #f57b72;
+  --hue-green: #5fb361;
+  --hue-amber: #d7ab4d;
+  --hue-blue: #61a3f6;
+  --hue-purple: #b68df2;
+  --hue-orange: #e28b4e;
   --hue-syntax-keyword: #6cb6ff;
   --hue-syntax-number: #f69d50;
   --hue-syntax-function: #b285f0;
@@ -199,7 +210,7 @@
   --workspace-body: #282c34;
   --workspace-card: #2f343e;
   --workspace-line: #3e4452;
-  --workspace-subline: #323842;
+  --workspace-subline: #373d48;
   --workspace-outline: #4a505d;
   --workspace-ink: #d7dae0;
   --workspace-sub: #abb2bf;
@@ -208,16 +219,12 @@
   --workspace-solid: #85add0;
   --workspace-active: #3e4450;
   --workspace-hover: #383e4a;
-}
-
-:root[data-theme="one-dark"] {
-  --hue-muted: var(--workspace-hint);
-  --hue-red: #d38a8e;
-  --hue-green: #a0bf8b;
-  --hue-amber: #dcc292;
-  --hue-blue: #79aedc;
-  --hue-purple: #c99cd6;
-  --hue-orange: #d5a07f;
+  --hue-red: #f5888e;
+  --hue-green: #98c379;
+  --hue-amber: #e3c182;
+  --hue-blue: #68afe9;
+  --hue-purple: #d48ce9;
+  --hue-orange: #d09e6e;
   --hue-syntax-keyword: #56b6c2;
   --hue-syntax-number: #d19a66;
   --hue-syntax-function: #ca81df;
@@ -230,7 +237,7 @@
   --workspace-body: #1a1b26;
   --workspace-card: #222436;
   --workspace-line: #2f3549;
-  --workspace-subline: #232433;
+  --workspace-subline: #2a2d40;
   --workspace-outline: #3b4157;
   --workspace-ink: #c0caf5;
   --workspace-sub: #a9b1d6;
@@ -239,16 +246,12 @@
   --workspace-solid: #8da4d3;
   --workspace-active: #32374b;
   --workspace-hover: #292e42;
-}
-
-:root[data-theme="tokyo-night"] {
-  --hue-muted: var(--workspace-hint);
-  --hue-red: #e38695;
-  --hue-green: #a7ca84;
-  --hue-amber: #d5b281;
-  --hue-blue: #86a4e0;
-  --hue-purple: #b7a1e3;
-  --hue-orange: #eda77f;
+  --hue-red: #f17b90;
+  --hue-green: #9ece6a;
+  --hue-amber: #ddb070;
+  --hue-blue: #7ea3f1;
+  --hue-purple: #ba9cf1;
+  --hue-orange: #faa16c;
   --hue-syntax-keyword: #7dcfff;
   --hue-syntax-number: #ff9e64;
   --hue-syntax-function: #bb9af7;
@@ -261,7 +264,7 @@
   --workspace-body: #2e3440;
   --workspace-card: #3b4252;
   --workspace-line: #4c566a;
-  --workspace-subline: #3b4252;
+  --workspace-subline: #434b5c;
   --workspace-outline: #596275;
   --workspace-ink: #eceff4;
   --workspace-sub: #d8dee9;
@@ -270,16 +273,12 @@
   --workspace-solid: #9ebcc4;
   --workspace-active: #4c5668;
   --workspace-hover: #434c5e;
-}
-
-:root[data-theme="nord"] {
-  --hue-muted: var(--workspace-hint);
-  --hue-red: #d8a3a7;
-  --hue-green: #a8bb98;
-  --hue-amber: #e3cda0;
-  --hue-blue: #98b2cd;
-  --hue-purple: #c3a9be;
-  --hue-orange: #d0a594;
+  --hue-red: #f5999f;
+  --hue-green: #9fc081;
+  --hue-amber: #e9cb91;
+  --hue-blue: #7fb8f2;
+  --hue-purple: #dca1d2;
+  --hue-orange: #eca376;
   --hue-syntax-keyword: #97b2cc;
   --hue-syntax-number: #c4a7bf;
   --hue-syntax-function: #c4a7bf;
@@ -301,16 +300,12 @@
   --workspace-solid: #adbb99;
   --workspace-active: #465157;
   --workspace-hover: #3d484d;
-}
-
-:root[data-theme="everforest"] {
-  --hue-muted: var(--workspace-hint);
-  --hue-red: #da999a;
-  --hue-green: #abbd90;
-  --hue-amber: #d4be93;
-  --hue-blue: #94bcb6;
-  --hue-purple: #d2abbd;
-  --hue-orange: #d79f86;
+  --hue-red: #fa9899;
+  --hue-green: #a2c36a;
+  --hue-amber: #e4ba63;
+  --hue-blue: #68c3b8;
+  --hue-purple: #e89ec2;
+  --hue-orange: #f0a06e;
   --hue-syntax-keyword: #7fbbb3;
   --hue-syntax-number: #d699b6;
   --hue-syntax-function: #d699b6;
@@ -342,8 +337,8 @@
   --dialog-shadow: 0 20px 60px rgb(0 0 0 / 24%);
   --composer-shadow: 0 4px 18px rgb(8 8 11 / 3%);
   --dock-shadow: -24px 0 60px rgb(0 0 0 / 35%);
-  --status-merged: var(--hue-purple, #6b4ea5);
-  --status-success-text: var(--hue-green, #366b4f);
+  --status-merged: var(--hue-purple);
+  --status-success-text: var(--status-success);
   --chat-default-size: 0.8125rem;
   --editor-zoom-step: 0.0625rem;
   --provider-claude: #d97757;
@@ -357,9 +352,9 @@
   --space-magenta: oklch(0.58 0.17 335);
   --background: var(--workspace-body);
   --editor-surface: var(--workspace-body);
-  --editor-keyword: var(--hue-syntax-keyword, #0000ff);
-  --editor-number: var(--hue-syntax-number, #098658);
-  --editor-function: var(--hue-syntax-function, #795e26);
+  --editor-keyword: var(--hue-syntax-keyword);
+  --editor-number: var(--hue-syntax-number);
+  --editor-function: var(--hue-syntax-function);
   --foreground: var(--workspace-ink);
   --chat-content-max-width: 46rem;
   --card: var(--workspace-card);
@@ -383,19 +378,19 @@
   --border: var(--workspace-line);
   --input: var(--workspace-outline);
   --ring: var(--primary);
-  --terminal-pane-locate: var(--color-blue-600);
-  --ai-action-accent: var(--hue-purple, #6a58b7);
+  --terminal-pane-locate: var(--hue-blue);
+  --ai-action-accent: var(--hue-purple);
 
-  --agent-question: var(--hue-orange, #c35e3f);
+  --agent-question: var(--hue-orange);
 
-  --agent-working: var(--hue-blue, #4674c3);
+  --agent-working: var(--hue-blue);
 
-  --agent-working-text: color-mix(in srgb, var(--agent-working) 65%, var(--foreground));
+  --agent-working-text: var(--agent-working);
 
   --agent-question-text: var(--agent-question);
 
   --unread: var(--agent-working);
-  --chart-2: var(--color-blue-500);
+  --chart-2: var(--hue-blue);
   --worktree-sidebar: var(--workspace-side);
   --worktree-sidebar-foreground: var(--foreground);
   --worktree-sidebar-accent: var(--accent);
@@ -407,187 +402,65 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--primary);
   --git-graph-ref: var(--workspace-accent);
-  --git-graph-remote-ref: var(--hue-purple, #6a58b7);
-  --git-graph-base-ref: var(--hue-orange, #c35e3f);
+  --git-graph-remote-ref: var(--hue-purple);
+  --git-graph-base-ref: var(--hue-orange);
   --markdown-search-match: #facc15;
 
   --split-divider: var(--input);
-  --split-divider-hover: #71717a;
+  --split-divider-hover: var(--workspace-hint);
   --split-divider-hover-band-mix: 6%;
 
   --status-bar-background: var(--workspace-rail);
   --tertiary-foreground: var(--workspace-hint);
-  --note-background: #fff7e0;
-  --note-border: #f0dca0;
+  --note-background: color-mix(in srgb, var(--hue-amber) 12%, var(--workspace-body));
+  --note-border: color-mix(in srgb, var(--hue-amber) 35%, var(--workspace-body));
   --terminal-background: var(--workspace-body);
   --worktree-sidebar-active: var(--card);
   --worktree-sidebar-active-border: var(--border);
   --tab-bar: var(--worktree-sidebar);
-  --git-graph-lane-1: var(--hue-blue, #4674c3);
-  --git-graph-lane-2: var(--hue-amber, #aa7c42);
-  --git-graph-lane-3: var(--hue-red, #975f78);
-  --git-graph-lane-4: var(--hue-green, #448563);
-  --git-graph-lane-5: var(--hue-purple, #6a58b7);
-}
-
-.light {
-  --tab-decoration-added: color-mix(
-    in srgb,
-    black 15%,
-    var(--git-decoration-added)
-  );
-  --tab-decoration-renamed: color-mix(
-    in srgb,
-    black 20%,
-    var(--git-decoration-renamed)
-  );
-  --tab-decoration-copied: color-mix(
-    in srgb,
-    black 20%,
-    var(--git-decoration-copied)
-  );
+  --git-graph-lane-1: var(--hue-blue);
+  --git-graph-lane-2: var(--hue-amber);
+  --git-graph-lane-3: var(--hue-red);
+  --git-graph-lane-4: var(--hue-green);
+  --git-graph-lane-5: var(--hue-purple);
+  color-scheme: light;
+  --destructive: var(--hue-red);
+  --destructive-foreground: #fff;
+  --status-success: var(--hue-green);
+  --status-success-background: color-mix(in srgb, var(--status-success) 12%, transparent);
+  --status-warning: var(--hue-amber);
+  --status-warning-text: var(--status-warning);
+  --status-warning-foreground: var(--status-warning);
+  --status-warning-background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+  --status-warning-border: color-mix(in srgb, var(--status-warning) 30%, transparent);
+  --jira-priority-high: var(--destructive);
+  --jira-priority-medium: var(--status-warning);
+  --jira-priority-low: var(--callout-note);
+  --callout-note: var(--primary);
+  --callout-important: var(--ai-action-accent);
+  --theme-accent-foreground: var(--primary-foreground);
+  --git-decoration-added: var(--hue-green);
+  --git-decoration-modified: var(--hue-amber);
+  --git-decoration-deleted: var(--hue-red);
+  --git-decoration-renamed: var(--hue-blue);
+  --git-decoration-untracked: var(--hue-green);
+  --git-decoration-copied: var(--hue-blue);
+  --git-decoration-ignored: var(--workspace-hint);
 }
 
 .dark {
+  color-scheme: dark;
+  --destructive-foreground: var(--workspace-rail);
   --floating-shadow: 0 12px 32px rgb(0 0 0 / 45%);
   --dialog-shadow: 0 24px 72px rgb(0 0 0 / 55%);
-  --status-merged: var(--hue-purple, #bea9eb);
   --space-orange: oklch(0.76 0.12 52);
   --space-lime: oklch(0.82 0.13 122);
   --space-teal: oklch(0.76 0.09 185);
   --space-cyan: oklch(0.78 0.09 222);
   --space-magenta: oklch(0.75 0.13 335);
-  --status-success-text: var(--status-success);
-  --editor-keyword: var(--hue-syntax-keyword, #569cd6);
-  --editor-number: var(--hue-syntax-number, #b5cea8);
-  --editor-function: var(--hue-syntax-function, #dcdcaa);
   --popover: var(--card);
   --primary-foreground: var(--workspace-rail);
-  --terminal-pane-locate: var(--color-blue-400);
-  --ai-action-accent: var(--hue-purple, #a593e2);
-  --agent-question: var(--hue-orange, #de946a);
-  --git-graph-remote-ref: var(--hue-purple, #a593e2);
-  --git-graph-base-ref: var(--hue-orange, #de946a);
-  --split-divider-hover: #a1a1aa;
   --split-divider-hover-band-mix: 14%;
-  --tab-decoration-deleted: color-mix(
-    in srgb,
-    white 35%,
-    var(--git-decoration-deleted)
-  );
-  --agent-working: var(--hue-blue, #7a9edd);
-  --note-background: #3a3220;
-  --note-border: #5c4d2a;
-  --git-graph-lane-1: var(--hue-blue, #7a9edd);
-  --git-graph-lane-2: var(--hue-amber, #d4aa69);
-  --git-graph-lane-3: var(--hue-red, #c993ad);
-  --git-graph-lane-4: var(--hue-green, #77ba94);
-  --git-graph-lane-5: var(--hue-purple, #a593e2);
-}
-
-.dark[data-theme="catppuccin-mocha"] {
-  --primary-foreground: var(--workspace-rail);
-  --editor-keyword: #f5c2e7;
-  --editor-number: #94e2d5;
-  --editor-function: #89b4fa;
-}
-
-:root,
-.native-chat-appearance[data-native-chat-scheme="light"] {
-  color-scheme: light;
-  --destructive: var(--hue-red, #af4c3b);
-  --destructive-foreground: #fff;
-  --status-success: var(--hue-green, #448563);
-  --status-success-background: color-mix(
-    in srgb,
-    var(--status-success) 10%,
-    transparent
-  );
-
-  --status-warning: var(--hue-amber, #aa7c42);
-
-  --status-warning-text: color-mix(
-    in srgb,
-    var(--status-warning) 70%,
-    var(--foreground)
-  );
-  --jira-priority-high: var(--destructive);
-  --jira-priority-medium: var(--status-warning);
-  --jira-priority-low: var(--callout-note);
-  --status-warning-background: color-mix(
-    in srgb,
-    var(--status-warning) 10%,
-    transparent
-  );
-  --status-warning-border: color-mix(
-    in srgb,
-    var(--status-warning) 25%,
-    transparent
-  );
-
-  --status-warning-foreground: color-mix(
-    in srgb,
-    var(--status-warning) 70%,
-    var(--foreground)
-  );
-
-  --callout-note: var(--primary);
-
-  --theme-accent-foreground: var(--primary-foreground);
-  --callout-important: var(--ai-action-accent);
-  --git-decoration-added: var(--hue-green, #587939);
-  --git-decoration-modified: var(--hue-amber, #805e2f);
-  --git-decoration-deleted: var(--hue-red, #a04137);
-  --git-decoration-renamed: var(--hue-blue, #3d70a1);
-  --git-decoration-untracked: var(--hue-green, #427542);
-  --git-decoration-copied: var(--hue-blue, #3d70a1);
-  --git-decoration-ignored: var(--hue-muted, #76716a);
-}
-
-.dark,
-.native-chat-appearance[data-native-chat-scheme="dark"] {
-  color-scheme: dark;
-  --destructive: var(--hue-red, #dc8879);
-
-  --destructive-foreground: #450a0a;
-  --status-success: var(--hue-green, #77ba94);
-  --status-success-background: color-mix(
-    in srgb,
-    var(--status-success) 10%,
-    transparent
-  );
-  --status-warning: var(--hue-amber, #d4aa69);
-  --status-warning-text: var(--status-warning);
-  --jira-priority-high: var(--destructive);
-  --jira-priority-medium: var(--status-warning);
-  --jira-priority-low: var(--callout-note);
-  --status-warning-background: color-mix(
-    in srgb,
-    var(--status-warning) 10%,
-    transparent
-  );
-  --status-warning-border: color-mix(
-    in srgb,
-    var(--status-warning) 25%,
-    transparent
-  );
-
-  --status-warning-foreground: color-mix(
-    in srgb,
-    var(--status-warning) 70%,
-    var(--foreground)
-  );
-  --callout-note: var(--primary);
-
-  --theme-accent-foreground: var(--primary-foreground);
-  --callout-important: var(--ai-action-accent);
-  --git-decoration-added: var(--hue-green, #93bb99);
-  --git-decoration-modified: var(--hue-amber, #d6bb8e);
-  --git-decoration-deleted: var(--hue-red, #ce7d6f);
-  --git-decoration-renamed: var(--hue-blue, #8ec2a1);
-  --git-decoration-untracked: var(--hue-green, #8ec2a1);
-  --git-decoration-copied: var(--hue-blue, #8ec2a1);
-  --git-decoration-ignored: var(--hue-muted, #8a847a);
 }
 
 :root {
@@ -728,40 +601,29 @@
   --chat-composer-surface: var(--card);
   --chat-composer-border: color-mix(in srgb, var(--foreground) 10%, transparent);
   --chat-focus-ring: color-mix(in srgb, var(--foreground) 50%, var(--background));
-  --chat-warning: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
+  --chat-warning: var(--status-warning);
   --chat-link: color-mix(in srgb, var(--primary) 70%, var(--foreground));
   --chat-selection-surface: color-mix(in srgb, var(--primary) 35%, var(--background));
   --question-option-border: color-mix(in srgb, var(--foreground) 14%, transparent);
 }
 
 :root {
+  --scrollbar-size: 11px;
+  --scrollbar-thumb: color-mix(in srgb, var(--muted-foreground) 36%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--muted-foreground) 58%, transparent);
   --inbox-heading: clamp(19px, 1.55vw, 24px);
-  --inbox-new: color-mix(in srgb, #4494ff 8%, var(--workspace-body));
-  --inbox-selected: color-mix(in srgb, #4494ff 18%, var(--workspace-body));
-  --inbox-blue: #2077ee;
-  --inbox-dot: #126be4;
-  --inbox-accent: #1056ae;
-  --inbox-solid: #1964ce;
-  --inbox-green: #126b44;
-  --inbox-amber: #844a00;
-  --inbox-unread: #856100;
-  --review-merge: #1a7934;
-  --review-on-merge: #fff;
-  --inbox-red: #ac2d31;
-  --inbox-violet: #693da8;
-  --inbox-on-solid: #ffffff;
-  --inbox-on-dot: #ffffff;
-}
-:root.dark {
-  --inbox-new: color-mix(in srgb, #4993fa 12%, var(--workspace-side));
-  --inbox-selected: color-mix(in srgb, #4993fa 26%, var(--workspace-side));
-  --inbox-blue: #599ffe;
-  --inbox-dot: #5ab0ff;
-  --inbox-accent: #a6d0ff;
-  --inbox-green: #73e1aa;
-  --inbox-amber: #ffc579;
-  --inbox-unread: #ffda59;
-  --inbox-red: #ffa298;
-  --inbox-violet: #d0bbff;
-  --inbox-on-dot: #082348;
+  --inbox-new: color-mix(in srgb, var(--hue-blue) 8%, var(--workspace-body));
+  --inbox-selected: color-mix(in srgb, var(--hue-blue) 18%, var(--workspace-body));
+  --inbox-blue: var(--hue-blue);
+  --inbox-dot: var(--hue-blue);
+  --inbox-accent: var(--hue-blue);
+  --inbox-solid: var(--hue-blue);
+  --inbox-green: var(--hue-green);
+  --inbox-amber: var(--hue-amber);
+  --inbox-red: var(--hue-red);
+  --inbox-violet: var(--hue-purple);
+  --inbox-on-solid: var(--primary-foreground);
+  --inbox-on-dot: var(--primary-foreground);
+  --review-merge: var(--hue-green);
+  --review-on-merge: var(--primary-foreground);
 }

@@ -16,13 +16,14 @@ import { msg } from "../../../shared/i18n/english";
 import { Button } from "../../../shared/ui/button";
 import { Bone, SkeletonRows } from "../../../shared/ui/skeleton";
 import { RailPageViews } from "../../rail-page/RailPage";
-import { browse, type Task } from "../data";
+import { browse } from "../data";
 import { formatHostedError } from "../hosted-error";
 import { isOpen, ReviewActivity } from "../review/ReviewActivity";
 import { threadLocation } from "../ReviewDiscussion";
 import type { Detail, ReviewPanelProps } from "../ReviewInbox";
 import { TaskCopyButton, TaskIconButton, TaskMarkdown } from "../TaskMarkdown";
-import { IssueDialog } from "../IssueDialog";
+import { openIssue } from "../issue/open-issue";
+import { useEscapeBack } from "../use-escape-back";
 import { linkedDiscussion, linkedIssue, ReviewLinks, type DiscussionTarget } from "../review/review-links";
 import { RefreshButton } from "../../../shared/ui/refresh-icon";
 import { DiffStat } from "../../../shared/ui/DiffStat";
@@ -71,7 +72,6 @@ export function GitLabReview({
   const [agent, ask] = useState<AgentMaterial>();
   const [target, setTarget] = useState<CodeTarget>();
   const [workflow, setWorkflow] = useState<{ run: number; job?: number }>();
-  const [related, setRelated] = useState<Task>();
   const [fullDiscussion, setFullDiscussion] = useState(false);
   const [reveal, jump] = useState<DiscussionTarget>();
   const opened = useRef("");
@@ -147,7 +147,8 @@ export function GitLabReview({
     }
     const issue = linkedIssue(task, url);
     if (!issue) return false;
-    setRelated(issue);
+    onOpenChat?.();
+    openIssue(issue, request.spaceId);
     return true;
   }
   const fresh =
@@ -164,25 +165,7 @@ export function GitLabReview({
       : task.checks || (lab ? review?.checks?.[0]?.status : "none");
   const pipelineId = lab && fresh ? first.id : task.pipelineId || (lab ? review?.checks?.[0]?.id : undefined);
   const pipelineCard = card?.pipeline && card.pipeline.id >= Number(pipelineId || 0) ? card.pipeline : undefined;
-  useEffect(() => {
-    if (!onBack) return;
-    function close(e: KeyboardEvent) {
-      if (
-        e.key !== "Escape" ||
-        e.defaultPrevented ||
-        document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')
-      )
-        return;
-      if (
-        e.target instanceof Element &&
-        e.target.closest("input, textarea, [contenteditable=true], .task-agent-panel")
-      )
-        return;
-      onBack?.();
-    }
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [onBack]);
+  useEscapeBack(onBack);
   return (
     <section className="review-detail gl-detail" data-provider={provider}>
       <header className="review-heading scrollbar-sleek">
@@ -488,17 +471,6 @@ export function GitLabReview({
           </div>
         </ReviewLinks>
       </div>
-      {related && (
-        <IssueDialog
-          key={related.url}
-          item={related}
-          accountId={accountId}
-          spaceId={request.spaceId}
-          workspace={attached(related)}
-          onClose={() => setRelated(undefined)}
-          loadDetails
-        />
-      )}
       {(tab === "pipelines" || (lab && history.latest.data)) && (
         <GitLabPipelines
           active={tab === "pipelines"}

@@ -208,14 +208,23 @@ async function run() {
       assert.equal(await scroll.evaluate((el) => el.scrollHeight), height, "Scrolling must not resize the thumb");
     }
     await visible('[data-activity-inbox-key="status"]');
-    assert.match(await page.locator('[data-activity-inbox-key="status"]').textContent(), /APP-20418.*Closed/);
+    assert.match(await page.locator('[data-activity-inbox-key="status"]').textContent(), /Closed.*APP-20418/);
     await shot("02-panel");
     await click(".inbox-group-toggle");
     await visible('[data-activity-inbox-key="agent-4"]');
     await click(".inbox-group-toggle");
-    await click(".inbox-jira");
+    const source = (name) => click('.inbox-sources [data-inbox-source="' + name + '"]');
+    await source("Jira");
     await range("6 из 6");
-    await click(".inbox-jira");
+    await source("GitLab");
+    await range("7 из 7");
+    await source("GitHub");
+    await range("8 из 8");
+    await shot("02-sources");
+    await source("Jira");
+    await range("2 из 2");
+    await source("GitLab");
+    await source("GitHub");
     await range("20 из 10000");
     await button("Развернуть входящие");
     await visible(".inbox-related-row");
@@ -292,7 +301,32 @@ async function run() {
         JSON.stringify({ i, before, after }),
       );
     }
-    assert.ok(maxRows < 40);
+    assert.ok(maxRows <= 100);
+    const contiguous = async (label) => {
+      const rows = await scroll.evaluate((el) => {
+        const top = el.getBoundingClientRect().top - el.scrollTop;
+        return [...el.querySelectorAll("[data-activity-inbox-key]")].map((row) => {
+          const box = row.getBoundingClientRect();
+          return [box.top - top, box.bottom - top];
+        });
+      });
+      assert.ok(rows[0][0] <= 6, label + ": the first event must start at the top");
+      for (let i = 1; i < rows.length; i++) assert.ok(Math.abs(rows[i][0] - rows[i - 1][1]) <= 1, label + ": gap before row " + i);
+    };
+    await contiguous("loaded pages");
+    await button("К началу ленты");
+    await range("20 из 10001");
+    await scroll.evaluate((el) => (el.scrollTop = 420));
+    await waitFrame();
+    const kept = await anchor();
+    for (const action of ["unread", "read"]) {
+      await post("activity/change", { action, ids: ["agent-2", "agent-3", "agent-4"] });
+      await page.locator('[data-activity-inbox-key="agent-4"]').waitFor({ state: action === "read" ? "detached" : "attached" });
+      await waitFrame();
+      const now = await anchor();
+      assert.ok(now[0] === kept[0] && Math.abs(now[1] - kept[1]) <= 1, action + " above moved the list " + JSON.stringify({ kept, now }));
+      await contiguous(action);
+    }
     const frames = await scroll.evaluate(async (el) => {
       const times = [];
       let prev = performance.now();

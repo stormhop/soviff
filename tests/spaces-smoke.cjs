@@ -176,12 +176,16 @@ async function smoke() {
     await dialog.waitFor({ state: "detached" });
     await page.locator(".gl-toolbar").waitFor();
     await choose(/^My space/);
-    await page.getByRole("heading", { name: "GitLab is not connected to “My space”" }).waitFor();
+    await page.waitForFunction(() => location.hash.startsWith("#/welcome"));
+    await page.locator(".tasks-page").waitFor({ state: "detached" });
+    await shot("service-missing");
 
     await side.getByRole("button", { name: "Activity inbox", exact: true }).click();
     const event = side.locator("[data-activity-inbox-key]").first();
     await event.waitFor();
-    assert.match(await event.innerText(), /Work · Atlas/);
+    assert.match(await event.innerText(), /Atlas/);
+    await event.locator(".inbox-row-content").hover();
+    await page.getByRole("tooltip").filter({ hasText: "Work · Atlas" }).waitFor({ state: "attached" });
     await shot("inbox");
     await side.getByRole("button", { name: "Activity inbox", exact: true }).click();
 

@@ -7,7 +7,7 @@ import { useSettingsStore, type AppSettings } from "../../settings/model/setting
 import { useWorkspacesStore } from "../../workspace/model/workspaces-store";
 import { api } from "../../../shared/api/client";
 import { msg } from "../../../shared/i18n/use-translate";
-import { useRouterStore } from "../../../shared/router/hash-router";
+import { underlyingRoute, useRouterStore, type Route } from "../../../shared/router/hash-router";
 
 type SpaceState = { selected: string; lastWorkspace: Record<string, string> };
 
@@ -165,9 +165,23 @@ function spaceWorkspace(id: string) {
   return { workspace, visited: false };
 }
 
+function spaceHome(id: string): Route {
+  const { workspace } = spaceWorkspace(id);
+  return { screen: "welcome", ...(workspace && { homeWorkspaceId: workspace.id }) };
+}
+
 export function selectSpace(id: string) {
   showSpace(id);
-  const { route, navigate } = useRouterStore.getState();
+  const router = useRouterStore.getState();
+  const { route, navigate } = router;
+  const page = underlyingRoute(router);
+  if ((page.screen === "tasks" || page.screen === "issue") && page.source) {
+    const space = useSettingsStore.getState().settings.spaces.find((item) => item.id === id);
+    if (spaceConnected(space, page.source)) return;
+    if (route.screen === "settings") useRouterStore.setState({ previousRoute: spaceHome(id) });
+    else navigate(spaceHome(id), { replace: true });
+    return;
+  }
   if (route.screen !== "workspaces" && route.screen !== "welcome") return;
   const current = route.screen === "workspaces" ? route.workspaceId : route.homeWorkspaceId;
   if (current && workspaceSpaceId(current) === id) return;

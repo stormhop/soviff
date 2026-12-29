@@ -31,6 +31,7 @@ func ReadItemHeader(ctx context.Context, repo string, number int, pull bool) (It
 		Title, Body, State string
 		URL                string    `json:"html_url"`
 		Updated            string    `json:"updated_at"`
+		Created            string    `json:"created_at"`
 		PR                 *struct{} `json:"pull_request"`
 		User               struct{ Login string }
 		Labels             []taskLabel
@@ -43,7 +44,7 @@ func ReadItemHeader(ctx context.Context, repo string, number int, pull bool) (It
 	if v.PR != nil {
 		return Item{}, ErrPullRequest
 	}
-	item := Item{Task: Task{Repo: repo, Author: v.User.Login, Number: number, Title: v.Title, Body: v.Body, URL: v.URL, State: v.State, Updated: v.Updated, Branch: v.Head.Ref}, Base: v.Base.Ref}
+	item := Item{Task: Task{Repo: repo, Author: v.User.Login, Number: number, Title: v.Title, Body: v.Body, URL: v.URL, State: v.State, Updated: v.Updated, Created: v.Created, Branch: v.Head.Ref}, Base: v.Base.Ref}
 	item.setLabels(v.Labels)
 	for _, user := range v.Assignees {
 		item.Assignees = append(item.Assignees, user.Login)

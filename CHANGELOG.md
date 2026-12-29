@@ -4,25 +4,43 @@
 
 ### Added
 
+- Resolve text conflicts in a file diff. Choose the current change, the incoming change or both for each block, edit the result and mark the file as resolved.
+- Save commit templates for a space and use them in all of its projects. `{{branch-tail}}` inserts the part of the branch name after the last slash, and saving a message such as `feat: [APP-123] Title` turns it into a reusable format.
+- Import named Ghostty themes for the active terminal color mode, with an option to include font and cursor settings.
 - Start a chat without adding a project. Search the same chat history in every space and continue a conversation in a project by copying its messages and selected files.
 - Review GitHub pull requests in Conversation, Commits, Checks and Files changed. Follow CodeRabbit findings to the code, comment on a line, request changes, approve workflows from forks and merge the reviewed revision.
 - Edit GitLab merge requests, switch between draft and ready, comment on individual lines and confirm a merge when GitLab allows it.
 - Double-click a Jira description in the issue preview or full page to edit and preview it in place.
 - Receive desktop notifications for new Jira, GitLab and GitHub events. Open an event over your current chat without changing spaces.
+- See a blue dot on the Soviff icon in the menu bar while the inbox has unread events. It disappears once everything is read.
 
 ### Changed
 
-- Inbox and Settings share a compact row at the bottom of the sidebar. Colored counts next to Inbox show unread events and chats waiting for your input.
+- Inbox and Settings share a compact row at the bottom of the sidebar. The same blue and amber badges as in the inbox tabs show unread events and chats waiting for your input.
+- GitHub and GitLab issues open as a page from the issue list, the inbox, search and pull requests. Back returns to the previous place, and the list keeps its search, filters and position.
+- See reactions on issues and their comments, and add or remove your own.
+- Filter the inbox by any combination of agents, Jira, GitLab and GitHub with one button for each source.
+- Every inbox event has the same two lines: the title and time, then what happened and where. Reading an event no longer changes its height. Hover over a row for the full title, space and author.
 - Browse 20 events at a time in the sidebar or expand the inbox to see related activity alongside the list. New arrivals stay behind a button while you read.
 - GitLab and GitHub use English in every app language. Issues and reviews share search, filters, loading feedback and one refresh control.
 - Select a commit title to inspect its message, author, revision and parents. Use Chat on an issue or review to prepare a draft.
 - Choose an agent from the plus button beside Without a project. Use the arrow beside an agent to select a model, effort and speed before opening the chat.
 - Text fields follow the current theme. Sidebar entries and settings sections have space between their selection highlights.
+- Every theme has its own full set of status colors. Added and removed lines, passed checks, warnings and inbox badges are easier to tell from regular text, most noticeably green in Flexoki Paper. File diffs use the same green and red as the rest of the app.
 - Jira board cards put the summary first. The full issue keeps discussion beside collapsible fields, people and time tracking.
 - Stats & Usage puts the estimated cost and each agent's share next to a daily chart, adds a 24-hour view and switches between cost and tokens. One table breaks usage down by model, project, chat or day.
 
 ### Fixed
 
+- Switching from Jira, GitLab or GitHub to a space where that service is off or not connected opens the home of the space instead of an empty page.
+- Hovered rows and thin dividers on cards are visible in Dark, Catppuccin Mocha, Nord, Tokyo Night and One Dark.
+- Files added on both sides of a merge open in an editable diff without an index error.
+- Terminal tabs accept input while the shell starts and send it as soon as the session connects.
+- Clicking the three dots again to close a project group's menu no longer leaves a focus outline around the group name.
+- The suggested next message stays in the message field after you reopen a chat or reload the window.
+- Lists no longer jump past their first or last row when you scroll with a trackpad on macOS.
+- File diffs scroll more smoothly on macOS, and opening Settings no longer slows scrolling until the next restart.
+- Scrollbars look the same everywhere: one thin bar without a track in lists, dialogs, text fields and the terminal. The file editor and file diffs have a wide bar that is easier to grab.
 - Usage costs include current GPT-6.3, Gemini 4 and Claude models, Codex Fast mode and requests with a long context. Prices also apply to past chats, and Soviff looks up a public price list once a day when it meets a model it does not know.
 - Usage includes Codex subagents under the model they ran on, for past chats as well.
 - Usage days follow your time zone.

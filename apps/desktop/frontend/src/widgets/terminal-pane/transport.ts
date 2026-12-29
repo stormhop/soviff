@@ -117,8 +117,7 @@ export class TerminalTransport {
 
   detach(id: string) {
     const had = this.listeners.delete(id);
-    this.pendingFrames.delete(id);
-    this.inputSeq.delete(id);
+    this.discardPendingInput(id);
     const ack = this.ackState.get(id);
     if (ack?.timer) clearTimeout(ack.timer);
     this.ackState.delete(id);
@@ -140,6 +139,12 @@ export class TerminalTransport {
     payload.set(textBytes, 4);
     const frame = encodeMuxFrame(FRAME_INPUT, id, payload);
     this.sendOrQueue(id, frame);
+  }
+
+  discardPendingInput(id: string) {
+    if (this.listeners.has(id)) return;
+    this.pendingFrames.delete(id);
+    this.inputSeq.delete(id);
   }
 
   sendResize(id: string, cols: number, rows: number) {
@@ -213,7 +218,7 @@ export class TerminalTransport {
   }
 
   private sendOrQueue(id: string, frame: Uint8Array) {
-    if (this.ws?.readyState === WebSocket.OPEN) {
+    if (this.ws?.readyState === WebSocket.OPEN && this.listeners.has(id)) {
       this.ws.send(frame);
       return;
     }

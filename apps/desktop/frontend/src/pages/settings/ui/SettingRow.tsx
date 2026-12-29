@@ -286,7 +286,7 @@ export function SettingRow({
                 {multiline ? (
                   <Textarea {...input} variant="code" />
                 ) : number ? (
-                  <div className="settings-stepper" data-disabled={!!disabled}>
+                  <div className="settings-stepper" data-unit={number.unit || undefined} data-disabled={!!disabled}>
                     <Button
                       type="button"
                       variant="ghost"

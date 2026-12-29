@@ -44,7 +44,7 @@ it("folds consecutive read completions only within one chat and one hour", () =>
 it("keeps the active event, filter, origin and boundary when changing views", () => {
   const route = { screen: "tasks" as const, source: "Jira" as const };
   useRouterStore.setState({ route });
-  resetInbox({ ...initialFilter, source: "Jira" });
+  resetInbox({ ...initialFilter, sources: ["Jira"] });
   useInbox.setState({ anchor: "300:20" });
   expandInbox("key", 8);
   expect(useRouterStore.getState().route.screen).toBe("inbox");
@@ -54,7 +54,7 @@ it("keeps the active event, filter, origin and boundary when changing views", ()
     page: 8,
     selected: "key",
     anchor: "300:20",
-    filter: { source: "Jira" },
+    filter: { sources: ["Jira"] },
   });
   resetInbox();
   expect(useInbox.getState()).toMatchObject({ page: 1, anchor: "", filter: initialFilter, selected: "" });

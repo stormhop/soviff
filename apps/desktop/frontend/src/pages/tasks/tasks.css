@@ -4,16 +4,13 @@
   overscroll-behavior: none;
   isolation: isolate;
 }
-.tasks-page :is(.scrollbar-sleek, .overflow-auto, .overflow-y-auto):not(:hover)::-webkit-scrollbar-thumb:horizontal,
-.review-detail .scrollbar-sleek:not(:hover)::-webkit-scrollbar-thumb:horizontal {
-  background: var(--thumb) padding-box;
-}
 @supports (font: -apple-system-body) {
   .tasks-page :is(.gl-scroll, .jira-board:not(.jira-board-skeleton), .jira-week, .jira-full, .jira-repositories, .overflow-auto, .overflow-y-auto),
   .review-detail :is(.review-scroll, .review-heading, .gl-job-log pre),
   .review-split .review-queue, .jira-field-list.scrollbar-sleek, .jira-picker.scrollbar-sleek,
   .gl-filter-options.scrollbar-sleek {
     overflow-y: scroll;
+    overscroll-behavior: none;
   }
 }
 .tasks-page button:disabled {
@@ -55,19 +52,6 @@
   outline: 1px solid var(--workspace-accent);
   outline-offset: -1px;
 }
-.issue-inline {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-  container: issue / inline-size;
-}
-@container issue (width < 740px) {
-  .issue-inline > .grid { grid-template-columns: minmax(0, 1fr); }
-  .issue-inline aside { display: none; }
-  .issue-inline .task-issue-scroll .md\:hidden { display: block; }
-}
 @container rail-page (width < 680px) {
   .issue-split {
     grid-template-columns: minmax(0,1fr);
@@ -80,6 +64,10 @@
   overflow-x: auto;
   overscroll-behavior-x: none;
   scrollbar-width: none;
+}
+.jira-page [data-rail-page-toolbar] > div::-webkit-scrollbar {
+  width: 0;
+  height: 0;
 }
 .jira-body {
   flex-direction: row;

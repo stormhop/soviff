@@ -102,6 +102,8 @@ describe("monaco-theme", () => {
     card: "#1a1a1a",
     border: "#333333",
     accent: "#252525",
+    added: "#77ba94",
+    removed: "#e08585",
   };
 
   it("compiles dark-plus rules preserving overrides and TextMate tokens", () => {
@@ -148,7 +150,7 @@ describe("monaco-theme", () => {
       expect(colors["menu.background"]).toBe(surface.card);
     }
     expect(dark.colors["diffEditor.insertedLineBackground"]).toBeTruthy();
-    expect(mocha.colors["diffEditorOverview.removedForeground"]).toBe("#f38ba8aa");
+    expect(mocha.colors["diffEditorOverview.removedForeground"]).toBe(surface.removed + "aa");
   });
 
   it("builds other themes from their own surfaces", async () => {
@@ -175,7 +177,8 @@ describe("monaco-theme", () => {
     expect(syntax("entity.name.function.ts", "sign")).toMatchObject({ foreground: "89b4fa", fontStyle: "" });
     expect(byToken.get("type.identifier")?.foreground).toBe(syntax(alias, "AuthModel")?.foreground);
     expect(byToken.get("keyword")?.foreground).toBe(syntax("keyword.control.import.ts", "import")?.foreground);
-    expect(colors["diffEditor.insertedLineBackground"]).toBe("#9bb95533");
+    expect(colors["diffEditor.insertedLineBackground"]).toBe(surface.added + "24");
+    expect(colors["diffEditor.removedLineBackground"]).toBe(surface.removed + "24");
     expect(colors["diffEditorGutter.insertedLineBackground"]).toBe("#00000000");
     expect(colors["diffEditorGutter.removedLineBackground"]).toBe("#00000000");
   });

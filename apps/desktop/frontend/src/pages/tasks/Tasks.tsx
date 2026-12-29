@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import type { Space } from "../../entities/session/model/generated";
 import { useProjectsStore, useProjectIds } from "../../entities/project/model/projects-store";
@@ -29,7 +29,7 @@ import {
 } from "../rail-page/RailPage";
 import { source, useTaskDialog, type Task } from "./data";
 import { TaskResults, useListTransition } from "./TaskResults";
-import { IssueList } from "./IssueList";
+import { IssueList, type IssuePosition } from "./IssueList";
 import { HostedFilters } from "./gitlab/GitLabFilters";
 import { defaultMergeQuery, forRole, roleAfterEdit, serverFilter, type MergeQuery } from "./gitlab/filters";
 import { mergeScope } from "./gitlab/merge-view";
@@ -37,7 +37,6 @@ import { GitLabMergeRequests } from "./gitlab/GitLabMergeRequests";
 import { GitLabMedia } from "./gitlab/media";
 import { reviewWords } from "./gitlab/words";
 import { formatHostedError } from "./hosted-error";
-import { IssueDialog } from "./IssueDialog";
 import { JiraTasksView } from "./jira/JiraTasksView";
 import { LinkedJiraIssue } from "./LinkedJiraIssue";
 import { ReviewDialog } from "./LinkedReview";
@@ -49,6 +48,8 @@ import "./tasks.css";
 
 const providerKey = "soviff.tasks.provider.v1";
 const wholeAccount = "account";
+
+type IssuesView = { text: string; options: MergeQuery; page: number; position: IssuePosition };
 
 function ServiceEmpty({ service, retry, children }: { service: Service; retry?: () => void; children: React.ReactNode }) {
   return (
@@ -144,23 +145,33 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
   const scopeKey = "soviff.tasks.repository." + space.id + "." + provider;
   const [linked, link] = useState("");
   const [chosen, choose] = useState(() => localStorage.getItem(scopeKey) ?? "");
-  const [text, search] = useState("");
-  const [query, setQuery] = useState("");
-  const [options, setOptions] = useState<MergeQuery>({ ...defaultMergeQuery, state: "all", role: "all" });
+  const viewKey = useMemo(() => ["issues-view", scopeKey, accountId], [scopeKey, accountId]);
+  const [memory] = useState(() => client.getQueryData<IssuesView>(viewKey));
+  const [text, search] = useState(memory?.text ?? "");
+  const [query, setQuery] = useState(memory?.text.trim() ?? "");
+  const [options, setOptions] = useState<MergeQuery>(memory?.options ?? { ...defaultMergeQuery, state: "all", role: "all" });
   const [split, setSplit] = useState(() => localStorage.getItem("soviff.tasks.issues.layout") === "split");
   const { role, state, sort, filters } = options;
   const mine = role === "assigned";
-  const [page, paginate] = useState(1);
+  const [page, paginate] = useState(memory?.page ?? 1);
+  const position = useRef<IssuePosition>(memory?.position ?? { scroll: 0, url: "" });
+  useLayoutEffect(
+    () => () => {
+      client.setQueryData<IssuesView>(viewKey, { text, options, page, position: position.current });
+    },
+    [client, viewKey, text, options, page],
+  );
   const [creating, create] = useState(false);
   const item = useTaskDialog((s) => s.item);
 
   useEffect(() => {
+    if (query === text.trim()) return;
     const timer = setTimeout(() => {
       setQuery(text.trim());
       paginate(1);
     }, 220);
     return () => clearTimeout(timer);
-  }, [text]);
+  }, [text, query]);
   const sources = useQueries({
     queries: ids.map((id) => ({
       queryKey: ["hosted-source", id],
@@ -395,6 +406,7 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
               split={split}
               repoNameById={repoNameById}
               attached={getAttachedWorkspace}
+              position={position}
             />
             )}
             </TaskResults>
@@ -403,7 +415,7 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
         </RailPageBody>
 
         {linked && jiraSite && <EnglishUI value={false}><LinkedJiraIssue issueKey={linked} siteId={jiraSite} close={() => link("")} /></EnglishUI>}
-        {item && (item.kind === "MR" || item.kind === "PR") && item.repo ? (
+        {item && (item.kind === "MR" || item.kind === "PR") && item.repo && (
           <ReviewDialog
             key={item.url}
             item={item}
@@ -413,8 +425,6 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
             close={() => useTaskDialog.setState({ item: null })}
             attached={getAttachedWorkspace}
           />
-        ) : item && (
-          <IssueDialog key={item.url} item={item} accountId={spaceAccount(space, item.provider)} spaceId={space.id} workspace={getAttachedWorkspace(item)} />
         )}
         {creating && (
           <Issue

@@ -23,6 +23,7 @@ import {
   inferTemplateMode,
   isCommitMessageSaved,
   suggestTemplateLabel,
+  templateFromMessage,
   type CommitTemplate,
   type CommitTemplateContext,
   type CommitTemplateMode,
@@ -32,7 +33,7 @@ export type TemplatePopoverView =
   | { mode: "list" }
   | { mode: "form"; editingId?: string; prefillText?: string; closeOnSave?: boolean };
 
-const TEMPLATE_VARIABLES = ["{{ticket}}", "{{branch}}", "{{project}}"] as const;
+const TEMPLATE_VARIABLES = ["{{branch-tail}}", "{{ticket}}", "{{branch}}", "{{project}}"] as const;
 
 export function CommitTemplatesPopover({
   open,
@@ -42,6 +43,8 @@ export function CommitTemplatesPopover({
   templates,
   projectId,
   projectName,
+  spaceScope,
+  spaceLabel,
   currentMessage,
   ctx,
   disabled,
@@ -55,6 +58,8 @@ export function CommitTemplatesPopover({
   templates: CommitTemplate[];
   projectId: string;
   projectName: string;
+  spaceScope: string;
+  spaceLabel: string;
   currentMessage: string;
   ctx: CommitTemplateContext;
   disabled?: boolean;
@@ -73,8 +78,12 @@ export function CommitTemplatesPopover({
   const textRef = useRef<HTMLTextAreaElement>(null);
 
   const projectTemplates = useMemo(
-    () => templates.filter((item) => item.scope !== "global"),
-    [templates],
+    () => templates.filter((item) => item.scope !== "global" && item.scope !== spaceScope),
+    [templates, spaceScope],
+  );
+  const spaceTemplates = useMemo(
+    () => templates.filter((item) => item.scope === spaceScope),
+    [templates, spaceScope],
   );
   const globalTemplates = useMemo(
     () => templates.filter((item) => item.scope === "global"),
@@ -84,6 +93,10 @@ export function CommitTemplatesPopover({
   const filteredProject = useMemo(
     () => filterCommitTemplates(projectTemplates, search),
     [projectTemplates, search],
+  );
+  const filteredSpace = useMemo(
+    () => filterCommitTemplates(spaceTemplates, search),
+    [spaceTemplates, search],
   );
   const filteredGlobal = useMemo(
     () => filterCommitTemplates(globalTemplates, search),
@@ -183,7 +196,7 @@ export function CommitTemplatesPopover({
   }
 
   const shortcutHint = osPlatform === "mac" ? "⌘/" : "Ctrl+/";
-  const badgeCount = projectTemplates.length || globalTemplates.length;
+  const badgeCount = projectTemplates.length + spaceTemplates.length || globalTemplates.length;
 
   function renderTemplateRow(item: CommitTemplate) {
     return (
@@ -348,6 +361,7 @@ export function CommitTemplatesPopover({
                           },
                         ]
                       : []),
+                    { value: spaceScope, label: `${translate("Space")}: ${spaceLabel}` },
                     { value: "global", label: translate("Global") },
                   ]}
                 />
@@ -411,7 +425,7 @@ export function CommitTemplatesPopover({
                 type="button"
                 className="scm-tpl-save-banner"
                 onClick={() =>
-                  onViewChange({ mode: "form", prefillText: currentMessage })
+                  onViewChange({ mode: "form", prefillText: templateFromMessage(currentMessage, ctx) })
                 }
               >
                 <Plus className="size-3.5" />
@@ -422,7 +436,7 @@ export function CommitTemplatesPopover({
               </button>
             )}
             <div className="scm-tpl-list scrollbar-sleek">
-              {!filteredProject.length && !filteredGlobal.length ? (
+              {!filteredProject.length && !filteredSpace.length && !filteredGlobal.length ? (
                 <div className="scm-tpl-empty">
                   <span>
                     {search.trim()
@@ -439,6 +453,15 @@ export function CommitTemplatesPopover({
                         <span>{filteredProject.length}</span>
                       </div>
                       {filteredProject.map(renderTemplateRow)}
+                    </div>
+                  )}
+                  {filteredSpace.length > 0 && (
+                    <div className="scm-tpl-group">
+                      <div className="scm-tpl-group-label">
+                        <span>{`${translate("Space")}: ${spaceLabel}`}</span>
+                        <span>{filteredSpace.length}</span>
+                      </div>
+                      {filteredSpace.map(renderTemplateRow)}
                     </div>
                   )}
                   {filteredGlobal.length > 0 && (
@@ -465,7 +488,7 @@ export function CommitTemplatesPopover({
                 onClick={() =>
                   onViewChange({
                     mode: "form",
-                    prefillText: trimmedDraft && !trimmedDraft.startsWith("/") ? currentMessage : "",
+                    prefillText: trimmedDraft && !trimmedDraft.startsWith("/") ? templateFromMessage(currentMessage, ctx) : "",
                   })
                 }
               >

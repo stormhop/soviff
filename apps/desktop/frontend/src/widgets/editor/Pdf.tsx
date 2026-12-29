@@ -415,7 +415,7 @@ export default function Pdf({
           <div
             ref={containerRef}
             tabIndex={0}
-            className="pdf-viewer-scroll absolute inset-0 overflow-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className="pdf-viewer-scroll scrollbar-sleek absolute inset-0 overflow-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
           >
             <div ref={viewerDivRef} className="pdfViewer" />
           </div>

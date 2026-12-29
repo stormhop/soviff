@@ -5,7 +5,7 @@ import { useProjectsStore } from "../../../../entities/project/model/projects-st
 import { ProjectBadge } from "../../../../entities/project/ui/ProjectBadge";
 import type { Space } from "../../../../entities/session/model/generated";
 import { useSettingsStore } from "../../../../entities/settings/model/settings-store";
-import { changeSpace, projectSpaceId, saveSpaces, showSpace, spaceName, useSpaces } from "../../../../entities/space/model/spaces";
+import { changeSpace, projectSpaceId, saveSpaces, selectSpace, spaceName, useSpaces } from "../../../../entities/space/model/spaces";
 import { SpaceLook } from "../../../../entities/space/ui/SpaceLook";
 import { useConnections } from "../../../../features/spaces/connections";
 import { hostService, useProjectHosts } from "../../../../features/spaces/project-hosts";
@@ -77,7 +77,7 @@ function SpaceProjects({ space }: { space: Space }) {
   const own = order.map((id) => projects[id]).filter((project) => project && !project.hiddenAt && projectSpaceId(project, spaces) === space.id);
   const reaches = (item: Space, host: string) => (["GitHub", "GitLab"] as const).some((service) => of(item, service)?.host === host);
   const add = (mode: "existing" | "clone") => {
-    showSpace(space.id);
+    selectSpace(space.id);
     useRouterStore.getState().goBack({ screen: "workspaces" });
     showAdmission(mode);
   };

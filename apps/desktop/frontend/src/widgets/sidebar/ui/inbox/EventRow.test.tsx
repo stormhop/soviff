@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Activity } from "../../../../shared/api/activity";
 import { queryClient, queryKeys } from "../../../../shared/api/query-client";
+import { TooltipProvider } from "../../../../shared/ui/tooltip";
 import { EventRow } from "./EventRow";
 import { eventSummary } from "./EventParts";
 
@@ -40,24 +41,38 @@ function show(item = base, groupCount = 1) {
     onFold: vi.fn(),
   };
   render(
-    <div role="list">
-      <EventRow {...props} />
-    </div>,
+    <TooltipProvider>
+      <div role="list">
+        <EventRow {...props} />
+      </div>
+    </TooltipProvider>,
   );
   return props;
 }
 
 afterEach(cleanup);
 
-it("keeps a Jira key, title, transition and actor visible in an unread event", () => {
+it("shows the title first and the transition with the Jira key below it", () => {
   show();
   const row = document.querySelector('[data-activity-inbox-key="service:issue:1"]');
   expect(row?.getAttribute("data-inbox-unread")).toBe("true");
-  expect(row?.querySelector(".inbox-row-key")?.textContent).toBe("APP-20418");
-  expect(screen.getByText("Slow processing in the event queue")).toBeTruthy();
-  expect(screen.getByText("Waiting for release")).toBeTruthy();
-  expect(screen.getByText("Closed")).toBeTruthy();
-  expect(screen.getByText("Alex Volkov")).toBeTruthy();
+  expect(row?.querySelector(".inbox-row-heading .inbox-row-title")?.textContent).toBe("Slow processing in the event queue");
+  expect(screen.getByText("Waiting for release → Closed")).toBeTruthy();
+  expect(row?.querySelector(".inbox-event-place")?.textContent).toBe("APP-20418");
+});
+
+it("keeps the same structure after an event is read", () => {
+  const shape = () => [...document.querySelectorAll(".inbox-row-content *")]
+    .map((el) => el.getAttribute("class") ?? el.tagName)
+    .filter((name) => name !== "inbox-new-dot");
+  for (const item of [base, { ...base, kind: "completed", service: undefined, item: undefined, provider: "codex" }]) {
+    show(item);
+    const unread = shape();
+    cleanup();
+    show({ ...item, readAt: "2026-12-28T12:10:00Z" });
+    expect(shape()).toEqual(unread);
+    cleanup();
+  }
 });
 
 it("routes row, selection, read, clear and repeat controls to their callbacks", () => {
@@ -99,10 +114,10 @@ it("uses the existing service wording for counts and event kinds", () => {
 
 it("names the agent the way the rest of the app does", () => {
   show({ ...base, kind: "failed", service: undefined, item: undefined, provider: "claude" });
-  expect(document.querySelector(".inbox-row-key")?.textContent).toBe("Claude");
+  expect(document.querySelector(".inbox-row .sr-only")?.textContent).toBe("Claude");
   cleanup();
   queryClient.setQueryData(queryKeys.providers(), [{ id: "acp-1234", name: "Kimi", kind: "acp" }]);
   show({ ...base, kind: "failed", service: undefined, item: undefined, provider: "acp-1234" });
-  expect(document.querySelector(".inbox-row-key")?.textContent).toBe("Kimi");
+  expect(document.querySelector(".inbox-row .sr-only")?.textContent).toBe("Kimi");
   queryClient.clear();
 });

@@ -634,7 +634,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
 
           <div
             ref={setScrollElement}
-            className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:auto]"
+            className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto"
           >
             {graph.isPending ? (
               <SkeletonRows label={msg("Loading commits…")} rows={12} icon trailing className="px-4" rowClassName="h-7 py-0" />

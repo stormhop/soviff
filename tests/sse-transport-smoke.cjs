@@ -127,6 +127,9 @@ const { chromium, webkit } = require(
     assert.ok(await suggestion.isVisible(), "Tab from a control focused with the keyboard took the suggestion");
     await editor.focus();
 
+    await page.reload();
+    await suggestion.waitFor();
+
     const seqBeforeReload = await page.evaluate(() => Number(sessionStorage.getItem("hk-event-seq") || "0"));
     assert.ok(seqBeforeReload > 0, `Expected positive stored event seq, got ${seqBeforeReload}`);
 

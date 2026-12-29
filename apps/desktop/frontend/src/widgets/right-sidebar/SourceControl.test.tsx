@@ -115,6 +115,7 @@ describe("SourceControl error handling and edge cases", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("shows multiline hook output, preserves commit draft, allows Fix with AI, and dismisses cleanly", async () => {
@@ -418,6 +419,10 @@ describe("SourceControl error handling and edge cases", () => {
         sortOrder: 1,
       },
     ];
+    useSettingsStore.setState((s) => ({
+      ...s,
+      settings: { ...s.settings, spaces: [{ id: "work", name: "Work", color: "blue", icon: "layers" }] },
+    }));
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -470,6 +475,32 @@ describe("SourceControl error handling and edge cases", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(stored.some((item) => item.label === "Arch docs" && item.scope === "p-1")).toBe(true));
+
+    fireEvent.change(composer, { target: { value: "feat: [SOV-99-templates] Move the helper" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Save as commit template" }));
+    const textInput = (await screen.findByPlaceholderText("feat(ui):")) as HTMLTextAreaElement;
+    expect(textInput.value).toBe("feat: [{{branch-tail}}] ");
+    fireEvent.change(screen.getByPlaceholderText("e.g. UI feature"), { target: { value: "Team format" } });
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Scope" }), { key: "Enter" });
+    fireEvent.keyDown(await screen.findByRole("option", { name: "Space: Work" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(stored.find((item) => item.label === "Team format")).toMatchObject({
+      scope: "space:work", text: "feat: [{{branch-tail}}] ", mode: "prefix",
+    }));
+    await screen.findByRole("button", { name: "Saved commit template" });
+    expect(apiMock).toHaveBeenCalledWith("commit-templates/list", { projectId: "p-1", spaceId: "work" });
+
+    fireEvent.change(composer, { target: { value: "Move another helper" } });
+    fireEvent.click(trigger);
+    expect(await screen.findByText("Space: Work")).toBeTruthy();
+    fireEvent.click(screen.getByText("Team format"));
+    expect(composer.value).toBe("feat: [SOV-99-templates] Move another helper");
 
     fireEvent.change(composer, { target: { value: "/wip" } });
     const option = await screen.findByRole("option");

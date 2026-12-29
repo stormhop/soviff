@@ -15,8 +15,9 @@ import { api } from "../../../../shared/api/client";
 import { useLanguage } from "../../../../shared/i18n/language";
 
 export const pageSize = 20;
+export type Source = TaskSource | "Agents";
 export type Filter = {
-  source: TaskSource | "Agents" | "All";
+  sources: Source[];
   status: (typeof activityStatuses)[number];
   unreadsOnly: boolean;
   query: string;
@@ -39,7 +40,7 @@ type View = {
   generation: number;
   origin?: Route;
 };
-export const initialFilter: Filter = { source: "All", status: "All", unreadsOnly: false, query: "" };
+export const initialFilter: Filter = { sources: [], status: "All", unreadsOnly: false, query: "" };
 export const useInbox = create<View>(() => ({
   filter: initialFilter,
   page: 1,

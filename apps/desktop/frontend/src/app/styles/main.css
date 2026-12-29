@@ -93,7 +93,7 @@
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
-@custom-variant dark (&:is(.dark *:not(:where([data-native-chat-scheme='light'], [data-native-chat-scheme='light'] *)), [data-native-chat-scheme='dark'], [data-native-chat-scheme='dark'] *));
+@custom-variant dark (&:is(.dark *));
 
 @custom-variant focus-visible (&:focus-visible:where(:not(:root[data-pointer-focus] :is(button, [role='button'], [data-slot='button'], a[href]))));
 
@@ -289,68 +289,64 @@
   }
 }
 
-.scrollbar-sleek, textarea:not(.inputarea, .xterm-helper-textarea) {
-  --thumb: color-mix(in srgb, var(--muted-foreground) 32%, transparent);
-  --bar: 11px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--thumb) transparent;
+::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
 }
 
-.scrollbar-sleek:where(:not(textarea, .field-scroll)):hover {
-  --thumb: color-mix(in srgb, var(--muted-foreground) 50%, transparent);
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
-.scrollbar-sleek:is(.scrollbar-sleek-lg, .scrollbar-sleek-persistent) {
-  --bar: 15px;
-  scrollbar-width: auto;
-}
-
-.scrollbar-sleek-persistent {
-  scrollbar-color: auto;
-}
-
-@supports selector(::-webkit-scrollbar) {
-  textarea:not(.inputarea, .xterm-helper-textarea), .field-scroll.scrollbar-sleek {
-    --thumb: color-mix(in srgb, var(--workspace-sub) 44%, transparent);
-    --bar: 12px;
-    scrollbar-width: auto;
-    scrollbar-color: auto;
-  }
-}
-
-.scrollbar-sleek::-webkit-scrollbar, textarea:not(.inputarea, .xterm-helper-textarea)::-webkit-scrollbar {
-  width: var(--bar);
-  height: var(--bar);
-}
-
-.scrollbar-sleek::-webkit-scrollbar-thumb, textarea:not(.inputarea, .xterm-helper-textarea)::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
+  min-width: 32px;
   min-height: 32px;
   border: 3px solid transparent;
   border-radius: 999px;
-  background: var(--thumb) padding-box;
+  background: var(--scrollbar-thumb) padding-box;
 }
 
-@supports (font: -apple-system-body) {
-  .scrollbar-sleek.scrollbar-sleek {
-    scrollbar-width: auto;
-    scrollbar-color: auto;
-  }
-  .scrollbar-sleek:not(:hover)::-webkit-scrollbar-thumb:horizontal {
-    background: transparent;
-  }
+::-webkit-scrollbar-thumb:is(:hover, :active) {
+  background: var(--scrollbar-thumb-hover) padding-box;
+}
+
+:is(.monaco-scrollable-element, .xterm-scrollable-element) > .scrollbar > .slider {
+  box-sizing: border-box;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--scrollbar-thumb) padding-box !important;
+}
+
+:is(.monaco-scrollable-element, .xterm-scrollable-element) > .scrollbar > .slider:is(:hover, .active) {
+  background: var(--scrollbar-thumb-hover) padding-box !important;
+}
+
+:is(.monaco-scrollable-element, .xterm-scrollable-element) > .scrollbar.invisible.fade {
+  visibility: visible;
+  z-index: 11;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.editor-scrollable:not(.diff-scroll *) > .scrollbar > .slider {
+  border: 0;
+  border-radius: 0;
+}
+
+.monaco-diff-editor .diffOverview .diffViewport {
+  background: var(--scrollbar-thumb);
+}
+
+.monaco-diff-editor .diffOverview .diffViewport:is(:hover, :active) {
+  background: var(--scrollbar-thumb-hover);
 }
 
 .select-viewport[data-radix-select-viewport] {
-  scrollbar-width: thin;
+  scrollbar-width: auto;
   scrollbar-gutter: auto;
 }
 .select-viewport[data-radix-select-viewport]::-webkit-scrollbar {
   display: block;
-}
-@supports (font: -apple-system-body) {
-  .select-viewport[data-radix-select-viewport] {
-    scrollbar-width: auto;
-  }
 }
 
 @layer components {

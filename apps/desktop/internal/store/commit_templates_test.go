@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -11,7 +12,7 @@ func TestCommitTemplatesCRUDAndProjectScoping(t *testing.T) {
 	}
 	defer s.Close()
 
-	if _, err := s.CommitTemplates("commit-templates/save", "", CommitTemplate{
+	if _, err := s.CommitTemplates("commit-templates/save", "", "", CommitTemplate{
 		ID:    "bad-1",
 		Scope: "proj-a",
 		Label: "  ",
@@ -20,7 +21,7 @@ func TestCommitTemplatesCRUDAndProjectScoping(t *testing.T) {
 		t.Fatalf("expected error for empty label")
 	}
 
-	if _, err := s.CommitTemplates("commit-templates/save", "", CommitTemplate{
+	if _, err := s.CommitTemplates("commit-templates/save", "", "", CommitTemplate{
 		ID:    "bad-2",
 		Scope: "proj-a",
 		Label: "Invalid mode",
@@ -37,12 +38,12 @@ func TestCommitTemplatesCRUDAndProjectScoping(t *testing.T) {
 		{ID: "t-g1", Scope: "global", Label: "WIP", Text: "chore: wip", Pinned: false, SortOrder: 0},
 	}
 	for _, item := range items {
-		if _, err := s.CommitTemplates("commit-templates/save", "", item); err != nil {
+		if _, err := s.CommitTemplates("commit-templates/save", "", "", item); err != nil {
 			t.Fatalf("save %s: %v", item.ID, err)
 		}
 	}
 
-	resA, err := s.CommitTemplates("commit-templates/list", "proj-a", CommitTemplate{})
+	resA, err := s.CommitTemplates("commit-templates/list", "proj-a", "", CommitTemplate{})
 	if err != nil {
 		t.Fatalf("list proj-a: %v", err)
 	}
@@ -60,7 +61,7 @@ func TestCommitTemplatesCRUDAndProjectScoping(t *testing.T) {
 		t.Fatalf("expected global template with default replace mode last, got %+v", listA[2])
 	}
 
-	resB, err := s.CommitTemplates("commit-templates/list", "proj-b", CommitTemplate{})
+	resB, err := s.CommitTemplates("commit-templates/list", "proj-b", "", CommitTemplate{})
 	if err != nil {
 		t.Fatalf("list proj-b: %v", err)
 	}
@@ -72,15 +73,15 @@ func TestCommitTemplatesCRUDAndProjectScoping(t *testing.T) {
 	updated := listA[1]
 	updated.Label = "UI feature updated"
 	updated.Pinned = true
-	if _, err := s.CommitTemplates("commit-templates/save", "", updated); err != nil {
+	if _, err := s.CommitTemplates("commit-templates/save", "", "", updated); err != nil {
 		t.Fatalf("update template: %v", err)
 	}
 
-	if _, err := s.CommitTemplates("commit-templates/delete", "", CommitTemplate{ID: "t-a2"}); err != nil {
+	if _, err := s.CommitTemplates("commit-templates/delete", "", "", CommitTemplate{ID: "t-a2"}); err != nil {
 		t.Fatalf("delete template: %v", err)
 	}
 
-	resAfter, err := s.CommitTemplates("commit-templates/list", "proj-a", CommitTemplate{})
+	resAfter, err := s.CommitTemplates("commit-templates/list", "proj-a", "", CommitTemplate{})
 	if err != nil {
 		t.Fatalf("list after delete: %v", err)
 	}
@@ -88,4 +89,44 @@ func TestCommitTemplatesCRUDAndProjectScoping(t *testing.T) {
 	if len(listAfter) != 2 || listAfter[0].ID != "t-a1" || listAfter[0].Label != "UI feature updated" || !listAfter[0].Pinned {
 		t.Fatalf("unexpected templates after update/delete: %+v", listAfter)
 	}
+}
+
+func TestCommitTemplatesSpaceScope(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, item := range []CommitTemplate{
+		{ID: "global", Scope: "global", Label: "Global", Text: "chore: wip", Pinned: true},
+		{ID: "work", Scope: "space:work", Label: "Work", Text: "feat: [{{branch-tail}}] ", Mode: "prefix", Pinned: true},
+		{ID: "home", Scope: "space:home", Label: "Home", Text: "fix: "},
+		{ID: "project", Scope: "proj-a", Label: "Project", Text: "docs: "},
+	} {
+		if _, err := s.CommitTemplates("commit-templates/save", "", "", item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(project, space string, want ...string) {
+		t.Helper()
+		result, err := s.CommitTemplates("commit-templates/list", project, space, CommitTemplate{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, item := range result.([]CommitTemplate) {
+			got = append(got, item.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("templates of %s in %s: got %v, want %v", project, space, got, want)
+		}
+	}
+	check("proj-a", "work", "project", "work", "global")
+	check("proj-b", "work", "work", "global")
+	check("proj-b", "home", "home", "global")
+	if err := s.MoveSpaceTemplates("work", "home"); err != nil {
+		t.Fatal(err)
+	}
+	check("proj-b", "work", "global")
+	check("proj-b", "home", "work", "home", "global")
 }

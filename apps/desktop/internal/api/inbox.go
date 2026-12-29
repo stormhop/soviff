@@ -194,6 +194,17 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 			return nil, errors.New("Select a GitHub pull request")
 		}
 		return true, changePull(ctx, repo, r)
+	case "hosted/inbox/issue/discussion":
+		if lab {
+			return gitlab.ReadIssueDiscussion(ctx, repo, r.Offset)
+		}
+		return github.ReadIssueDiscussion(ctx, repo, r.Offset)
+	case "hosted/inbox/issue/react":
+		react := github.ReactToIssue
+		if lab {
+			react = gitlab.ReactToIssue
+		}
+		return react(ctx, repo, r.Offset, r.ID, r.Action, r.Text)
 	case "hosted/inbox/issue/comment":
 		text := strings.TrimSpace(r.Text)
 		if text == "" {
@@ -410,13 +421,6 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 		}
 		item.ProjectID, item.Provider, item.Kind, item.ID = r.ProjectID, r.Provider, "Issue", "#"+strconv.Itoa(r.Offset)
 		return item.Task, nil
-	}
-	if route == "hosted/inbox/comments" {
-		if lab {
-			return gitlab.Comments(ctx, "", repo, "Issue", r.Offset)
-		}
-		raw, err := github.Run(ctx, "", "api", fmt.Sprintf("repos/%s/issues/%d/comments?per_page=100", repo, r.Offset))
-		return json.RawMessage(raw), err
 	}
 	if route == "hosted/inbox/thread" {
 		if lab {

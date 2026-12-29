@@ -4,13 +4,12 @@ import { reportError, type Activity } from "../../shared/api/activity";
 import { msg } from "../../shared/i18n/use-translate";
 import { Button } from "../../shared/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
-import { browse, type Task } from "../tasks/data";
+import { browse } from "../tasks/data";
 import { GitLabMedia } from "../tasks/gitlab/media";
-import { IssueDialog } from "../tasks/IssueDialog";
 import { LinkedJiraIssue } from "../tasks/LinkedJiraIssue";
 import { ReviewDialog } from "../tasks/LinkedReview";
 import { TaskSpace, useAttachedWorkspace } from "../tasks/use-task-workspaces";
-import { closeServiceEvent } from "./open-service-event";
+import { closeServiceEvent, serviceTask } from "./open-service-event";
 import "../tasks/tasks.css";
 import "../tasks/gitlab/gitlab.css";
 import "../tasks/jira/jira.css";
@@ -24,7 +23,8 @@ function EventPreview({ event }: { event: Activity }) {
   const jira = spaceAccount(space, "Jira");
   if (authorized && service === "Jira" && item)
     return <LinkedJiraIssue issueKey={item} siteId={accountId} close={closeServiceEvent} />;
-  if (!authorized || service === "Jira" || !event.context || !/^[#!][1-9]\d*$/.test(item)) {
+  const task = serviceTask(event);
+  if (!authorized || !task || task.kind === "Issue") {
     return (
       <Dialog
         open
@@ -42,45 +42,18 @@ function EventPreview({ event }: { event: Activity }) {
     );
   }
   const account = accountId === cliAccount ? "" : accountId;
-  const review = service === "GitLab" ? item.startsWith("!") : url.includes("/pull/");
-  const task: Task = {
-    provider: service,
-    projectId: event.projectId ?? "",
-    repo: event.context,
-    id: item,
-    number: Number(item.slice(1)),
-    title: event.title,
-    kind: review ? (service === "GitLab" ? "MR" : "PR") : "Issue",
-    state: "",
-    assignees: [],
-    labels: [],
-    body: "",
-    url: url.replace(/#.*$/, ""),
-    updated: event.createdAt,
-  };
   return (
     <GitLabMedia value={{ accountId: account, spaceId, projectId: task.projectId, repo: task.repo }}>
-      {review ? (
-        <ReviewDialog
-          provider={service}
-          eventURL={url}
-          spaceId={spaceId}
-          accountId={account}
-          item={task}
-          close={closeServiceEvent}
-          attached={attached}
-          openJira={jira ? link : undefined}
-        />
-      ) : (
-        <IssueDialog
-          item={task}
-          spaceId={spaceId}
-          accountId={account}
-          workspace={attached(task)}
-          onClose={closeServiceEvent}
-          loadDetails
-        />
-      )}
+      <ReviewDialog
+        provider={service}
+        eventURL={url}
+        spaceId={spaceId}
+        accountId={account}
+        item={task}
+        close={closeServiceEvent}
+        attached={attached}
+        openJira={jira ? link : undefined}
+      />
       {linked && <LinkedJiraIssue issueKey={linked} siteId={jira} close={() => link("")} />}
     </GitLabMedia>
   );

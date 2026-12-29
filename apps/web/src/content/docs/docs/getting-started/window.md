@@ -23,7 +23,7 @@ The house icon opens Home. Pick a project and a branch, write a task and send it
 
 Open **Inbox** next to **Settings** to see finished turns, failed checks, questions and approvals. The two counters show chats waiting for your input and unread events. Click either count to filter the list. Answer questions and permission requests in the list. They stay visible until you respond.
 
-The yellow count shows unread events. A Jira issue, GitHub pull request or GitLab merge request opens over the current screen, even if it belongs to another space. Press Escape to return. Expand **Inbox** to browse the event history or search across spaces.
+The blue count shows unread events and the amber one shows chats waiting for you. A Jira issue, GitHub pull request or GitLab merge request opens over the current screen, even if it belongs to another space. A GitHub or GitLab issue opens as a page. Press Escape to return. Expand **Inbox** to browse the event history or search across spaces.
 
 ![Activity inbox with questions, approvals and finished turns](../../../../assets/screenshots/activity.png)
 

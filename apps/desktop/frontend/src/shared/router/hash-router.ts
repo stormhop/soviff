@@ -11,6 +11,7 @@ export type Route =
   | { screen: "inbox" }
   | { screen: "projectless"; threadId?: string }
   | { screen: "tasks"; source?: TaskSource; issues?: boolean }
+  | { screen: "issue"; source: Exclude<TaskSource, "Jira">; repo: string; number: number; spaceId: string; projectId?: string }
   | { screen: "welcome"; homeWorkspaceId?: string }
   | { screen: "workspaces"; threadId?: string; workspaceId?: string; tabId?: string }
   | { screen: "review"; mode?: string; repo?: string; base?: string; head?: string; path?: string; sourceRepo?: string }
@@ -63,6 +64,16 @@ export function parseHash(hash: string): Route {
       return source !== "Jira" && params.get("view") === "issues"
         ? { screen, source, issues: true }
         : { screen, source };
+    }
+    if (screen === "issue") {
+      const source = params.get("source");
+      const repo = params.get("repo");
+      const number = Number(params.get("number"));
+      const spaceId = params.get("space");
+      const projectId = params.get("project");
+      if ((source !== "GitHub" && source !== "GitLab") || !repo || !spaceId || !Number.isSafeInteger(number) || number < 1)
+        return { screen: "tasks" };
+      return { screen, source, repo, number, spaceId, ...(projectId && { projectId }) };
     }
     if (screen === "skills") return { screen: "settings", settingsSection: "skills" };
     const workspaceId = params.get("ws");
@@ -117,6 +128,13 @@ export function formatHash(route: Route): string {
   if (route.screen === "tasks" && route.source) {
     params.set("source", route.source);
     if (route.source !== "Jira" && route.issues) params.set("view", "issues");
+  }
+  if (route.screen === "issue") {
+    params.set("source", route.source);
+    params.set("repo", route.repo);
+    params.set("number", String(route.number));
+    params.set("space", route.spaceId);
+    if (route.projectId) params.set("project", route.projectId);
   }
   if ("workspaceId" in route && route.workspaceId) params.set("ws", route.workspaceId);
   if (route.screen === "projectless" && route.threadId) params.set("thread", route.threadId);
@@ -221,7 +239,7 @@ type RouterState = {
 };
 
 export function isPageScreen(screen: string) {
-  return screen === "tasks" || screen === "inbox" || screen === "projectless";
+  return screen === "tasks" || screen === "issue" || screen === "inbox" || screen === "projectless";
 }
 
 export function underlyingRoute(state: RouterState): Route {

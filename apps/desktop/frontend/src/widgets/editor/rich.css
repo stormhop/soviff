@@ -153,6 +153,7 @@
 
 .rich-prose pre {
   overflow-x: auto;
+  overscroll-behavior-x: none;
   padding: 12px 16px;
   border: 1px solid var(--rich-line);
   border-radius: var(--radius-panel);
@@ -160,6 +161,7 @@
 
 .rich-prose .tableWrapper {
   overflow-x: auto;
+  overscroll-behavior-x: none;
 }
 
 .rich-prose table {
@@ -186,6 +188,7 @@
 
 .rich-prose .tiptap-mathematics-render[data-type="block-math"] {
   overflow-x: auto;
+  overscroll-behavior-x: none;
   padding: 12px;
   text-align: center;
 }

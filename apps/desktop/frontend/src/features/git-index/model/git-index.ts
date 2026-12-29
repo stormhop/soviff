@@ -29,6 +29,7 @@ export async function stageOrUnstageFile(params: {
   repo: string;
   path: string;
   unstage: boolean;
+  expectedMtime?: string;
   gitState?: GitState | null;
 }): Promise<{ message: string; state: GitState; undoToken: string }> {
   const state = await resolveGitState(params.repo, params.gitState);
@@ -43,6 +44,7 @@ export async function stageOrUnstageFile(params: {
   });
   const { undoToken } = await api<{ undoToken: string }>("git/index", {
     undoable: true,
+    expectedMtime: params.expectedMtime,
     repo: params.repo,
     mode,
     path: params.path,

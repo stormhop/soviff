@@ -58,6 +58,35 @@ describe("spaces", () => {
     expect(useRouterStore.getState().route.screen).toBe("tasks");
   });
 
+  it.each(["Jira", "GitLab", "GitHub"] as const)("leaves %s for the home of a space without it", (source) => {
+    const connected = { ...space("work"), accounts: { [source]: "one" } };
+    const paused = { ...space("study"), pausedAccounts: { [source]: "one" } };
+    useSettingsStore.setState({ settings: { ...DEFAULT_APP_SETTINGS, spaces: [connected, paused] } });
+    useRouterStore.setState({ route: { screen: "tasks", source } });
+    selectSpace("work");
+    expect(useRouterStore.getState().route).toEqual({ screen: "tasks", source });
+    selectSpace("study");
+    expect(useRouterStore.getState().route).toEqual({ screen: "welcome", homeWorkspaceId: "thesis-main" });
+  });
+
+  it("leaves an open issue when the space has no such service", () => {
+    useRouterStore.setState({ route: { screen: "issue", source: "GitHub", repo: "acme/api", number: 7, spaceId: "work" } });
+    useProjectsStore.setState({ byId: { api: project("api", "work") } });
+    selectSpace("study");
+    expect(useRouterStore.getState().route).toEqual({ screen: "welcome" });
+  });
+
+  it("closes settings to the home of a space without the service", () => {
+    useRouterStore.setState({
+      route: { screen: "settings", settingsSection: "general" },
+      previousRoute: { screen: "tasks", source: "GitHub" },
+    });
+    selectSpace("study");
+    expect(useRouterStore.getState().route.screen).toBe("settings");
+    useRouterStore.getState().goBack();
+    expect(useRouterStore.getState().route).toEqual({ screen: "welcome", homeWorkspaceId: "thesis-main" });
+  });
+
   it("follows a workspace opened from another space", () => {
     selectSpace("work");
     visitWorkspace("thesis-main", true);

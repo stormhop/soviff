@@ -105,7 +105,7 @@ async function smoke() {
       if (op === "inbox/issue/comment") {
         assert.equal(data.offset, 103);
         assert.equal(data.name, "team/atlas");
-        issueComments.push({ id: 8, user: { login: "alex" }, body: data.text, created_at: ago(0) });
+        issueComments.push({ id: "8", author: "alex", body: data.text, created: ago(0), reactions: [] });
       }
       if (["inbox/approval", "inbox/pipeline/approve", "inbox/merge", "inbox/pull", "inbox/thread"].includes(op)) {
         writes.push({ op, ...data });
@@ -115,7 +115,7 @@ async function smoke() {
         if (op === "inbox/merge") merged = true;
       }
       const payload = {
-        inbox: merged ? [] : [row], "inbox/issues": [issue], "inbox/issue": issue, "inbox/comments": issueComments,
+        inbox: merged ? [] : [row], "inbox/issues": [issue], "inbox/issue": issue, "inbox/issue/discussion": { reactions: [], comments: issueComments },
         "inbox/detail": response(data.fullDiscussion), "inbox/pipelines": { pipelines: runs(), hasMore: false, headSha: sha, fork: true },
         "inbox/pipeline/jobs": { jobs: [], hasMore: false }, "inbox/commits": { commits: [{ sha, message: row.title, author: "maya", date: ago(90) }] },
         "inbox/diff": [{ path: "README.md", patch: "@@ -1 +1 @@\n-A\n+B" }, { path: target, patch }],
@@ -152,7 +152,7 @@ async function smoke() {
       assert.deepEqual(await layouts(), positions);
       if (width === 1500) {
         await page.locator(".gl-titlebar").getByLabel("Split view", { exact: true }).click();
-        await page.locator(".issue-inline").getByRole("heading", { name: issue.title }).waitFor();
+        await page.locator(".issue-split .issue-detail").getByRole("heading", { name: new RegExp(issue.title) }).waitFor();
         await shot("issue-split");
         await page.locator(".gl-titlebar").getByLabel("List", { exact: true }).click();
       }
@@ -175,13 +175,16 @@ async function smoke() {
     assert.equal(await message.evaluate((el) => getComputedStyle(el).outlineStyle), "solid");
     await shot("conversation-light");
     await detail.locator(".gl-linked-issues button").click();
-    await dialog.getByRole("heading", { name: issue.title, exact: true }).waitFor();
-    await dialog.getByRole("textbox", { name: "Comment" }).fill("This is related to the current PR.");
-    await btn("Comment", dialog).click();
-    await dialog.getByText("This is related to the current PR.", { exact: true }).waitFor();
+    const issuePage = page.locator(".issue-detail");
+    await issuePage.getByRole("heading", { name: new RegExp(issue.title) }).waitFor();
+    assert.equal(await dialog.count(), 0);
+    await issuePage.getByRole("textbox", { name: "Comment" }).fill("This is related to the current PR.");
+    await btn("Comment", issuePage).click();
+    await issuePage.locator(".issue-comment").getByText("This is related to the current PR.", { exact: true }).waitFor();
     assert.equal(issueComments.length, 1);
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "hidden" });
+    await shot("issue-page");
+    await btn("Back", issuePage).click();
+    await issuePage.waitFor({ state: "detached" });
     await detail.locator(".pull-description").waitFor();
     assert.equal(await detail.locator(".pull-check-list .pull-tag").count(), 2);
     const unmerged = btn("Squash and merge", detail);

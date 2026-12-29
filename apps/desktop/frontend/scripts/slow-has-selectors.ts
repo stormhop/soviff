@@ -26,11 +26,16 @@ function hasCombinator(selector: string) {
   return plain.split(",").some((part) => /[\s>+~]/.test(part.trim()));
 }
 
+function matchesAnyElement(selector: string) {
+  return /(?:^|[\s>+~,(])(?:span|div|\*)\s*(?=$|[,)])/.test(selector.replace(/\[[^\]]*\]/g, "[]"));
+}
+
 export function slowHasSelectors(css: string) {
   const slow: string[] = [];
   postcss.parse(css).walkRules((rule) => {
-    const nested = calls(rule.selector, /:has\(/g).flatMap((arg) => calls(arg, /:(?:is|where|not)\(/g));
-    if (nested.some(hasCombinator)) slow.push(rule.selector);
+    const args = calls(rule.selector, /:has\(/g);
+    const nested = args.flatMap((arg) => calls(arg, /:(?:is|where|not)\(/g));
+    if (nested.some(hasCombinator) || args.some(matchesAnyElement)) slow.push(rule.selector);
   });
   return slow;
 }

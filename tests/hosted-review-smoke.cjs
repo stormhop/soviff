@@ -167,7 +167,7 @@ async function run() {
       .click();
     await page.getByText("Ready for review").waitFor();
     await shot("issue");
-    const issue=page.locator(".task-issue");
+    const issue=page.locator(".issue-detail");
     assert.equal(await issue.getByRole("button", { name: /workspace/i }).count(),0);
     await issue.getByRole("button",{name:"Chat",exact:true}).click();
     const chat=page.getByRole("dialog").filter({has:page.getByLabel("Agent context")}).last();

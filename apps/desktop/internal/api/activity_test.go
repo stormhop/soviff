@@ -191,7 +191,7 @@ func TestActivityPageHTTPAcceptsSourceAndQuery(t *testing.T) {
 	}
 	a := &API{Harness: h, Store: h.store}
 	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/activity/page", strings.NewReader(`{"page":1,"limit":20,"source":"Jira","status":"All","unreadsOnly":false,"query":"код"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/activity/page", strings.NewReader(`{"page":1,"limit":20,"sources":["Jira"],"status":"All","unreadsOnly":false,"query":"код"}`))
 	req.Header.Set("Content-Type", "application/json")
 	a.ServeHTTP(w, req)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"total":1`) || !strings.Contains(w.Body.String(), `"id":"jira:one"`) {

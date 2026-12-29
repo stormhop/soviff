@@ -89,7 +89,7 @@
   padding: 20px 22px;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
 }
 .jira-edit-field { min-width: 0; }
 .jira-edit-field[data-wide] { grid-column: 1 / -1; }

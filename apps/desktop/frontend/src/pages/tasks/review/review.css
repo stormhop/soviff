@@ -34,9 +34,9 @@
 }
 .review-tab-name .review-count:empty { visibility: hidden; }
 .review-tabs > .diff-stat { margin-left: auto; align-self: center; flex: none; }
-.review-detail[data-provider="GitHub"] {
+.review-detail:is([data-provider="GitHub"], .issue-detail) {
   --gh-tint: color-mix(in srgb, var(--workspace-side) 70%, var(--workspace-card));
-  --gh-blue: color-mix(in srgb, var(--inbox-accent) 80%, var(--inbox-dot));
+  --gh-blue: var(--inbox-accent);
 }
 .review-detail[data-provider="GitHub"] .gl-review-heading h2 {
   font-size: clamp(var(--text-lg), 2.2cqi, var(--text-2xl));
@@ -225,7 +225,7 @@
 .workflow-approval > svg { color: var(--status-warning-foreground); }
 .workflow-approval > div { min-width: 130px; }
 .workflow-approval p { color: var(--workspace-sub); font-size: var(--text-xs); }
-.pull-check-list { max-height: 255px; overflow-y: auto; overscroll-behavior: contain; }
+.pull-check-list { max-height: 255px; overflow-y: auto; overscroll-behavior: none; }
 .pull-check-list button {
   display: flex;
   width: 100%;
@@ -290,7 +290,7 @@
 .review-file header > strong { min-width: 0; font: var(--text-xs) var(--font-mono); }
 .review-file header > svg { width: 15px; height: 15px; flex: none; }
 .review-file header .diff-stat { margin-left: auto; flex: none; }
-.review-files > .scrollbar-sleek { min-height: 0; overflow-y: auto; }
+.review-files > .scrollbar-sleek { min-height: 0; overflow-y: auto; overscroll-behavior: none; }
 .review-files > .scrollbar-sleek button {
   display: flex;
   width: 100%;
@@ -309,7 +309,7 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   isolation: isolate;
   font: var(--text-xs)/22px var(--font-mono);
   tab-size: 4;
@@ -330,7 +330,7 @@
 .review-code-line:is(:hover, :focus-within) .review-code-add { opacity: 1; }
 .review-code-line code { font: inherit; padding-right: 1em; white-space: pre; }
 .review-code-gap { height: 22px; background: var(--inbox-new); color: var(--workspace-sub); padding-left: 7ch; }
-.review-line-draft { display: grid; gap: 7px; padding: 10px; border-top: 1px solid var(--workspace-line); max-height: 65%; overflow: auto; }
+.review-line-draft { display: grid; gap: 7px; padding: 10px; border-top: 1px solid var(--workspace-line); max-height: 65%; overflow: auto; overscroll-behavior: none; }
 @container review (width < 835px) {
   .review-detail[data-provider="GitHub"] .gl-people-panel {
     display: grid;

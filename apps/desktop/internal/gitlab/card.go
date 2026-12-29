@@ -417,32 +417,36 @@ func ChangeReaction(ctx context.Context, repo string, iid int, action, name stri
 	if _, err := loadMergeRequest(ctx, "", repo, iid, host); err != nil {
 		return nil, err
 	}
-	me, err := currentUser(ctx)
+	awards, me, err := changeAward(ctx, endpoint(repo)+"merge_requests/"+strconv.Itoa(iid)+"/award_emoji", action, name)
 	if err != nil {
 		return nil, err
 	}
-	path := endpoint(repo) + "merge_requests/" + strconv.Itoa(iid) + "/award_emoji"
+	return reactions(awards, me), nil
+}
+
+func changeAward(ctx context.Context, path, action, name string) ([]award, string, error) {
+	me, err := currentUser(ctx)
+	if err != nil {
+		return nil, "", err
+	}
 	awards, err := getList[award](ctx, path)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	own := slices.IndexFunc(awards, func(item award) bool { return item.Name == name && item.User.Username == me })
 	switch {
 	case action == "add" && own < 0:
-		if _, err := Run(ctx, "api", "-X", "POST", path, "-f", "name="+name); err != nil {
-			return nil, err
-		}
+		_, err = Run(ctx, "api", "-X", "POST", path, "-f", "name="+name)
 	case action == "remove" && own >= 0:
-		if _, err := Run(ctx, "api", "-X", "DELETE", path+"/"+strconv.FormatInt(awards[own].ID, 10)); err != nil {
-			return nil, err
-		}
+		_, err = Run(ctx, "api", "-X", "DELETE", path+"/"+strconv.FormatInt(awards[own].ID, 10))
 	default:
-		return reactions(awards, me), nil
+		return awards, me, nil
 	}
-	if awards, err = getList[award](ctx, path); err != nil {
-		return nil, err
+	if err != nil {
+		return nil, "", err
 	}
-	return reactions(awards, me), nil
+	awards, err = getList[award](ctx, path)
+	return awards, me, err
 }
 
 func ChangePeople(ctx context.Context, repo string, iid int, role string, usernames []string) (github.Task, error) {
