@@ -1,14 +1,17 @@
 package api
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
+	"github.com/stormhop/soviff/apps/desktop/internal/store"
 )
 
 func (h *Harness) callerProject(caller string) (model.Project, error) {
@@ -38,7 +41,8 @@ func agentSpace(settings AppSettings, project model.Project, service string, cha
 	return space, nil
 }
 
-func (a *API) applySpaces(before, after []model.Space) error {
+func (a *API) spaceCleanup(before, after []model.Space) (store.SpaceCleanup, error) {
+	cleanup := store.SpaceCleanup{Templates: map[string]string{}, Projects: map[string]string{}, Reviews: map[string][]string{}}
 	changed := map[string][]string{}
 	for _, space := range after {
 		at := slices.IndexFunc(before, func(old model.Space) bool { return old.ID == space.ID })
@@ -47,9 +51,7 @@ func (a *API) applySpaces(before, after []model.Space) error {
 		}
 		for _, service := range spaceServices {
 			if before[at].Accounts[service] != space.Accounts[service] || !before[at].MutedEvents[service] && space.MutedEvents[service] {
-				if err := a.Harness.DB().RemoveServiceEvents(space.ID, service); err != nil {
-					return err
-				}
+				cleanup.Events = append(cleanup.Events, store.SpaceService{SpaceID: space.ID, Service: service})
 			}
 		}
 		for _, service := range []string{"GitHub", "GitLab"} {
@@ -58,74 +60,59 @@ func (a *API) applySpaces(before, after []model.Space) error {
 			}
 		}
 	}
-	removed := slices.ContainsFunc(before, func(old model.Space) bool {
-		return !slices.ContainsFunc(after, func(space model.Space) bool { return space.ID == old.ID })
-	})
-	if len(changed) == 0 && !removed {
-		return nil
-	}
-	db := a.Harness.DB()
+	removed := false
 	for _, old := range before {
 		if slices.ContainsFunc(after, func(space model.Space) bool { return space.ID == old.ID }) {
 			continue
 		}
+		removed = true
 		for _, service := range spaceServices {
-			if err := db.RemoveServiceEvents(old.ID, service); err != nil {
-				return err
-			}
+			cleanup.Events = append(cleanup.Events, store.SpaceService{SpaceID: old.ID, Service: service})
 		}
-		if err := db.MoveSpaceTemplates(old.ID, after[0].ID); err != nil {
-			return err
-		}
+		cleanup.Templates[old.ID] = after[0].ID
 	}
-	projects, err := db.Projects()
+	if len(changed) == 0 && !removed {
+		return cleanup, nil
+	}
+	projects, err := a.Harness.DB().Projects()
 	if err != nil {
-		return err
+		return cleanup, err
 	}
 	for _, project := range projects {
+		services := changed[project.SpaceID]
 		if removed && !slices.ContainsFunc(after, func(space model.Space) bool { return space.ID == project.SpaceID }) {
-			if _, err := db.UpdateProject(project.ID, func(p *model.Project) error { p.SpaceID = after[0].ID; return nil }); err != nil {
-				return err
-			}
-			changed[project.SpaceID] = []string{"GitHub", "GitLab"}
+			cleanup.Projects[project.ID] = after[0].ID
+			services = []string{"GitHub", "GitLab"}
 		}
-		if err := a.clearReviews(project.ID, changed[project.SpaceID]); err != nil {
-			return err
+		if len(services) > 0 {
+			cleanup.Reviews[project.ID] = services
 		}
 	}
-	return nil
-}
-
-func (a *API) clearReviews(projectID string, services []string) error {
-	if len(services) == 0 {
-		return nil
-	}
-	db := a.Harness.DB()
-	rows, err := db.Workspaces(projectID)
-	if err != nil {
-		return err
-	}
-	for _, w := range rows {
-		if w.Review != nil && slices.Contains(services, w.Review.Provider) {
-			if err := db.SetWorkspaceReview(w, nil, ""); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return cleanup, nil
 }
 
 func (a *API) changeSpaces(change func([]model.Space) []model.Space) error {
-	settings, err := a.GetSettings()
-	if err != nil {
-		return err
-	}
-	raw, err := json.Marshal(map[string]any{"spaces": change(settings.Spaces)})
-	if err != nil {
-		return err
-	}
-	_, err = a.SetSettings(raw)
+	_, err := a.updateSettings(func(settings AppSettings) (json.RawMessage, error) {
+		return json.Marshal(map[string]any{"spaces": change(settings.Spaces)})
+	})
 	return err
+}
+
+func (a *API) SetSpaces(patch json.RawMessage, expected []model.Space) (AppSettings, error) {
+	return a.updateSettings(func(settings AppSettings) (json.RawMessage, error) {
+		current, err := json.Marshal(settings.Spaces)
+		if err != nil {
+			return nil, err
+		}
+		base, err := json.Marshal(expected)
+		if err != nil {
+			return nil, err
+		}
+		if !bytes.Equal(current, base) {
+			return nil, withErrorCode("spaces_changed", errors.New("Spaces changed. Try again."))
+		}
+		return patch, nil
+	})
 }
 
 func withoutAccount(space model.Space, service string) model.Space {
@@ -161,21 +148,18 @@ func (a *API) disconnectSpace(ctx context.Context, r Request) (any, error) {
 	if id == "" {
 		return nil, notConnected(r.Provider)
 	}
-	if err := a.changeSpaces(func(spaces []model.Space) []model.Space {
-		for i, space := range spaces {
-			if space.ID == r.SpaceID {
-				spaces[i] = withoutAccount(space, r.Provider)
-			}
-		}
-		return spaces
-	}); err != nil {
-		return nil, err
-	}
 	used := slices.ContainsFunc(settings.Spaces, func(space model.Space) bool {
 		return space.ID != r.SpaceID && usesAccount(space, r.Provider, id)
 	})
 	if used || id == cliAccount {
-		return map[string]bool{"removed": false}, nil
+		return map[string]bool{"removed": false}, a.changeSpaces(func(spaces []model.Space) []model.Space {
+			for i, space := range spaces {
+				if space.ID == r.SpaceID {
+					spaces[i] = withoutAccount(space, r.Provider)
+				}
+			}
+			return spaces
+		})
 	}
 	if r.Provider == "Jira" {
 		_, err = a.integrationsRoute(ctx, "integrations/jira/disconnect", Request{ID: id})

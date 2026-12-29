@@ -11,10 +11,11 @@ import { accountsKey, jiraKey } from "./connections";
 import { closeSpaceDialog, openSpaceDialog, type SpaceRequest } from "./space-dialogs";
 import { SpaceDialogs } from "./SpaceDialogs";
 
-const calls = vi.hoisted(() => ({ list: [] as [string, Record<string, unknown>][], fail: "" }));
+const calls = vi.hoisted(() => ({ list: [] as [string, Record<string, unknown>][], fail: "", stuck: "" }));
 vi.mock("../../shared/api/client", () => ({
   api: vi.fn(async (method: string, body: Record<string, unknown> = {}) => {
     calls.list.push([method, body]);
+    if (method === "project/update" && body.id === calls.stuck) throw new Error("Interrupted");
     if (method === "integrations/cli-status") return { status: "connected", installed: true, account: "me", host: "github.com" };
     if (method === "integrations/project-hosts") return { api: "gitlab.work.test" };
     if (method === "integrations/accounts") {
@@ -42,6 +43,7 @@ describe("space dialogs", () => {
   beforeEach(() => {
     calls.list = [];
     calls.fail = "";
+    calls.stuck = "";
     const project = { id: "api", displayName: "core-api", spaceId: "work" } as Project;
     useProjectsStore.setState({ byId: { api: project }, ids: ["api"] });
   });
@@ -110,5 +112,28 @@ describe("space dialogs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Space names must be different");
     expect(sent("settings/set")).toEqual([]);
+  });
+
+  it("finishes moving a group into a new space after a failure", async () => {
+    const projects = ["api", "docs", "web"].map((id) => ({ id, displayName: id, spaceId: "work" }) as Project);
+    useProjectsStore.setState({ byId: Object.fromEntries(projects.map((item) => [item.id, item])), ids: projects.map((item) => item.id) });
+    show({ kind: "create", projectIds: projects.map((item) => item.id) });
+    useSettingsStore.setState({
+      loadSettings: async () => {
+        const last = sent("settings/set").at(-1) as { patch: { spaces: Space[] } };
+        useSettingsStore.setState((state) => ({ settings: { ...state.settings, spaces: last.patch.spaces } }));
+        return useSettingsStore.getState().settings;
+      },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Space name" }), { target: { value: "Client" } });
+    calls.stuck = "docs";
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("docs");
+    expect(sent("project/update").map((body) => body.id)).toEqual(["api", "docs", "web"]);
+    calls.stuck = "";
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(sent("project/update").map((body) => body.id)).toEqual(["api", "docs", "web", "docs"]);
+    expect(useSettingsStore.getState().settings.spaces.map((item) => item.name)).toEqual(["work", "home", "Client"]);
   });
 });

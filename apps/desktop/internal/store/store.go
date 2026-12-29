@@ -1669,6 +1669,10 @@ func (s *Store) EnqueueMessage(m model.QueuedMessage) (model.Event, error) {
 		if err != nil {
 			return nil, err
 		}
+		touched, err := s.touchWorkspaceTx(tx, m.ThreadID)
+		if err != nil {
+			return nil, err
+		}
 		data, _ := json.Marshal(list)
 		ev, err := s.appendEventTx(tx, model.Event{
 			ThreadID: m.ThreadID,
@@ -1680,7 +1684,7 @@ func (s *Store) EnqueueMessage(m model.QueuedMessage) (model.Event, error) {
 			return nil, err
 		}
 		outEv = ev
-		return []model.Event{ev}, nil
+		return append(touched, ev), nil
 	})
 	return outEv, err
 }
@@ -1728,12 +1732,16 @@ func (s *Store) RemoveQueuedMessage(id string) (string, model.Event, error) {
 	var threadID string
 	var outEv model.Event
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
-		err := tx.QueryRow(`SELECT thread_id FROM queue WHERE id=?`, id).Scan(&threadID)
+		var state string
+		err := tx.QueryRow(`SELECT thread_id,COALESCE(json_extract(meta_json,'$.state'),'') FROM queue WHERE id=?`, id).Scan(&threadID, &state)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		if err != nil {
 			return nil, err
+		}
+		if state == model.QueueSending {
+			return nil, ErrQueueSending
 		}
 		if _, err := tx.Exec(`DELETE FROM queue WHERE id=?`, id); err != nil {
 			return nil, err
@@ -1945,6 +1953,9 @@ func (s *Store) RecoverRunningThreads() ([]model.Event, error) {
 		}
 		rows.Close()
 		if _, err := tx.Exec(`UPDATE items SET status='failed' WHERE status='in_progress'`); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(`UPDATE queue SET meta_json=json_set(meta_json,'$.state',?,'$.returnError',?) WHERE json_extract(meta_json,'$.state')=?`, model.QueueReturned, model.UnconfirmedDelivery, model.QueueSending); err != nil {
 			return nil, err
 		}
 		var evs []model.Event
@@ -2382,15 +2393,15 @@ func (s *Store) ProviderTurn(localTurn, remoteThread string) (string, error) {
 }
 
 func (s *Store) SetAppSettings(key, value string) error {
-	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
-		_, err := tx.Exec("INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at", key, value, formatTime(time.Now().UTC()))
-		if err != nil {
-			return nil, err
-		}
-		event, err := s.catalogEvent(tx, model.EventSettingsUpdated, map[string]string{"key": key})
-		return []model.Event{event}, err
-	})
-	return err
+	return s.SaveSpaceSettings(key, value, SpaceCleanup{})
+}
+
+func (s *Store) setAppSettingsTx(tx *sql.Tx, key, value string) ([]model.Event, error) {
+	if _, err := tx.Exec("INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at", key, value, formatTime(time.Now().UTC())); err != nil {
+		return nil, err
+	}
+	event, err := s.catalogEvent(tx, model.EventSettingsUpdated, map[string]string{"key": key})
+	return []model.Event{event}, err
 }
 
 func (s *Store) HasWorkingChat() bool {

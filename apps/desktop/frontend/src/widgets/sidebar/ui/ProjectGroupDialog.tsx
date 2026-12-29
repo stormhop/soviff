@@ -5,37 +5,31 @@ import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useRouterStore } from "../../../shared/router/hash-router";
-import { removeProject } from "../../../shared/api/workspaces";
+import { removeProjectSafely } from "../../editor/confirm-project-removal";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { projectSpaceId, spaceName, useSpaces } from "../../../entities/space/model/spaces";
 import { groupMembers, saveGroup, type ProjectGroup } from "../model/project-groups";
 import { Button } from "../../../shared/ui/button";
 import { Checkbox } from "../../../shared/ui/checkbox";
-import { confirmAction } from "../../../shared/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogTitle, DialogFooter } from "../../../shared/ui/dialog";
 import { Input } from "../../../shared/ui/input";
 import { SelectField } from "../../../shared/ui/select";
 
 export async function confirmProjectRemoval(project: Project) {
-  if (await confirmAction({
-    title: msg("Remove ") + project.displayName + "?",
-    description: msg("Remove this project and its workspaces from Soviff."),
-    confirmLabel: msg("Remove project"),
-    destructive: true,
-  })) {
+  const workspaceIds = new Set(useWorkspacesStore.getState().idsByProject[project.id] ?? []);
+  const isActive = () => {
     const route = useRouterStore.getState().route;
-    const workspaceIds = new Set(useWorkspacesStore.getState().idsByProject[project.id] ?? []);
-    const activeWorkspaceRemoved =
-      (route.screen === "workspaces" && !!route.workspaceId && workspaceIds.has(route.workspaceId)) ||
+    return (route.screen === "workspaces" && !!route.workspaceId && workspaceIds.has(route.workspaceId)) ||
       (route.screen === "settings" && route.settingsSection === `repo-${project.id}`) ||
       useWorkspaceStore.getState().activeRepo === project.path;
-    await removeProject(project.id);
-    if (activeWorkspaceRemoved) {
-      useWorkspaceStore.getState().setActiveRepo("");
-      useThreadsStore.getState().setActiveThreadId("");
-      useRouterStore.getState().navigate({ screen: "welcome" });
-    }
+  };
+  const active = isActive();
+  if (!(await removeProjectSafely(project, msg("Remove this project and its workspaces from Soviff.")))) return;
+  if (active || isActive()) {
+    useWorkspaceStore.getState().setActiveRepo("");
+    useThreadsStore.getState().setActiveThreadId("");
+    useRouterStore.getState().navigate({ screen: "welcome" });
   }
 }
 

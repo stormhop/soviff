@@ -37,9 +37,14 @@ function SpaceTitle({ space }: { space: Space }) {
     void changeSpace(space.id, () => ({ name })).catch((failure) => setError(failure instanceof Error ? msg(failure.message) : String(failure)));
   }
   function move(offset: number) {
-    const next = [...spaces];
-    [next[index], next[index + offset]] = [next[index + offset], next[index]];
-    void saveSpaces(next).catch(reportError);
+    const other = spaces[index + offset].id;
+    void saveSpaces((current) => {
+      const next = [...current];
+      const from = next.findIndex((item) => item.id === space.id);
+      const to = next.findIndex((item) => item.id === other);
+      if (from >= 0 && to >= 0) [next[from], next[to]] = [next[to], next[from]];
+      return next;
+    }).catch(reportError);
   }
   return (
     <div className="grid gap-1.5">
@@ -165,7 +170,7 @@ export function SpacePane({ space }: { space: Space }) {
             disabled={occupied || spaces.length < 2}
             onClick={() => {
               const next = spaces.filter((item) => item.id !== space.id);
-              void saveSpaces(next).then(
+              void saveSpaces((current) => current.filter((item) => item.id !== space.id)).then(
                 () => useRouterStore.getState().navigate({ screen: "settings", settingsSection: `space-${next[0].id}` }, { replace: true }),
                 reportError,
               );

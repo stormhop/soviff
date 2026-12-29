@@ -24,6 +24,7 @@ import {
   resetInbox,
   useInbox,
   useInboxPages,
+  keptScrollTop,
 } from "./inbox/model";
 import "./inbox/inbox.css";
 
@@ -143,7 +144,7 @@ function ActivityInbox({ wide }: { wide: boolean }) {
       const kept = reading.current.rows.find((row) => tops.has(row.id));
       const shift = kept ? tops.get(kept.id)! - kept.top : 0;
       const clamped = node.scrollTop >= node.scrollHeight - node.clientHeight - 1;
-      if (shift) node.scrollTop = (clamped ? reading.current.top : node.scrollTop) + shift;
+      if (shift) node.scrollTop = keptScrollTop(reading.current.top, node.scrollTop, shift, clamped);
     }
     remember();
   }, [groups, first, location, selectedIndex, query.isPlaceholderData, moveTo, remember]);

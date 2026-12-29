@@ -43,4 +43,9 @@ describe("formatHostedError", () => {
     const reason = "Issue #503 is already closed";
     expect(formatHostedError("GitLab", new Error(reason))).toBe(reason);
   });
+
+  it("uses the original server text instead of its translation", () => {
+    const error = Object.assign(new Error("Проект не принадлежит выбранной области."), { source: "Project does not belong to the selected space" });
+    expect(formatHostedError("GitHub", error)).toBe("Project does not belong to the selected space");
+  });
 });

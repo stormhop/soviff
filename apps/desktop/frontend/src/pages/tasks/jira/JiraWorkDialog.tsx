@@ -148,6 +148,7 @@ export function JiraWorkDialog({ siteId, entry, onClose, onSaved }: {
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [movedTo, setMovedTo] = useState("");
   const timeInput = useRef<HTMLInputElement>(null);
   const detail = useQuery({
     queryKey: ["jira-issue-detail", siteId, issue?.key ?? ""],
@@ -178,6 +179,7 @@ export function JiraWorkDialog({ siteId, entry, onClose, onSaved }: {
     try {
       const result = await jiraApi.saveWorklog(siteId, change);
       if (result.saved.length) void refreshWorklogs(client);
+      setMovedTo(result.moved ?? "");
       if (!result.ok) {
         const partly = period && result.saved.length
           ? " " + msg("Already logged: {{dates}}.", { dates: result.saved.map(formatDay).join(", ") })
@@ -298,7 +300,7 @@ export function JiraWorkDialog({ siteId, entry, onClose, onSaved }: {
             )}
           >
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{msg("Cancel")}</Button>
-            <Button type="submit" disabled={busy} aria-busy={busy || undefined}>{busy && <BusyIcon />}{entry.id ? msg("Save") : msg("Log time")}</Button>
+            <Button type="submit" disabled={busy} aria-busy={busy || undefined}>{busy && <BusyIcon />}{movedTo && movedTo === issue?.key ? msg("Finish the move") : entry.id ? msg("Save") : msg("Log time")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

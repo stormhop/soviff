@@ -4611,5 +4611,16 @@
   "opened this issue": "создал issue",
   "Only the latest comments are shown.": "Показаны только последние комментарии.",
   "Could not open the issue": "Не удалось открыть issue",
-  "{{provider}} is not connected to this space.": "{{provider}} не подключён к этой области."
+  "{{provider}} is not connected to this space.": "{{provider}} не подключён к этой области.",
+  "Could not save {{path}}. Open the file and check it.": "Не удалось сохранить {{path}}. Откройте файл и проверьте его.",
+  "These files have unsaved changes:": "В этих файлах есть несохранённые изменения:",
+  "Discard and remove": "Удалить без сохранения",
+  "Save and remove": "Сохранить и удалить",
+  "The terminal is not connected yet. The latest input was not sent.": "Терминал ещё не подключён. Последний ввод не отправлен.",
+  "Could not close: {{names}}": "Не удалось закрыть: {{names}}",
+  "Soviff could not confirm that the agent received this message. Check the chat before sending it again.": "Soviff не смог подтвердить, что агент получил это сообщение. Проверьте чат, прежде чем отправлять его снова.",
+  "This message is already being sent": "Это сообщение уже отправляется",
+  "Not moved: {{projects}}. {{reason}}": "Не перенесены: {{projects}}. {{reason}}",
+  "Finish the move": "Завершить перенос",
+  "Spaces changed. Try again.": "Области изменились. Повторите попытку."
 }

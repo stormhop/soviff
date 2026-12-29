@@ -3,6 +3,7 @@ package jira
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -10,7 +11,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
 
 type Worklog struct {
@@ -43,6 +47,56 @@ type WorklogResult struct {
 	OK    bool     `json:"ok"`
 	Saved []string `json:"saved"`
 	Error string   `json:"error,omitempty"`
+	Moved string   `json:"moved,omitempty"`
+}
+
+type worklogMove struct {
+	key, id string
+	body    string
+}
+
+var worklogMoves = struct {
+	sync.Mutex
+	pending map[string]worklogMove
+	locks   map[string]*sync.Mutex
+}{pending: map[string]worklogMove{}, locks: map[string]*sync.Mutex{}}
+
+func (c Client) worklogKey(key, id string) string {
+	return strings.Join([]string{c.browseBase(), c.Email, key, id}, "\x00")
+}
+
+func lockWorklog(key string) func() {
+	worklogMoves.Lock()
+	lock := worklogMoves.locks[key]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		worklogMoves.locks[key] = lock
+	}
+	worklogMoves.Unlock()
+	lock.Lock()
+	return lock.Unlock
+}
+
+func pendingWorklog(key string) (worklogMove, bool) {
+	worklogMoves.Lock()
+	defer worklogMoves.Unlock()
+	move, ok := worklogMoves.pending[key]
+	return move, ok
+}
+
+func rememberWorklog(key string, move *worklogMove) {
+	worklogMoves.Lock()
+	defer worklogMoves.Unlock()
+	if move == nil {
+		delete(worklogMoves.pending, key)
+	} else {
+		worklogMoves.pending[key] = *move
+	}
+}
+
+func missingWorklog(err error) bool {
+	var status *tracker.HTTPStatusError
+	return errors.As(err, &status) && status.StatusCode == 404
 }
 
 type IssueRef struct {
@@ -288,6 +342,19 @@ func (c Client) SaveWorklog(ctx context.Context, change WorklogChange, now time.
 		starts[i] = start
 	}
 	moved := change.ID != "" && change.FromKey != change.Key
+	source := c.worklogKey(change.FromKey, change.ID)
+	var pending worklogMove
+	var resumed bool
+	if change.ID != "" {
+		defer lockWorklog(source)()
+		if pending, resumed = pendingWorklog(source); resumed && pending.key != change.Key {
+			if err := c.DeleteWorklog(ctx, pending.key, pending.id); err != nil && !missingWorklog(err) {
+				return fail(fmt.Errorf("The time was already added to %s, and that entry was not removed: %w", pending.key, err))
+			}
+			rememberWorklog(source, nil)
+			resumed = false
+		}
+	}
 	for i, start := range starts {
 		q := url.Values{"adjustEstimate": {"auto"}}
 		if change.Remaining != nil {
@@ -300,18 +367,46 @@ func (c Client) SaveWorklog(ctx context.Context, change WorklogChange, now time.
 		method, path := "POST", c.apiPrefix()+"/issue/"+url.PathEscape(change.Key)+"/worklog"
 		if change.ID != "" && !moved {
 			method, path = "PUT", path+"/"+change.ID
+		} else if resumed {
+			method, path = "PUT", path+"/"+pending.id
 		}
 		body := map[string]any{"started": start, "timeSpentSeconds": change.Seconds, "comment": c.toBodyValue(strings.TrimSpace(change.Comment))}
 		if strings.TrimSpace(change.Comment) == "" && c.AuthType != "server" {
 			body["comment"] = map[string]any{"type": "doc", "version": 1, "content": []any{}}
 		}
-		if err := c.Request(ctx, method, path+"?"+q.Encode(), body, nil); err != nil {
+		content, err := json.Marshal(body)
+		if err != nil {
 			return fail(err)
+		}
+		if !resumed || pending.body != string(content) {
+			if resumed && pending.id == "" {
+				return fail(fmt.Errorf("The time was already added to %s. Check that entry in Jira.", pending.key))
+			}
+			var saved struct{ ID string }
+			var out any
+			if moved && !resumed {
+				out = &saved
+			}
+			var unreadable *tracker.InvalidJSONError
+			if err := c.Request(ctx, method, path+"?"+q.Encode(), body, out); err != nil && !errors.As(err, &unreadable) {
+				return fail(err)
+			}
+			if !worklogID.MatchString(saved.ID) {
+				saved.ID = ""
+			}
+			if moved {
+				if !resumed {
+					pending = worklogMove{key: change.Key, id: saved.ID}
+				}
+				pending.body = string(content)
+				rememberWorklog(source, &pending)
+			}
 		}
 		result.Saved = append(result.Saved, change.Dates[i])
 	}
 	if moved {
-		if err := c.DeleteWorklog(ctx, change.FromKey, change.ID); err != nil {
+		if err := c.DeleteWorklog(ctx, change.FromKey, change.ID); err != nil && !missingWorklog(err) {
+			result.Moved = change.Key
 			return fail(fmt.Errorf("The time was added to %s, but the old entry in %s was not removed: %w", change.Key, change.FromKey, err))
 		}
 	}
@@ -323,5 +418,9 @@ func (c Client) DeleteWorklog(ctx context.Context, key, id string) error {
 	if !validID.MatchString(key) || !worklogID.MatchString(id) {
 		return errors.New("Invalid work entry")
 	}
-	return c.Request(ctx, "DELETE", c.apiPrefix()+"/issue/"+url.PathEscape(key)+"/worklog/"+id+"?adjustEstimate=auto", nil, nil)
+	err := c.Request(ctx, "DELETE", c.apiPrefix()+"/issue/"+url.PathEscape(key)+"/worklog/"+id+"?adjustEstimate=auto", nil, nil)
+	if err == nil || missingWorklog(err) {
+		rememberWorklog(c.worklogKey(key, id), nil)
+	}
+	return err
 }

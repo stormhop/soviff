@@ -114,6 +114,8 @@ type Request struct {
 	QuickCommand      store.QuickCommand   `json:"quickCommand"`
 	CommitTemplate    store.CommitTemplate `json:"commitTemplate"`
 	ExpectedMtime     string               `json:"expectedMtime"`
+	ExpectedHash      string               `json:"expectedHash"`
+	ExpectedSpaces    []model.Space        `json:"expectedSpaces"`
 	Content           string               `json:"content"`
 	EntityID          string               `json:"entityId"`
 	Offset            int                  `json:"offset"`
@@ -654,7 +656,11 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "settings/get":
 		result, err = a.GetSettings()
 	case "settings/set":
-		result, err = a.SetSettings(req.Patch)
+		if req.ExpectedSpaces != nil {
+			result, err = a.SetSpaces(req.Patch, req.ExpectedSpaces)
+		} else {
+			result, err = a.SetSettings(req.Patch)
+		}
 	case "notifications/authorize":
 		if a.NotifyAuthorization == nil {
 			err = errors.New("Native notifications are unavailable")

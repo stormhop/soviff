@@ -73,13 +73,29 @@ export const accountUsed = (space: Space, provider: string, id: string) =>
 
 export const spaceConnected = (space: Space | undefined, provider: string) => !!space?.accounts?.[provider];
 
-export async function saveSpaces(spaces: Space[]) {
-  await api("settings/set", { patch: { spaces } });
-  await useSettingsStore.getState().loadSettings();
+const SAVE_ATTEMPTS = 3;
+let savingSpaces: Promise<unknown> = Promise.resolve();
+
+export function saveSpaces(change: (spaces: Space[]) => Space[]): Promise<void> {
+  const run = savingSpaces.then(async () => {
+    for (let attempt = 1; ; attempt++) {
+      const current = useSettingsStore.getState().settings.spaces;
+      try {
+        await api("settings/set", { patch: { spaces: change(current) }, expectedSpaces: current });
+        await useSettingsStore.getState().loadSettings();
+        return;
+      } catch (error) {
+        if ((error as { code?: string }).code !== "spaces_changed" || attempt === SAVE_ATTEMPTS) throw error;
+        await useSettingsStore.getState().loadSettings();
+      }
+    }
+  });
+  savingSpaces = run.catch(() => undefined);
+  return run;
 }
 
 export function changeSpace(id: string, change: (space: Space) => Partial<Space>) {
-  return saveSpaces(useSettingsStore.getState().settings.spaces.map((space) => space.id === id ? { ...space, ...change(space) } : space));
+  return saveSpaces((spaces) => spaces.map((space) => space.id === id ? { ...space, ...change(space) } : space));
 }
 
 export function settingsForSpace(settings: AppSettings, id: string | undefined): AppSettings {

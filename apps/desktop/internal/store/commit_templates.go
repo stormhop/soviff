@@ -17,11 +17,6 @@ type CommitTemplate struct {
 
 const spaceTemplateScope = "space:"
 
-func (s *Store) MoveSpaceTemplates(from, to string) error {
-	_, err := s.db.Exec("UPDATE commit_templates SET scope=? WHERE scope=?", spaceTemplateScope+to, spaceTemplateScope+from)
-	return err
-}
-
 func (s *Store) CommitTemplates(op, project, space string, tpl CommitTemplate) (any, error) {
 	switch op {
 	case "commit-templates/save":

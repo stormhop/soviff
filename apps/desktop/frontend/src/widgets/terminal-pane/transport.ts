@@ -26,6 +26,7 @@ const ACK_BYTE_THRESHOLD = 32 * 1024;
 const ACK_FLUSH_DELAY_MS = 16;
 const RECONNECT_MIN_MS = 100;
 const RECONNECT_MAX_MS = 2000;
+export const PENDING_INPUT_BYTES = 1024 * 1024;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -102,7 +103,7 @@ export class TerminalTransport {
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private listeners = new Map<string, TransportListener>();
   private inputSeq = new Map<string, number>();
-  private pendingFrames = new Map<string, Uint8Array[]>();
+  private pendingFrames = new Map<string, { frames: Uint8Array[]; bytes: number; full: boolean }>();
   private ackState = new Map<string, AckState>();
 
   attach(id: string, listener: TransportListener) {
@@ -130,15 +131,16 @@ export class TerminalTransport {
   }
 
   sendInput(id: string, data: string) {
-    if (!data) return;
+    if (!data) return true;
     const seq = ((this.inputSeq.get(id) ?? 0) + 1) >>> 0;
-    this.inputSeq.set(id, seq);
     const textBytes = encoder.encode(data);
     const payload = new Uint8Array(4 + textBytes.length);
     new DataView(payload.buffer).setUint32(0, seq, false);
     payload.set(textBytes, 4);
     const frame = encodeMuxFrame(FRAME_INPUT, id, payload);
-    this.sendOrQueue(id, frame);
+    if (!this.sendOrQueue(id, frame)) return false;
+    this.inputSeq.set(id, seq);
+    return true;
   }
 
   discardPendingInput(id: string) {
@@ -220,15 +222,21 @@ export class TerminalTransport {
   private sendOrQueue(id: string, frame: Uint8Array) {
     if (this.ws?.readyState === WebSocket.OPEN && this.listeners.has(id)) {
       this.ws.send(frame);
-      return;
+      return true;
     }
     let q = this.pendingFrames.get(id);
     if (!q) {
-      q = [];
+      q = { frames: [], bytes: 0, full: false };
       this.pendingFrames.set(id, q);
     }
-    if (q.length < 256) q.push(frame);
     void this.ensureConnected();
+    if (q.full || q.bytes + frame.byteLength > PENDING_INPUT_BYTES) {
+      q.full = true;
+      return false;
+    }
+    q.frames.push(frame);
+    q.bytes += frame.byteLength;
+    return true;
   }
 
   private sendAttach(id: string, listener: TransportListener) {
@@ -242,9 +250,9 @@ export class TerminalTransport {
     payload[12] = visible ? 1 : 0;
     this.ws.send(encodeMuxFrame(FRAME_ATTACH, id, payload));
     const queued = this.pendingFrames.get(id);
-    if (queued?.length) {
+    if (queued) {
       this.pendingFrames.delete(id);
-      for (const frame of queued) {
+      for (const frame of queued.frames) {
         this.ws.send(frame);
       }
     }

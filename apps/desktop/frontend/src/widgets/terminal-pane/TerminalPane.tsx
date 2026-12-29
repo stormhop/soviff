@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { osPlatform } from "../../app/platform";
 import { api } from "../../shared/api/client";
 import { disposePane, getPane } from "./pane";
+import { openTerminal } from "./sessions";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import type { Tab } from "../../entities/workspace-layout/model/layout";
 import {
@@ -65,7 +66,7 @@ export default function TerminalPane({
     setExited(pane.exitCode !== undefined);
     const opening = attached
       ? Promise.resolve()
-      : api("pty/open", {
+      : openTerminal({
           id: tab.entityId,
           workspaceId: tab.worktreeId,
           cwd: tab.location?.cwd,

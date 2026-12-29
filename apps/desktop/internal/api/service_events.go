@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/url"
 	"path"
@@ -82,10 +83,6 @@ func (a *API) pollServices(ctx context.Context, now time.Time, focused func() bo
 			return err
 		}
 	}
-	places, err := a.repositorySpaces()
-	if err != nil {
-		return err
-	}
 	failures := map[string]string{}
 	for _, account := range order {
 		if !slices.ContainsFunc(spaces[account], func(space model.Space) bool { return !space.MutedEvents[account.service] }) {
@@ -108,25 +105,13 @@ func (a *API) pollServices(ctx context.Context, now time.Time, focused func() bo
 			failures[account.key()] = err.Error()
 			continue
 		}
-		rows := events[:0]
-		for _, event := range events {
-			space := spaces[account][0]
-			for _, candidate := range spaces[account] {
-				if at := slices.IndexFunc(places[event.Context], func(p model.Project) bool { return p.SpaceID == candidate.ID }); at >= 0 {
-					space, event.ProjectID = candidate, places[event.Context][at].ID
-					break
-				}
-			}
-			if space.MutedEvents[account.service] {
-				continue
-			}
-			event.ID = account.key() + ":" + event.ID
-			event.SpaceID, event.Service, event.AccountID = space.ID, account.service, account.id
-			rows = append(rows, event)
-		}
-		changes, err := db.AddServiceEvents(rows)
+		changes, bound, err := a.storeServiceEvents(account, events)
 		if err != nil {
 			return err
+		}
+		if !bound {
+			delete(seen, account.key())
+			continue
 		}
 		if initialized && len(changes) > 0 && ctx.Err() == nil {
 			a.notifyServiceEvents(ctx, changes, focused())
@@ -139,6 +124,42 @@ func (a *API) pollServices(ctx context.Context, now time.Time, focused func() bo
 		return err
 	}
 	return db.SetSetting(serviceEventsKey, string(saved))
+}
+
+func (a *API) storeServiceEvents(account serviceAccount, events []store.Activity) ([]store.Activity, bool, error) {
+	places, err := a.repositorySpaces()
+	if err != nil {
+		return nil, false, err
+	}
+	defer a.lockSettings()()
+	settings, err := a.GetSettings()
+	if err != nil {
+		return nil, false, err
+	}
+	spaces := slices.DeleteFunc(slices.Clone(settings.Spaces), func(space model.Space) bool {
+		return space.Accounts[account.service] != account.id
+	})
+	if len(spaces) == 0 {
+		return nil, false, nil
+	}
+	rows := events[:0]
+	for _, event := range events {
+		space := spaces[0]
+		for _, candidate := range spaces {
+			if at := slices.IndexFunc(places[event.Context], func(p model.Project) bool { return p.SpaceID == candidate.ID }); at >= 0 {
+				space, event.ProjectID = candidate, places[event.Context][at].ID
+				break
+			}
+		}
+		if space.MutedEvents[account.service] {
+			continue
+		}
+		event.ID = account.key() + ":" + event.ID
+		event.SpaceID, event.Service, event.AccountID = space.ID, account.service, account.id
+		rows = append(rows, event)
+	}
+	changes, err := a.Harness.DB().AddServiceEvents(rows)
+	return changes, true, err
 }
 
 func (a *API) notifyServiceEvents(ctx context.Context, rows []store.Activity, focused bool) {
@@ -218,7 +239,7 @@ func (a *API) repositorySpaces() (map[string][]model.Project, error) {
 }
 
 func collectServiceEvents(ctx context.Context, account serviceAccount, since time.Time) ([]store.Activity, error) {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	if account.service == "Jira" {
 		return jiraEvents(ctx, account.id, since)
@@ -273,6 +294,23 @@ func serviceEvent(kind, title, actor, text, url string, at time.Time) store.Acti
 	return store.Activity{Kind: "service." + kind, Title: title, Actor: actor, Body: text, URL: url, CreatedAt: at.UTC().Format(time.RFC3339Nano)}
 }
 
+const maxEventPages = 200
+
+func readEventPages[T any](endpoint string, size int, read func(string, any) error, more func(T) bool) ([]T, error) {
+	var all []T
+	for page := 1; page <= maxEventPages; page++ {
+		var rows []T
+		if err := read(fmt.Sprintf("%s&per_page=%d&page=%d", endpoint, size, page), &rows); err != nil {
+			return nil, err
+		}
+		all = append(all, rows...)
+		if len(rows) < size || more != nil && !more(rows[len(rows)-1]) {
+			return all, nil
+		}
+	}
+	return nil, errors.New("The service returned too many events")
+}
+
 type gitLabUser struct{ Username, Name string }
 
 func (u gitLabUser) label() string { return cmp.Or(u.Name, u.Username) }
@@ -304,7 +342,7 @@ func gitLabEvents(ctx context.Context, login string, since time.Time) ([]store.A
 		}
 		login = user.Username
 	}
-	var todos []struct {
+	type gitLabTodo struct {
 		ID        int64
 		Action    string `json:"action_name"`
 		Type      string `json:"target_type"`
@@ -320,7 +358,9 @@ func gitLabEvents(ctx context.Context, login string, since time.Time) ([]store.A
 			Title string
 		}
 	}
-	if err := gitLabRead(ctx, "todos?state=pending&per_page=50", &todos); err != nil {
+	read := func(endpoint string, out any) error { return gitLabRead(ctx, endpoint, out) }
+	todos, err := readEventPages("todos?state=pending", 50, read, func(todo gitLabTodo) bool { return todo.CreatedAt.After(since) })
+	if err != nil {
 		return nil, err
 	}
 	kinds := map[string]string{
@@ -352,9 +392,8 @@ func gitLabEvents(ctx context.Context, login string, since time.Time) ([]store.A
 		{"scope": {"assigned_to_me"}}, {"scope": {"created_by_me"}}, {"scope": {"all"}, "reviewer_username": {login}},
 	} {
 		scope.Set("updated_after", since.UTC().Format(time.RFC3339))
-		scope.Set("per_page", "30")
-		var rows []gitLabMerge
-		if err := gitLabRead(ctx, "merge_requests?"+scope.Encode(), &rows); err != nil {
+		rows, err := readEventPages[gitLabMerge]("merge_requests?"+scope.Encode(), 30, read, nil)
+		if err != nil {
 			return nil, err
 		}
 		for _, row := range rows {
@@ -374,14 +413,15 @@ func gitLabEvents(ctx context.Context, login string, since time.Time) ([]store.A
 		if merge.Notes == 0 {
 			continue
 		}
-		var notes []struct {
+		type mergeNote struct {
 			ID        int64
 			Body      string
 			System    bool
 			Author    gitLabUser
 			CreatedAt time.Time `json:"created_at"`
 		}
-		if err := gitLabRead(ctx, "projects/"+strconv.FormatInt(merge.ProjectID, 10)+"/merge_requests/"+strconv.Itoa(merge.IID)+"/notes?order_by=created_at&sort=desc&per_page=50", &notes); err != nil {
+		notes, err := readEventPages("projects/"+strconv.FormatInt(merge.ProjectID, 10)+"/merge_requests/"+strconv.Itoa(merge.IID)+"/notes?order_by=created_at&sort=desc", 50, read, func(note mergeNote) bool { return note.CreatedAt.After(since) })
+		if err != nil {
 			return nil, err
 		}
 		for _, note := range notes {
@@ -411,7 +451,7 @@ func gitHubEvents(ctx context.Context, account tracker.HostedAccount, since time
 		}
 		login = user.Login
 	}
-	var threads []struct {
+	type notification struct {
 		ID      string
 		Reason  string
 		Updated time.Time `json:"updated_at"`
@@ -424,8 +464,9 @@ func gitHubEvents(ctx context.Context, account tracker.HostedAccount, since time
 			URL  string `json:"html_url"`
 		}
 	}
-	query := url.Values{"participating": {"true"}, "per_page": {"50"}, "since": {since.UTC().Format(time.RFC3339)}}
-	if err := read("notifications?"+query.Encode(), &threads); err != nil {
+	query := url.Values{"participating": {"true"}, "since": {since.UTC().Format(time.RFC3339)}}
+	threads, err := readEventPages[notification]("notifications?"+query.Encode(), 50, read, nil)
+	if err != nil {
 		var status *tracker.HostedStatusError
 		if errors.As(err, &status) && !tracker.Unauthorized(err) {
 			return nil, errors.New("This token cannot read GitHub notifications. Use a classic token with the notifications scope or sign in with gh")

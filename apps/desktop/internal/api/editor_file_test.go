@@ -6,7 +6,9 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
@@ -228,5 +230,39 @@ func TestEditorConflictSections(t *testing.T) {
 	if run(t, r, "show", ":grooming.md") != "combined" || run(t, r, "ls-files", "-u", "--", q.Path) != "" ||
 		run(t, r, "ls-files", "-u", "--", "hello.go") == "" {
 		t.Fatal("expected only the reviewed file to be resolved")
+	}
+}
+
+func TestEditorDetectsReplacementWithSameTime(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "note.txt", "original\n")
+	path := filepath.Join(root, "note.txt")
+	stamp := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := readEditorFilePath(path)
+	if err != nil || opened.Hash == "" {
+		t.Fatal(opened, err)
+	}
+	write(t, root, "note.txt", "external\n")
+	if err = os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	a := &API{}
+	r := Request{Query: Query{Path: "note.txt"}, ExpectedMtime: opened.Mtime, ExpectedHash: opened.Hash, Content: "original LOCAL\n"}
+	if _, err = a.writeEditorFilePath(path, r); err != errEditorConflict {
+		t.Fatal(err)
+	}
+	if _, err = a.writeEditorFile(dir, r); err != errEditorConflict {
+		t.Fatal(err)
+	}
+	if got := readText(t, root, "note.txt"); got != "external\n" {
+		t.Fatal(got)
 	}
 }

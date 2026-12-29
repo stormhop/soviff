@@ -82,6 +82,10 @@ func (h *Harness) removalPlan(ctx context.Context, req Request, all bool) (remov
 	if err != nil {
 		return removalPlan{}, err
 	}
+	queued, err := h.db.QueuedByWorkspace()
+	if err != nil {
+		return removalPlan{}, err
+	}
 	plan := removalPlan{Rows: []workspaces.RemovalPreview{}}
 	visited := map[string]bool{}
 	childrenByParent := map[string][]string{}
@@ -113,7 +117,7 @@ func (h *Harness) removalPlan(ctx context.Context, req Request, all bool) (remov
 				add(byID[id])
 			}
 		}
-		r := workspaces.RemovalPreview{Workspace: w, Children: children}
+		r := workspaces.RemovalPreview{Workspace: w, Children: children, Queued: queued[w.ID]}
 		for _, other := range ws {
 			if other.ID != w.ID && !other.IsArchived && strings.HasPrefix(filepath.Clean(other.Path), filepath.Clean(w.Path)+string(os.PathSeparator)) && (all || !visited[other.ID]) {
 				r.Blockers = append(r.Blockers, "Nested checkout inside workspace")
@@ -159,6 +163,7 @@ func (h *Harness) removalPlan(ctx context.Context, req Request, all bool) (remov
 			inspected := workspaces.InspectRemoval(scanCtx, owners[row.Workspace.ProjectID], row.Workspace, gitWithContext)
 			inspected.Blockers = append(inspected.Blockers, row.Blockers...)
 			inspected.Children = row.Children
+			inspected.Queued = row.Queued
 			plan.Rows[i] = inspected
 			return nil
 		})
@@ -267,10 +272,7 @@ func (h *Harness) removalRequest(ctx context.Context, route string, req Request)
 	if req.LossToken != "" && req.LossToken != plan.Token {
 		return nil, errors.New("Workspace changed. Review the deletion preview again.")
 	}
-	h.mu.Lock()
-	alwaysForce := h.appSettingsLocked().AlwaysForceDelete
-	h.mu.Unlock()
-	forceDelete := route != "workspace/archive" && (req.ForceRemoval || alwaysForce)
+	forceDelete := route != "workspace/archive" && req.ForceRemoval
 	for _, r := range plan.Rows {
 		if len(r.Blockers) > 0 {
 			return nil, errors.New(strings.Join(r.Blockers, ", "))
@@ -323,10 +325,7 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 	}
 	defer h.gitWrites.Delete(w.Path)
 	archive := route == "workspace/archive"
-	h.mu.Lock()
-	alwaysForce := h.appSettingsLocked().AlwaysForceDelete
-	h.mu.Unlock()
-	force := req.ForceRemoval || (!archive && alwaysForce) || (archive && req.LossToken != "" && len(r.Changes)+len(r.Submodules) > 0)
+	force := req.ForceRemoval || (archive && req.LossToken != "" && len(r.Changes)+len(r.Submodules) > 0)
 	if !w.IsArchived {
 		if archive && !(req.SkipHook && w.ID == req.ID) {
 			approvedHash, hookErr := workspaces.RunArchiveHook(h.ctx, p, w, req.ArchiveHashes)
@@ -341,7 +340,7 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 		}
 		fresh := workspaces.InspectRemoval(h.ctx, p, w, gitWithContext)
 		allowUnknownForce := !archive && force && r.Unknown != ""
-		if len(fresh.Blockers) > 0 || (!allowUnknownForce && (fresh.Unknown != "" || !slices.Equal(fresh.Changes, r.Changes) || !slices.Equal(fresh.Ignored, r.Ignored) || !slices.Equal(fresh.Submodules, r.Submodules) || fresh.Workspace.Branch != w.Branch || fresh.Workspace.Head != w.Head || fresh.Ahead != r.Ahead)) {
+		if len(fresh.Blockers) > 0 || (!allowUnknownForce && (fresh.Unknown != "" || fresh.Fingerprint != r.Fingerprint || !slices.Equal(fresh.Changes, r.Changes) || !slices.Equal(fresh.Ignored, r.Ignored) || !slices.Equal(fresh.Submodules, r.Submodules) || fresh.Workspace.Branch != w.Branch || fresh.Workspace.Head != w.Head || fresh.Ahead != r.Ahead)) {
 			return "", errors.New("Workspace changed. Review the removal preview again.")
 		}
 		if h.unsavedWorkspaces()[w.ID] {

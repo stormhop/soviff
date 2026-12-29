@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,6 +42,25 @@ func remoteRepository(dir string) (string, string) {
 		return strings.ToLower(u.Host), path
 	}
 	return strings.ToLower(u.Hostname()), path
+}
+
+func (a *API) saveReview(p model.Project, provider, account string, w model.Workspace, summary *model.HostedReview, title string) (bool, error) {
+	defer a.lockSettings()()
+	project, err := a.Harness.DB().Project(p.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	settings, err := a.GetSettings()
+	if err != nil {
+		return false, err
+	}
+	if project.SpaceID != p.SpaceID || settings.Space(project.SpaceID).Accounts[provider] != account {
+		return false, nil
+	}
+	return true, a.Harness.DB().SetWorkspaceReview(w, summary, title)
 }
 
 func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, error) {
@@ -225,8 +245,12 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 			if (summary == nil && ws.Review == nil) || (summary != nil && ws.Review != nil && *summary == *ws.Review) {
 				continue
 			}
-			if err = db.SetWorkspaceReview(ws, summary, review.Title); err != nil {
+			current, err := a.saveReview(p, provider, accounts.selected[provider], ws, summary, review.Title)
+			if err != nil {
 				return nil, err
+			}
+			if !current {
+				return map[string]github.Review{}, nil
 			}
 		}
 		return resolved, nil

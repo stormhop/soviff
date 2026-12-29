@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -418,7 +419,7 @@ func undoableDiscard(repo string, paths []string, discard func() error) (string,
 	if err = discard(); err != nil {
 		return "", rollbackDiscard(repo, commit, ref, paths, err)
 	}
-	finalCommit, err := finalizeDiscardSnapshot(repo, commit)
+	finalCommit, err := finalizeDiscardSnapshot(repo, commit, paths)
 	if err != nil {
 		return "", rollbackDiscard(repo, commit, ref, paths, err)
 	}
@@ -532,8 +533,17 @@ func discardSnapshotCommit(repo string, paths []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	intended, err := intendedPaths(repo, paths)
+	if err != nil {
+		return "", err
+	}
+	intent, err := writeBlob(repo, []byte(strings.Join(intended, "\x00")+"\x00"))
+	if err != nil {
+		return "", err
+	}
 	entries := []treeEntry{
 		{mode: "100644", kind: "blob", oid: owner, name: "checkout"},
+		{mode: "100644", kind: "blob", oid: intent, name: "intent"},
 		{mode: "040000", kind: "tree", oid: strings.TrimSpace(indexTree), name: "index"},
 		{mode: "040000", kind: "tree", oid: strings.TrimSpace(worktreeTree), name: "worktree"},
 		{mode: "100644", kind: "blob", oid: pathsBlob, name: "paths"},
@@ -565,7 +575,52 @@ func discardCommit(repo string, entries []treeEntry, message string) (string, er
 	return writeCommit(repo, strings.TrimSpace(tree), nil, message)
 }
 
-func finalizeDiscardSnapshot(repo, beforeCommit string) (string, error) {
+func diskState(repo string, paths []string) (string, error) {
+	var state strings.Builder
+	for _, path := range paths {
+		fmt.Fprintf(&state, "%s\x00", path)
+		name := filepath.Join(repo, path)
+		info, err := os.Lstat(name)
+		switch {
+		case os.IsNotExist(err) || errors.Is(err, syscall.ENOTDIR):
+			state.WriteString("missing")
+		case err != nil:
+			return "", err
+		case info.Mode()&os.ModeSymlink != 0:
+			target, err := os.Readlink(name)
+			if err != nil {
+				return "", err
+			}
+			state.WriteString("link " + target)
+		case info.Mode().IsRegular():
+			file, err := os.Open(name)
+			if err != nil {
+				return "", err
+			}
+			digest := sha256.New()
+			_, err = io.Copy(digest, file)
+			file.Close()
+			if err != nil {
+				return "", err
+			}
+			fmt.Fprintf(&state, "file %v %x", info.Mode()&0100 != 0, digest.Sum(nil))
+		default:
+			state.WriteString(info.Mode().Type().String())
+		}
+		state.WriteByte(0)
+	}
+	return state.String(), nil
+}
+
+func finalizeDiscardSnapshot(repo, beforeCommit string, paths []string) (string, error) {
+	disk, err := diskState(repo, paths)
+	if err != nil {
+		return "", err
+	}
+	diskBlob, err := writeBlob(repo, []byte(disk))
+	if err != nil {
+		return "", err
+	}
 	indexTree, err := discardIndexTree(repo)
 	if err != nil {
 		return "", err
@@ -583,7 +638,7 @@ func finalizeDiscardSnapshot(repo, beforeCommit string) (string, error) {
 		return "", err
 	}
 	entries := []treeEntry{}
-	for _, name := range []string{"index", "worktree", "paths", "checkout"} {
+	for _, name := range []string{"index", "worktree", "paths", "checkout", "intent"} {
 		entry, entryErr := readTreeEntry(repo, strings.TrimSpace(beforeTree), name)
 		if entryErr != nil {
 			return "", entryErr
@@ -591,6 +646,7 @@ func finalizeDiscardSnapshot(repo, beforeCommit string) (string, error) {
 		entries = append(entries, entry)
 	}
 	entries = append(entries,
+		treeEntry{mode: "100644", kind: "blob", oid: diskBlob, name: "after-disk"},
 		treeEntry{mode: "040000", kind: "tree", oid: strings.TrimSpace(indexTree), name: "after-index"},
 		treeEntry{mode: "040000", kind: "tree", oid: strings.TrimSpace(worktreeTree), name: "after-worktree"},
 	)
@@ -623,7 +679,22 @@ func restoreDiscardSnapshot(repo, commit string, paths []string) error {
 	if err != nil {
 		return err
 	}
-	return restoreTreePaths(repo, worktree, index, paths)
+	intent, err := recordedIntent(repo, strings.TrimSpace(tree))
+	if err != nil {
+		return err
+	}
+	if err = restoreTreePaths(repo, worktree, index, paths); err != nil {
+		return err
+	}
+	return restoreIntent(repo, intent)
+}
+
+func recordedIntent(repo, tree string) ([]string, error) {
+	output, err := git(repo, "show", tree+":intent")
+	if err != nil {
+		return nil, errors.New("Invalid undo record")
+	}
+	return uniquePaths(strings.Split(output, "\x00")), nil
 }
 
 func checkIndexPatch(repo, patch string, reverse bool) error {
@@ -783,7 +854,26 @@ func UndoDiscard(repo, token string) error {
 			return errors.New("File changed after discard. Refresh before undoing.")
 		}
 	}
-	if err = restoreTreePaths(root, originalWorktree, originalIndex, paths); err != nil {
+	intent, err := recordedIntent(root, strings.TrimSpace(tree))
+	if err != nil {
+		return err
+	}
+	recorded, err := git(root, "show", strings.TrimSpace(tree)+":after-disk")
+	if err != nil {
+		return errors.New("Invalid undo record")
+	}
+	disk, err := diskState(root, paths)
+	if err != nil {
+		return err
+	}
+	if disk != recorded {
+		return errors.New("File changed after discard. Refresh before undoing.")
+	}
+	err = restoreTreePaths(root, originalWorktree, originalIndex, paths)
+	if err == nil {
+		err = restoreIntent(root, intent)
+	}
+	if err != nil {
 		return errors.Join(err, restoreTreePaths(root, afterWorktree, afterIndex, paths))
 	}
 	_, err = git(root, "update-ref", "-d", ref, commit)

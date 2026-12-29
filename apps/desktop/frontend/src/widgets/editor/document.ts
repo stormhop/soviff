@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { isAbsoluteFilePath } from "../../shared/lib/local-path";
 import { useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
 import { api } from "../../shared/api/client";
@@ -21,6 +22,7 @@ export type DiskFile = {
   binary: boolean;
   encoding: string;
   eol: string;
+  hash?: string;
 };
 export class FileDocument {
   model: monaco.editor.ITextModel;
@@ -75,7 +77,9 @@ export class FileDocument {
     const settings = useSettingsStore.getState().settings;
     if (settings.editorAutoSave && this.dirty && !this.external && !this.missing)
       this.timer = setTimeout(
-        () => void this.save(),
+        () => {
+          if (!this.missing && !this.external) void this.save();
+        },
         Math.max(100, settings.editorAutoSaveDelayMs || 1000),
       );
   }
@@ -88,7 +92,7 @@ export class FileDocument {
         const origin = isAbsoluteFilePath(this.path) && useTabsStore.getState().tabsByWorktree[this.workspaceId]?.find(tab => tab.entityId === this.path)?.location?.linkedFile;
         const file = await api<DiskFile | null>(origin ? "fs/read-linked" : "fs/read", {
           ...(origin || {}),
-          expectedMtime: !origin && !this.external && !this.error && !this.missing ? this.disk?.mtime : undefined,
+          ...(!origin && !this.external && !this.error && !this.missing ? { expectedMtime: this.disk?.mtime, expectedHash: this.disk?.hash } : {}),
           workspaceId: this.workspaceId,
           path: this.path,
         });
@@ -96,10 +100,11 @@ export class FileDocument {
         if (file === null) return;
         const returned = this.missing;
         this.missing = false;
-        if (file.mtime === this.disk?.mtime && !this.error && !this.external) {
+        if (file.mtime === this.disk?.mtime && file.hash === this.disk?.hash && !this.error && !this.external) {
           if (this.loading || returned) {
             this.loading = false;
             this.changed();
+            this.schedule();
           }
           return;
         }
@@ -124,7 +129,10 @@ export class FileDocument {
   private fail(e: unknown) {
     this.missing = (e as { code?: string }).code === "file_missing";
     this.error = this.missing ? "" : String(e);
-    if (this.missing) this.external = undefined;
+    if (this.missing) {
+      clearTimeout(this.timer);
+      this.external = undefined;
+    }
   }
   accept(file: DiskFile) {
     this.applying = true;
@@ -186,6 +194,7 @@ export class FileDocument {
       path: this.path,
       content,
       expectedMtime: this.disk.mtime,
+      expectedHash: this.disk.hash,
       ...(this.missing ? { action: "recreate", encoding: this.disk.encoding } : {}),
     })
       .then((file) => {
@@ -274,6 +283,15 @@ function releaseLease(lease: DocumentLease, discard = false) {
     else doc.accept(doc.external ?? doc.disk);
   }
   lease.release();
+}
+
+export async function saveWorkspaceDocuments(workspaceIds: ReadonlySet<string>) {
+  const pending = new Set([...leases.values()].map((lease) => lease.model));
+  for (const doc of pending) {
+    if (!workspaceIds.has(doc.workspaceId) || !doc.dirty) continue;
+    await doc.save();
+    if (doc.dirty) throw new Error(msg("Could not save {{path}}. Open the file and check it.", { path: doc.path }));
+  }
 }
 
 export function tabDocument(id: string, ws: string, path: string) {

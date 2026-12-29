@@ -63,6 +63,21 @@ export function hasUnsavedPath(workspace: string, path: string) {
   });
 }
 
+export function dirtyWorkspaceFiles(workspaceIds: ReadonlySet<string>) {
+  const { keys, sections } = useDirty.getState();
+  const files = new Map<string, string>();
+  for (const key of Object.keys(keys)) {
+    const [workspace, path] = JSON.parse(key) as [string, string];
+    if (workspaceIds.has(workspace)) files.set(key, path);
+  }
+  for (const [key, paths] of Object.entries(sections)) {
+    const [workspace] = JSON.parse(key) as [string, string];
+    if (!workspaceIds.has(workspace)) continue;
+    for (const path of paths) files.set(bufferKey(workspace, path), path);
+  }
+  return [...files.values()].sort();
+}
+
 export function parkWorkspaceEditors(workspaceId: string) {
   window.dispatchEvent(
     new CustomEvent("workspace-editors-inactive", { detail: workspaceId }),

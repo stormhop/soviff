@@ -9,6 +9,7 @@ import { chatNameError } from "../../entities/session/model/chat-name";
 import type { Provider } from "../../entities/provider/model/types";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { QuickCommandMenu } from "../terminal-pane/QuickCommands";
+import { closeTerminal } from "../terminal-pane/sessions";
 import { memo, startTransition, Suspense } from "react";
 import { preloadable } from "../../shared/lib/preloadable";
 import { Editor, CombinedDiff, FileDiff } from "./file-views";
@@ -439,18 +440,21 @@ export function WorkspaceTabs({
         return;
       }
     }
+    const failed = new Map<string, string>();
+    let failure: unknown;
     for (const tab of closingTerminals) {
       try {
-        await api("pty/close", { id: tab.entityId });
+        await closeTerminal(tab.entityId);
         (await import("../terminal-pane/pane")).disposePane(tab.entityId);
       } catch (e) {
-        if (!String(e).includes("Unknown terminal")) {
-          toast(String(e));
-          return;
-        }
+        failure = e;
+        failed.set(tab.id, tab.customLabel || tab.generatedLabel || tab.label);
       }
     }
-    dispatch({ type: "close", ids });
+    const finished = ids.filter((id) => !failed.has(id));
+    if (finished.length) dispatch({ type: "close", ids: finished });
+    if (failed.size)
+      toast(msg("Could not close: {{names}}", { names: [...failed.values()].join(", ") }) + "\n" + String(failure));
   }
   async function duplicateChat(group: string, tab: Tab) {
     try {

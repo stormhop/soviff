@@ -469,7 +469,7 @@ func decideTurnFinished(state ThreadState, cmd CmdTurnFinished) Decision {
 
 	nextIdx := -1
 	for i, q := range state.Queue {
-		if q.State == "returned" {
+		if q.State == model.QueueReturned || q.State == model.QueueSending {
 			continue
 		}
 		if threadStatus == model.ThreadCompleted && !state.Thread.QueuePaused {

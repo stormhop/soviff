@@ -33,7 +33,7 @@ function Issue({ route }: { route: IssueRoute }) {
       />
     );
   const id = "#" + number;
-  const item: Task = issueSeed(source, repo, number) ?? {
+  const item: Task = issueSeed({ provider: source, repo, number, spaceId: space.id, projectId }) ?? {
     provider: source,
     projectId,
     repo,
@@ -67,7 +67,7 @@ export function IssuePage() {
     <EnglishUI value>
       <TaskSpace value={route.spaceId === active?.id ? undefined : route.spaceId}>
         <RailPage className="tasks-page">
-          <Issue key={[route.source, route.repo, route.number, route.spaceId].join()} route={route} />
+          <Issue key={[route.source, route.repo, route.number, route.spaceId, route.projectId].join()} route={route} />
         </RailPage>
       </TaskSpace>
     </EnglishUI>

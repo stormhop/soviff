@@ -538,6 +538,10 @@ export interface Approval {
   createdAt: string;
   resolvedAt?: string;
 }
+export const QueueWaiting = "waiting";
+export const QueueReturned = "returned";
+export const QueueSending = "sending";
+export const UnconfirmedDelivery = "Soviff could not confirm that the agent received this message. Check the chat before sending it again.";
 export interface QueuedMessage {
   id: string;
   threadId: string;

@@ -12,6 +12,7 @@ import {
   FRAME_VISIBILITY,
   MUX_VERSION,
   RESET_REASON_GAP,
+  PENDING_INPUT_BYTES,
   TerminalTransport,
 } from "./transport";
 
@@ -109,6 +110,34 @@ describe("terminal binary mux transport", () => {
     const input = decodeMuxFrame(ws.sent[sent + 1].buffer as ArrayBuffer)!;
     expect(input.type).toBe(FRAME_INPUT);
     expect(new TextDecoder().decode(input.payload.subarray(4))).toBe("early input\n");
+  });
+
+  it("keeps every early keystroke and refuses input past the byte limit", async () => {
+    const transport = new TerminalTransport();
+    const listener = {
+      getAttachState: () => ({ offset: 0, cols: 80, rows: 24, visible: true }),
+      onOpen: vi.fn(),
+      onReconnecting: vi.fn(),
+      onOutput: vi.fn(),
+      onReset: vi.fn(),
+      onExited: vi.fn(),
+      onError: vi.fn(),
+    };
+    transport.attach("first", listener);
+    await Promise.resolve();
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    const typed = Array.from({ length: 1000 }, (_, i) => String.fromCharCode(97 + (i % 26)));
+    for (const key of typed) expect(transport.sendInput("typed", key)).toBe(true);
+    expect(transport.sendInput("typed", "x".repeat(PENDING_INPUT_BYTES))).toBe(false);
+    expect(transport.sendInput("typed", "z")).toBe(false);
+    const sent = ws.sent.length;
+    transport.attach("typed", listener);
+    const frames = ws.sent.slice(sent + 1).map((frame) => decodeMuxFrame(frame.buffer as ArrayBuffer)!);
+    expect(frames.map((frame) => new TextDecoder().decode(frame.payload.subarray(4))).join("")).toBe(typed.join(""));
+    expect(transport.sendInput("typed", "z")).toBe(true);
+    const last = decodeMuxFrame(ws.sent.at(-1)!.buffer as ArrayBuffer)!;
+    expect(new DataView(last.payload.buffer, last.payload.byteOffset).getUint32(0)).toBe(typed.length + 1);
   });
 
   it("discards queued input when opening a pane fails", async () => {

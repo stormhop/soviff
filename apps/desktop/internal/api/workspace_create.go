@@ -347,6 +347,9 @@ func (h *Harness) launchPreparation(p model.Project, w model.Workspace, retry bo
 	if h.closed {
 		return errors.New("Harness is closing")
 	}
+	if _, err := h.db.Project(p.ID); err != nil {
+		return err
+	}
 	if retry {
 		_, err := h.db.UpdateWorkspace(w.ID, func(row *model.Workspace) error { row.SetupState = "creating"; row.SetupError = ""; return nil })
 		if err != nil {

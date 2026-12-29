@@ -1,8 +1,8 @@
 import { msg } from "../../shared/i18n/english";
 
 export function formatHostedError(provider: string, error: unknown): string {
-  const code = (error as { code?: string } | null)?.code;
-  const message = (error instanceof Error ? error.message : String(error)).trim();
+  const { code, source } = (error ?? {}) as { code?: string; source?: string };
+  const message = (source ?? (error instanceof Error ? error.message : String(error))).trim();
   const text = message.replace(/https?:\/\/[^\s"']+/gi, "");
   const status = Number(text.match(/(?:^|\bHTTP\s+|:\s+)([45]\d\d)\b/i)?.[1]);
   if (code === "hosted_timeout" || status === 408 || status === 504 || /deadline exceeded|timed out|time-?out/i.test(text)) {

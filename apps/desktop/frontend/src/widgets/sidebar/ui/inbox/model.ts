@@ -115,6 +115,13 @@ export function groupActivity(items: Activity[], expanded: Set<string>, picking:
   return groups;
 }
 
+export function keptScrollTop(before: number, now: number, shift: number, clamped: boolean) {
+  if (clamped) return before + shift;
+  const moved = now - before;
+  const alreadyAnchored = Math.abs(moved - shift) < Math.abs(moved);
+  return alreadyAnchored ? now : now + shift;
+}
+
 export function useInboxPages(wide: boolean) {
   const language = useLanguage();
   const { filter, page, generation } = useInbox();

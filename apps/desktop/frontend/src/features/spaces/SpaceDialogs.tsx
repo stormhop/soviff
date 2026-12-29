@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CircleAlert, ExternalLink, LoaderCircle, Trash2 } from "lucide-react";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
@@ -67,6 +67,22 @@ const submit = (action: () => void) => (event: FormEvent) => {
   event.preventDefault();
   action();
 };
+
+async function moveProjects(ids: string[], spaceId: string, moved: Set<string>) {
+  const failures: string[] = [];
+  let reason = "";
+  for (const id of ids) {
+    if (moved.has(id)) continue;
+    try {
+      await updateProject(id, { spaceId });
+      moved.add(id);
+    } catch (error) {
+      failures.push(useProjectsStore.getState().byId[id]?.displayName ?? id);
+      reason = errorText(error);
+    }
+  }
+  if (failures.length) throw new Error(msg("Not moved: {{projects}}. {{reason}}", { projects: failures.join(", "), reason }));
+}
 
 const usedIn = (spaces: Space[], item: Connection) =>
   spaces.filter((space) => accountUsed(space, item.service, item.id)).map(spaceName).join(", ");
@@ -229,13 +245,17 @@ function CreateForm({ projectIds = [] }: { projectIds?: string[] }) {
   const { all } = useConnections();
   const [space, setSpace] = useState(() => newSpace(spaces));
   const { busy, error, run } = useAction();
+  const moved = useRef(new Set<string>());
   const save = () => run(async () => {
     const accounts = Object.entries(space.accounts ?? {});
     const fresh = services.find((service) => space.accounts?.[service] === "new");
     const name = space.name.trim();
-    if (spaces.some((item) => spaceName(item).toLowerCase() === name.toLowerCase())) throw new Error("Space names must be different");
-    await saveSpaces([...spaces, { ...space, name, accounts: Object.fromEntries(accounts.filter(([, id]) => id && id !== "new")) }]);
-    for (const id of projectIds) await updateProject(id, { spaceId: space.id });
+    if (spaces.some((item) => item.id !== space.id && spaceName(item).toLowerCase() === name.toLowerCase())) throw new Error("Space names must be different");
+    const created = { ...space, name, accounts: Object.fromEntries(accounts.filter(([, id]) => id && id !== "new")) };
+    await saveSpaces((current) => current.some((item) => item.id === space.id)
+      ? current.map((item) => item.id === space.id ? { ...item, ...created } : item)
+      : [...current, created]);
+    await moveProjects(projectIds, space.id, moved.current);
     selectSpace(space.id);
     await refreshAccounts(client);
     if (fresh) openSpaceDialog({ kind: "connect", spaceId: space.id, service: fresh });
@@ -296,12 +316,13 @@ function MoveForm({ projectIds, to }: { projectIds: string[]; to: Space }) {
   const hosts = useProjectHosts(from?.id).data;
   const { of } = useConnections();
   const { busy, error, run } = useAction();
+  const moved = useRef(new Set<string>());
   const changed = services.filter((service) => of(from, service)?.id !== of(to, service)?.id);
   const missing = [...new Set(projectIds.map((id) => hosts?.[id]).filter((host) => host && !connectedHost(of, to, host)))];
   const describe = (item?: Connection) => (item ? item.host : msg("None"));
   return (
     <form className="grid grid-cols-1 gap-4" onSubmit={submit(() => void run(async () => {
-      for (const id of projectIds) await updateProject(id, { spaceId: to.id });
+      await moveProjects(projectIds, to.id, moved.current);
       closeSpaceDialog();
     }))}>
       <DialogHeader>

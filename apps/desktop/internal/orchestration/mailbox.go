@@ -496,11 +496,19 @@ func (s *Service) worker(cmd, caller string, run Record, f Flags, limit int) (an
 				return nil, Fail("dispatch_inactive", "Dispatch changed")
 			}
 			if e = s.host.Stop(thread); e != nil {
-				if _, err := s.db.Exec("UPDATE orch_dispatches SET status='running' WHERE id=? AND status='stopping'", dispatch); err != nil {
+				result, err := s.db.Exec("UPDATE orch_dispatches SET status='running' WHERE id=? AND status='stopping'", dispatch)
+				if err != nil {
 					return nil, err
 				}
-				return nil, Fail("stop_unknown", e.Error())
+				if affected(result, nil) == nil {
+					return nil, Fail("stop_unknown", e.Error())
+				}
 			}
+			current, err := one(s.db, "SELECT * FROM orch_dispatches WHERE id=?", dispatch)
+			if err != nil || current.str("status") == "stopped" {
+				return current, err
+			}
+			e = nil
 		}
 		tx, err := s.db.Begin()
 		if err != nil {
@@ -580,12 +588,21 @@ func (s *Service) worker(cmd, caller string, run Record, f Flags, limit int) (an
 	return one(s.db, "SELECT * FROM orch_dispatches WHERE id=?", dispatch)
 }
 func (s *Service) settleStoppedWorker(d Record) {
-	result, err := s.db.Exec(`UPDATE orch_dispatches SET status='stopped' WHERE id=? AND status='stopping'
- AND EXISTS(SELECT 1 FROM orch_team_runs WHERE runId=orch_dispatches.runId AND stopped=1)`, d.str("id"))
+	tx, err := s.db.Begin()
+	if err != nil {
+		return
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec("UPDATE orch_dispatches SET status='stopped' WHERE id=? AND status='stopping'", d.str("id"))
 	if affected(result, err) != nil {
 		return
 	}
-	_, _ = s.db.Exec("UPDATE orch_tasks SET status='stopped',result='Team stopped' WHERE id=? AND status='dispatched'", d.str("taskId"))
+	if _, err = tx.Exec(`UPDATE orch_tasks SET
+ result=CASE WHEN EXISTS(SELECT 1 FROM orch_team_runs WHERE runId=orch_tasks.runId AND stopped=1) THEN 'Team stopped' ELSE result END,
+ status=CASE WHEN EXISTS(SELECT 1 FROM orch_team_runs WHERE runId=orch_tasks.runId AND stopped=1) THEN 'stopped' ELSE 'ready' END
+ WHERE id=? AND status='dispatched'`, d.str("taskId")); err != nil || tx.Commit() != nil {
+		return
+	}
 	if s.host.Changed != nil {
 		s.host.Changed()
 	}
@@ -602,7 +619,7 @@ func (s *Service) WorkerEvent(thread, reason, detail string) {
 	if e != nil {
 		return
 	}
-	if d.str("status") == "stopping" && d.str("role") != "" && reason != "permission" {
+	if d.str("status") == "stopping" && reason != "permission" {
 		tx.Rollback()
 		s.settleStoppedWorker(d)
 		return

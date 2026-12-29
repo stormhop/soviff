@@ -263,21 +263,36 @@ func (s *Store) ReorderProjects(ids []string) error {
 
 func (s *Store) UpdateProject(id string, change func(*model.Project) error) (p model.Project, err error) {
 	_, err = s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
-		p, err = readRecord[model.Project](tx.QueryRow("SELECT data FROM projects WHERE id=? AND hidden_at IS NULL", id))
+		previous, err := readRecord[model.Project](tx.QueryRow("SELECT data FROM projects WHERE id=? AND hidden_at IS NULL", id))
 		if err != nil {
 			return nil, err
 		}
-		if err = change(&p); err != nil {
-			return nil, err
+		var events []model.Event
+		p, events, err = s.updateProjectTx(tx, id, change)
+		if err != nil || p.SpaceID == previous.SpaceID {
+			return events, err
 		}
-		if _, err = tx.Exec("UPDATE projects SET data=? WHERE id=?", mustJSON(p), id); err != nil {
-			return nil, err
-		}
-		ev, err := s.catalogEvent(tx, model.EventProjectUpdated, p)
-		return []model.Event{ev}, err
+		cleared, err := s.clearReviewsTx(tx, id, []string{"GitHub", "GitLab"})
+		return append(events, cleared...), err
 	})
 	return
 }
+
+func (s *Store) updateProjectTx(tx *sql.Tx, id string, change func(*model.Project) error) (model.Project, []model.Event, error) {
+	p, err := readRecord[model.Project](tx.QueryRow("SELECT data FROM projects WHERE id=? AND hidden_at IS NULL", id))
+	if err != nil {
+		return p, nil, err
+	}
+	if err = change(&p); err != nil {
+		return p, nil, err
+	}
+	if _, err = tx.Exec("UPDATE projects SET data=? WHERE id=?", mustJSON(p), id); err != nil {
+		return p, nil, err
+	}
+	event, err := s.catalogEvent(tx, model.EventProjectUpdated, p)
+	return p, []model.Event{event}, err
+}
+
 func (s *Store) UpdateWorkspace(id string, change func(*model.Workspace) error) (model.Workspace, error) {
 	return s.updateWorkspace(id, func(_ *sql.Tx, w *model.Workspace) error { return change(w) })
 }

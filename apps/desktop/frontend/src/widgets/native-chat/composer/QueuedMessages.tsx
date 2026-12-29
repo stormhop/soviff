@@ -75,7 +75,7 @@ export function QueuedMessages({
 
   if (!queued.length) return null;
 
-  const waitingCount = queued.filter((q) => q.state !== "returned").length;
+  const waitingCount = queued.filter((q) => q.state !== "returned" && q.state !== "sending").length;
   const visibleItems = showAll ? queued : queued.slice(0, MAX_VISIBLE_QUEUED);
   const hiddenCount = queued.length - visibleItems.length;
   const state = paused ? msg("Paused") : msg("Queued");
@@ -142,6 +142,7 @@ export function QueuedMessages({
       >
         {visibleItems.map((message, index) => {
           const isReturned = message.state === "returned";
+          const isSending = message.state === "sending";
           const isHead = index === 0;
           const isDragTarget = dragOverId === message.id;
           return (
@@ -155,7 +156,7 @@ export function QueuedMessages({
                 "group/queued relative px-2.5 py-1.5 outline-none",
                 isHead && steerHeadPreview && "bg-accent",
               )}
-              draggable={!editing}
+              draggable={!editing && !isSending}
               onDragStart={(e) => {
                 e.dataTransfer.setData("text/soviff-queue", message.id);
               }}
@@ -191,7 +192,7 @@ export function QueuedMessages({
                   )}
                 </span>
 
-                {editing === message.id ? (
+                {editing === message.id && !isSending ? (
                   <form
                     className="flex min-w-0 flex-1 items-center gap-1.5"
                     onSubmit={async (e) => {
@@ -221,12 +222,13 @@ export function QueuedMessages({
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm text-foreground">{message.text}</p>
                     {isReturned && message.returnError ? (
-                      <p className="truncate text-xs text-destructive">{message.returnError}</p>
+                      <p className="truncate text-xs text-destructive">{msg(message.returnError)}</p>
                     ) : null}
                   </div>
                 )}
 
-                {!editing && (
+                {isSending && <span role="status" className="shrink-0 text-xs text-muted-foreground">{msg("Sending…")}</span>}
+                {!editing && !isSending && (
                   <div className="relative flex shrink-0 items-center gap-px">
                     <div className={cn("flex items-center gap-px transition-opacity motion-reduce:transition-none", ROW_REVEAL)}>
                       <Hint label={msg("Edit message")}>

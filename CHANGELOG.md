@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.1.4] - 2026-12-29
+## [0.1.4] - 2026-12-30
 
 ### Added
 
@@ -15,6 +15,8 @@
 - Double-click a Jira description in the issue preview or full page to edit and preview it in place.
 - Receive desktop notifications for new Jira, GitLab and GitHub events. Open an event over your current chat without changing spaces.
 - See a blue dot on the Soviff icon in the menu bar while the inbox has unread events. It disappears once everything is read.
+- When you remove a project with unsaved files, Soviff lists them and lets you save them, discard them or cancel.
+- After a partly completed move of a Jira work entry, Finish the move removes the old entry without logging the time again.
 
 ### Changed
 
@@ -57,6 +59,26 @@
 - The inbox shows agents by name.
 - GitLab merge requests can show a Jira profile photo when GitLab hides the image and the Jira login includes a domain.
 - The space switcher keeps the icon and name together at the left edge and highlights on hover and while open. The inbox counter stays yellow on hover, and the scrollbar keeps its size as you read.
+- Delete no longer removes a workspace with uncommitted changes when Always force delete is on. The setting only preselects Force delete, and the choice in the dialog is final.
+- The deletion preview has to be reviewed again when the content or staging of a changed file is different, not only the list of files.
+- Automatic cleanup keeps workspaces with messages in the queue, and editing the queue counts as activity.
+- Removing a project stops the workspaces that are still being created for it.
+- The editor notices a file replaced by another program even when its modification time stays the same. Autosave no longer recreates a deleted file.
+- Undo after Discard no longer overwrites a newer file that Git ignores. Undo keeps files added with `git add -N` as they were.
+- A queued message sent with Steer reaches the agent once. While it is being sent, it cannot be edited or removed. If the agent does not confirm it, the message stays in the queue with an explanation.
+- Two quick changes in the settings of a space are both saved, including changes made in another window.
+- A terminal closed before it finished opening no longer keeps running without a tab. Text typed before the shell connects is no longer cut off after 256 keystrokes.
+- Closing several terminals closes every tab whose process ended and names the ones that could not be closed.
+- The inbox reads every page of new Jira, GitLab and GitHub events and ignores late replies from an account that is no longer connected.
+- A late reply from the previous GitHub or GitLab account no longer links an old review to a workspace.
+- An issue opens with the data of its own space when two spaces have the same repository and issue number.
+- Moving a project or changing an account of a space is saved together with clearing old reviews, so an error leaves nothing half done.
+- Moving a project group into a new space can be finished after an error.
+- Disconnecting an account can be repeated if the keychain was unavailable.
+- The inbox keeps its position in the macOS app while older events load.
+- Stopping a worker no longer leaves it marked as running when it stops at the last moment.
+- Errors in GitHub and GitLab issues are in English like the rest of the page.
+- On Windows, agents stop with Soviff even if the app closes unexpectedly while an agent is starting.
 
 ## [0.1.3] - 2026-12-28
 

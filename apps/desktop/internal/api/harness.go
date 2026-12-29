@@ -13,6 +13,7 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/power"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 	"github.com/stormhop/soviff/apps/desktop/internal/usage"
+	"io"
 	"log"
 	"maps"
 	"net/http"
@@ -1138,43 +1139,83 @@ func (h *Harness) SteerQueued(ctx context.Context, threadID, id string) error {
 	steerer, canSteer := h.pool.Get(threadID).(interface {
 		Steer(context.Context, provider.TurnInput) error
 	})
-	h.deliveryMu.Unlock()
-
 	if !canSteer {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		if cancel := h.active[threadID]; cancel != nil {
-			h.steerNext[threadID] = id
-			cancel()
+		defer h.deliveryMu.Unlock()
+		if h.steerAfterTurn(threadID, id) {
 			return nil
 		}
 		return errors.New("Steer is unavailable")
 	}
-
-	steerCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
 	itemID, err := newID()
+	if err == nil {
+		q, err = h.db.ReserveQueuedMessage(threadID, id)
+	}
+	h.deliveryMu.Unlock()
 	if err != nil {
 		return err
 	}
+
+	steerCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	steerModel := snap.Thread.Model
 	if q.Model != nil && strings.TrimSpace(*q.Model) != "" {
 		steerModel = strings.TrimSpace(*q.Model)
 	}
 	if err = steerer.Steer(steerCtx, provider.TurnInput{TurnID: turn, Prompt: q.Prompt, Attachments: q.Attachments, Settings: q.Settings, Model: steerModel}); err != nil {
-		if errors.Is(err, provider.ErrUnsupported) {
-			h.mu.Lock()
-			defer h.mu.Unlock()
-			if cancel := h.active[threadID]; cancel != nil {
-				h.steerNext[threadID] = id
-				cancel()
-				return nil
-			}
+		if unconfirmedSteer(steerCtx, err) {
+			return errors.Join(err, h.db.MarkQueueItemReturned(threadID, id, model.UnconfirmedDelivery))
 		}
-		return err
+		return h.releaseSteer(threadID, id, err)
 	}
 	payload, _ := json.Marshal(model.MessagePayload{Text: q.Prompt, Attachments: q.Attachments})
-	return h.db.RecordSteer(threadID, id, model.Item{ID: itemID, TurnID: turn, Kind: model.ItemUserMessage, Status: model.ItemCompleted, Payload: payload})
+	if err = h.db.RecordSteer(threadID, id, model.Item{ID: itemID, TurnID: turn, Kind: model.ItemUserMessage, Status: model.ItemCompleted, Payload: payload}); err != nil {
+		return errors.Join(err, h.db.MarkQueueItemReturned(threadID, id, model.UnconfirmedDelivery))
+	}
+	return nil
+}
+
+func (h *Harness) steerAfterTurn(threadID, id string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	cancel := h.active[threadID]
+	if cancel == nil {
+		return false
+	}
+	h.steerNext[threadID] = id
+	cancel()
+	return true
+}
+
+func unconfirmedSteer(ctx context.Context, err error) bool {
+	if errors.Is(err, provider.ErrUnsupported) {
+		return false
+	}
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) {
+		return true
+	}
+	text := strings.ToLower(err.Error())
+	return strings.Contains(text, "exited") || strings.Contains(text, "closed") || strings.Contains(text, "broken pipe")
+}
+
+func (h *Harness) releaseSteer(threadID, id string, cause error) error {
+	h.deliveryMu.Lock()
+	if err := h.db.ReleaseQueuedMessage(threadID, id); err != nil {
+		h.deliveryMu.Unlock()
+		return errors.Join(cause, err)
+	}
+	if errors.Is(cause, provider.ErrUnsupported) && h.steerAfterTurn(threadID, id) {
+		h.deliveryMu.Unlock()
+		return nil
+	}
+	snap, err := h.db.GetThreadState(threadID)
+	h.deliveryMu.Unlock()
+	if err != nil {
+		return errors.Join(cause, err)
+	}
+	if snap.Thread.Status == model.ThreadCompleted && !snap.Thread.QueuePaused {
+		return h.RetryQueued(threadID, id)
+	}
+	return cause
 }
 
 func (h *Harness) RetryQueued(threadID, queueID string) error {
@@ -1225,7 +1266,7 @@ func (h *Harness) ResumeQueue(threadID string) error {
 		return nil
 	}
 	for _, q := range snap.Queue {
-		if q.State != "returned" {
+		if q.State != model.QueueReturned && q.State != model.QueueSending {
 			return h.RetryQueued(threadID, q.ID)
 		}
 	}

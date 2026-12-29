@@ -285,11 +285,11 @@ func (a *API) integrationsRoute(ctx context.Context, route string, r Request) (a
 		if loadErr != nil && tracker.HasJiraStore(ctx) {
 			return nil, loadErr
 		}
-		if err := a.detachAccount("Jira", r.ID); err != nil {
-			return nil, err
-		}
 		store.Remove(r.ID)
 		if err := tracker.SaveJiraStore(ctx, store); err != nil {
+			return nil, err
+		}
+		if err := a.detachAccount("Jira", r.ID); err != nil {
 			return nil, err
 		}
 		return jiraStatusSnapshot(ctx), nil

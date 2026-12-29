@@ -213,7 +213,7 @@ export type JiraWorklogChange = {
   remaining?: number;
 };
 
-export type JiraWorklogResult = { ok: boolean; saved: string[]; error?: string };
+export type JiraWorklogResult = { ok: boolean; saved: string[]; error?: string; moved?: string };
 
 export type JiraChatTime = { siteId: string; key: string; title: string; date: string; seconds: number };
 

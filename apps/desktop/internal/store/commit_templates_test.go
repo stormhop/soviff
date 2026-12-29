@@ -124,9 +124,13 @@ func TestCommitTemplatesSpaceScope(t *testing.T) {
 	check("proj-a", "work", "project", "work", "global")
 	check("proj-b", "work", "work", "global")
 	check("proj-b", "home", "home", "global")
-	if err := s.MoveSpaceTemplates("work", "home"); err != nil {
+	if err := moveTemplates(s, "work", "home"); err != nil {
 		t.Fatal(err)
 	}
 	check("proj-b", "work", "global")
 	check("proj-b", "home", "work", "home", "global")
+}
+
+func moveTemplates(s *Store, from, to string) error {
+	return s.SaveSpaceSettings("settings", "{}", SpaceCleanup{Templates: map[string]string{from: to}})
 }

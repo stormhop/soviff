@@ -237,7 +237,8 @@ class Pane {
   }
   send(data: string) {
     if (!data || !this.running || this.disposed) return;
-    terminalTransport.sendInput(this.id, data);
+    if (!terminalTransport.sendInput(this.id, data))
+      this.message(msg("The terminal is not connected yet. The latest input was not sent."));
   }
   discardPendingInput() {
     terminalTransport.discardPendingInput(this.id);

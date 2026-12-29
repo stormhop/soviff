@@ -88,13 +88,10 @@ func (s *Store) AddServiceEvents(events []Activity) ([]Activity, error) {
 	return changes, nil
 }
 
-func (s *Store) RemoveServiceEvents(spaceID, service string) error {
-	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
-		result, err := tx.Exec("DELETE FROM service_activity WHERE space_id=? AND service=?", spaceID, service)
-		if err != nil {
-			return nil, err
-		}
-		return s.serviceActivityChanged(tx, "services", result)
-	})
-	return err
+func (s *Store) removeServiceEventsTx(tx *sql.Tx, spaceID, service string) ([]model.Event, error) {
+	result, err := tx.Exec("DELETE FROM service_activity WHERE space_id=? AND service=?", spaceID, service)
+	if err != nil {
+		return nil, err
+	}
+	return s.serviceActivityChanged(tx, "services", result)
 }

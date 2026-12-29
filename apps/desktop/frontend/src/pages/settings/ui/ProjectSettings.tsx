@@ -6,7 +6,6 @@ import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   updateProject,
-  removeProject,
   projectHooks,
 } from "../../../shared/api/workspaces";
 import { api } from "../../../shared/api/client";
@@ -19,7 +18,7 @@ import { SettingRow } from "./SettingRow";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsFileButton } from "./SettingsFileButton";
 import { Button } from "../../../shared/ui/button";
-import { confirmAction } from "../../../shared/ui/confirm-dialog";
+import { removeProjectSafely } from "../../../widgets/editor/confirm-project-removal";
 
 export function ProjectSettings({
   project: p,
@@ -461,18 +460,12 @@ export function ProjectSettings({
               className="text-destructive hover:text-destructive"
               disabled={removing}
               onClick={async () => {
-                if (
-                  !(await confirmAction({
-                    title: msg("Remove ") + p.displayName + "?",
-                    description: msg("Remove this project from Soviff."),
-                    confirmLabel: msg("Remove project"),
-                    destructive: true,
-                  }))
-                )
-                  return;
                 setRemoving(true);
                 try {
-                  await removeProject(p.id);
+                  if (!(await removeProjectSafely(p, msg("Remove this project from Soviff.")))) {
+                    setRemoving(false);
+                    return;
+                  }
                   useRouterStore.getState().navigate({
                     screen: "settings",
                     settingsSection: "general",

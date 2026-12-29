@@ -817,7 +817,21 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (result
 					return nil, err
 				}
 				if info.Mode().IsRegular() && strconv.FormatInt(info.ModTime().UnixNano(), 10) == r.ExpectedMtime {
-					return nil, nil
+					if r.ExpectedHash == "" {
+						return nil, nil
+					}
+					read := func() (editorFile, error) { return readEditorFilePath(fullPath) }
+					if runtime.GOOS == "windows" {
+						read = func() (editorFile, error) { return readEditorFile(root, r.Path) }
+					}
+					current, err := read()
+					if err != nil {
+						return nil, err
+					}
+					if current.Mtime == r.ExpectedMtime && current.Hash == r.ExpectedHash {
+						return nil, nil
+					}
+					return current, nil
 				}
 			}
 			if r.Mode == "prefetch" {

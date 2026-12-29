@@ -43,7 +43,10 @@ export async function api<T>(
   }
   if (!response.ok) {
     const error = new Error(data.error ? msg(data.error) : msg("Request failed"));
-    throw typeof data.code === "string" ? Object.assign(error, { code: data.code }) : error;
+    throw Object.assign(error, {
+      ...(typeof data.error === "string" && { source: data.error }),
+      ...(typeof data.code === "string" && { code: data.code }),
+    });
   }
   return data;
 }

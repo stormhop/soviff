@@ -183,13 +183,23 @@ func (a *API) hostedAccountsRoute(ctx context.Context, r Request) (any, error) {
 		}
 	case "remove":
 		at := slices.IndexFunc(s.Accounts, func(acc tracker.HostedAccount) bool { return acc.Provider == r.Provider && acc.ID == r.ID })
-		if at < 0 {
+		if at >= 0 {
+			s.Accounts = slices.Delete(s.Accounts, at, at+1)
+			if err := s.save(ctx); err != nil {
+				return nil, err
+			}
+		}
+		settings, err := a.GetSettings()
+		if err != nil {
+			return nil, err
+		}
+		if at < 0 && !slices.ContainsFunc(settings.Spaces, func(space model.Space) bool { return usesAccount(space, r.Provider, r.ID) }) {
 			return nil, errors.New("Account not found")
 		}
 		if err := a.detachAccount(r.Provider, r.ID); err != nil {
 			return nil, err
 		}
-		s.Accounts = slices.Delete(s.Accounts, at, at+1)
+		return s.summary(""), nil
 	default:
 		return nil, errors.New("Invalid account action")
 	}

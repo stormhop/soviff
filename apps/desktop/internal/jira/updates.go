@@ -23,9 +23,19 @@ func (c Client) Updates(ctx context.Context, since time.Time) ([]Update, error) 
 	}
 	minutes := int(math.Ceil(time.Since(since).Minutes())) + 1
 	jql := fmt.Sprintf(`(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser()) AND updated >= "-%dm" ORDER BY updated DESC`, max(1, minutes))
-	rows, _, err := c.search(ctx, jql, []string{"summary", "comment", "assignee", "creator", "created"}, 50, "", "changelog")
-	if err != nil {
-		return nil, err
+	var rows []map[string]any
+	cursors := map[string]bool{}
+	for cursor := ""; !cursors[cursor]; {
+		cursors[cursor] = true
+		page, next, err := c.search(ctx, jql, []string{"summary", "comment", "assignee", "creator", "created"}, 50, cursor, "changelog")
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, page...)
+		if next == "" {
+			break
+		}
+		cursor = next
 	}
 	own := func(user any) bool {
 		return slices.ContainsFunc(userIDs(user), func(id string) bool { return slices.Contains(mine, id) })

@@ -331,14 +331,32 @@ func (a *API) GetSettings() (AppSettings, error) {
 }
 
 func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
+	return a.updateSettings(func(AppSettings) (json.RawMessage, error) { return patch, nil })
+}
+
+func (a *API) lockSettings() func() {
 	a.settingsMu.Lock()
-	defer a.settingsMu.Unlock()
-	if a.Harness != nil {
-		a.Harness.settingsMu.Lock()
-		defer a.Harness.settingsMu.Unlock()
+	if a.Harness == nil {
+		return a.settingsMu.Unlock
 	}
+	a.Harness.settingsMu.Lock()
+	return func() {
+		a.Harness.settingsMu.Unlock()
+		a.settingsMu.Unlock()
+	}
+}
+
+func (a *API) updateSettings(change func(AppSettings) (json.RawMessage, error)) (AppSettings, error) {
+	defer a.lockSettings()()
 	current, err := a.GetSettings()
 	if err != nil {
+		return current, err
+	}
+	patch, err := change(current)
+	if err != nil {
+		return current, err
+	}
+	if current, err = a.GetSettings(); err != nil {
 		return current, err
 	}
 	previousCLIUpdates := current.CheckAgentCliUpdates
@@ -416,10 +434,11 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		return current, err
 	}
 	if a.Harness != nil && a.Harness.DB() != nil {
-		if err := a.Harness.DB().SetAppSettings(appSettingsKey, string(raw)); err != nil {
+		cleanup, err := a.spaceCleanup(previousSpaces, current.Spaces)
+		if err != nil {
 			return current, err
 		}
-		if err := a.applySpaces(previousSpaces, current.Spaces); err != nil {
+		if err := a.Harness.DB().SaveSpaceSettings(appSettingsKey, string(raw), cleanup); err != nil {
 			return current, err
 		}
 		a.Harness.mu.Lock()

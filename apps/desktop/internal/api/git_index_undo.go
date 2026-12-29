@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -10,6 +12,7 @@ import (
 type indexUndo struct {
 	repo, branch, head string
 	before, after      string
+	intent             []string
 	paths              []string
 	createdAt          time.Time
 }
@@ -36,6 +39,38 @@ func restoreIndexEntries(repo string, paths []string, entries string) error {
 	return err
 }
 
+func intendedPaths(repo string, paths []string) ([]string, error) {
+	var intended []string
+	for _, path := range paths {
+		added, err := intentToAdd(repo, path)
+		if err != nil {
+			return nil, err
+		}
+		if added {
+			intended = append(intended, path)
+		}
+	}
+	return intended, nil
+}
+
+func restoreIntent(repo string, paths []string) error {
+	if len(paths) == 0 {
+		return nil
+	}
+	if _, err := git(repo, append([]string{"rm", "--cached", "--ignore-unmatch", "-q", "-f", "--"}, paths...)...); err != nil {
+		return err
+	}
+	_, err := git(repo, append([]string{"add", "--intent-to-add", "--force", "--"}, paths...)...)
+	return err
+}
+
+func restoreIndexState(repo string, paths []string, entries string, intent []string) error {
+	if err := restoreIndexEntries(repo, paths, entries); err != nil {
+		return err
+	}
+	return restoreIntent(repo, intent)
+}
+
 func (a *API) updateIndexWithUndo(req Request, version checkoutVersion) (map[string]string, error) {
 	preview, file, patch, err := indexPreview(req.Query)
 	if err != nil {
@@ -43,6 +78,10 @@ func (a *API) updateIndexWithUndo(req Request, version checkoutVersion) (map[str
 	}
 	paths := uniquePaths([]string{file.Path, file.PreviousPath})
 	before, err := indexEntries(req.Repo, paths)
+	if err != nil {
+		return nil, err
+	}
+	intent, err := intendedPaths(req.Repo, paths)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +94,7 @@ func (a *API) updateIndexWithUndo(req Request, version checkoutVersion) (map[str
 	}
 	after, err := indexEntries(req.Repo, paths)
 	if err != nil {
-		return nil, errors.Join(err, restoreIndexEntries(req.Repo, paths, before))
+		return nil, errors.Join(err, restoreIndexState(req.Repo, paths, before, intent))
 	}
 	now := time.Now()
 	a.indexUndos.Range(func(key, value any) bool {
@@ -64,7 +103,7 @@ func (a *API) updateIndexWithUndo(req Request, version checkoutVersion) (map[str
 		}
 		return true
 	})
-	a.indexUndos.Store(id, indexUndo{repo: req.Repo, head: version.Head, branch: version.Branch, paths: paths, before: before, after: after, createdAt: now})
+	a.indexUndos.Store(id, indexUndo{repo: req.Repo, head: version.Head, branch: version.Branch, paths: paths, before: before, after: after, intent: intent, createdAt: now})
 	return map[string]string{"undoToken": id, "message": "Index updated"}, nil
 }
 
@@ -88,8 +127,13 @@ func (a *API) undoIndex(repo, id string) error {
 	if entries != undo.after {
 		return errors.New("The staged content of this file changed")
 	}
-	if err = restoreIndexEntries(repo, undo.paths, undo.before); err != nil {
-		return err
+	for _, path := range undo.intent {
+		if _, err = os.Lstat(filepath.Join(repo, path)); err != nil {
+			return errors.New("The file changed since staging")
+		}
+	}
+	if err = restoreIndexState(repo, undo.paths, undo.before, undo.intent); err != nil {
+		return errors.Join(err, restoreIndexEntries(repo, undo.paths, undo.after))
 	}
 	a.indexUndos.Delete(id)
 	return nil

@@ -334,6 +334,14 @@ type Approval struct {
 	ResolvedAt        time.Time            `json:"resolvedAt,omitempty"`
 }
 
+const (
+	QueueWaiting  = "waiting"
+	QueueReturned = "returned"
+	QueueSending  = "sending"
+
+	UnconfirmedDelivery = "Soviff could not confirm that the agent received this message. Check the chat before sending it again."
+)
+
 type QueuedMessage struct {
 	ID                string       `json:"id"`
 	ThreadID          string       `json:"threadId"`

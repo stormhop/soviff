@@ -17,6 +17,7 @@ type ConfirmRequest = {
   confirmLabel?: string;
   destructive?: boolean;
   option?: { label: string; onConfirm: () => void };
+  alternative?: { label: string; onConfirm: () => void };
   resolve: (value: boolean) => void;
 };
 
@@ -81,6 +82,13 @@ function Confirmation({ request }: { request: ConfirmRequest }) {
             setChecked(false);
             settle(false);
           }}>{msg("Cancel")}</Button>
+          {request.alternative && (
+            <Button variant="outline" onClick={() => {
+              request.alternative?.onConfirm();
+              setChecked(false);
+              settle(true);
+            }}>{request.alternative.label}</Button>
+          )}
           <Button
             variant={request.destructive ? "destructive" : "default"}
             onClick={() => {

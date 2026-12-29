@@ -3,8 +3,10 @@ package api
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -27,6 +29,7 @@ type editorFile struct {
 	Encoding  string `json:"encoding"`
 	EOL       string `json:"eol"`
 	Mtime     string `json:"mtime"`
+	Hash      string `json:"hash,omitempty"`
 	Size      int64  `json:"size"`
 	Binary    bool   `json:"binary"`
 }
@@ -174,9 +177,14 @@ func readEditorFile(root *os.Root, path string) (editorFile, error) {
 	if f.ImageType == "" && strings.HasPrefix(extMime, "image/") && extMime != "image/svg+xml" {
 		f.ImageType = extMime
 	}
+	f.Hash = contentHash(data)
 	f.Mtime = strconv.FormatInt(info.ModTime().UnixNano(), 10)
 	return f, nil
 }
+func contentHash(data []byte) string {
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
 func encodeEditorFile(content, encoding string) ([]byte, error) {
 	data := []byte(content)
 	switch encoding {
@@ -240,7 +248,7 @@ func (a *API) writeEditorFile(root *os.Root, r Request) (editorFile, error) {
 	if err != nil {
 		return editorFile{}, err
 	}
-	if prev.Mtime != r.ExpectedMtime {
+	if prev.Mtime != r.ExpectedMtime || r.ExpectedHash != "" && prev.Hash != r.ExpectedHash {
 		return editorFile{}, errEditorConflict
 	}
 	if prev.Binary {
@@ -343,6 +351,7 @@ func readEditorFilePath(fullPath string) (editorFile, error) {
 	if f.ImageType == "" && strings.HasPrefix(extMime, "image/") && extMime != "image/svg+xml" {
 		f.ImageType = extMime
 	}
+	f.Hash = contentHash(data)
 	f.Mtime = strconv.FormatInt(info.ModTime().UnixNano(), 10)
 	return f, nil
 }
@@ -358,7 +367,7 @@ func (a *API) writeEditorFilePath(fullPath string, r Request) (editorFile, error
 	if err != nil {
 		return editorFile{}, err
 	}
-	if prev.Mtime != r.ExpectedMtime {
+	if prev.Mtime != r.ExpectedMtime || r.ExpectedHash != "" && prev.Hash != r.ExpectedHash {
 		return editorFile{}, errEditorConflict
 	}
 	if prev.Binary {

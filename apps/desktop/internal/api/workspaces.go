@@ -167,17 +167,10 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 		defaults := workspaces.Project(p.Path, p.Kind, p.AddedAt)
 		return map[string]string{"displayName": defaults.DisplayName, "badgeColor": defaults.BadgeColor}, nil
 	case "project/update":
-		previous, err := db.Project(req.ID)
-		if err != nil {
-			return nil, err
-		}
-		updated, err := db.UpdateProject(req.ID, func(p *model.Project) error {
+		defer a.lockSettings()()
+		return db.UpdateProject(req.ID, func(p *model.Project) error {
 			return applyCatalogPatch(req.Patch, p, "displayName", "icon", "badgeColor", "sortOrder", "projectGroupId", "projectGroupName", "spaceId", "comparisonBaseRef", "worktreeBaseRef", "worktreeBasePath", "sharedPaths", "branchPrefix", "setupRunPolicy", "localSetup", "localArchive", "commandSourcePolicy", "setupAgentStartupPolicy", "agentTrust", "sparsePresets", "keepLocalMainUpToDate")
 		})
-		if err != nil || updated.SpaceID == previous.SpaceID {
-			return updated, err
-		}
-		return updated, a.clearReviews(updated.ID, []string{"GitHub", "GitLab"})
 	case "project/remove":
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -197,7 +190,19 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 		for _, t := range threads.Threads {
 			h.pool.Evict(t.ID)
 		}
-		return true, db.RemoveProject(req.ID)
+		rows, err := db.Workspaces(p.ID)
+		if err != nil {
+			return nil, err
+		}
+		if err = db.RemoveProject(req.ID); err != nil {
+			return nil, err
+		}
+		for _, w := range rows {
+			if cancel, ok := h.creationCancels.Load(w.ID); ok {
+				cancel.(context.CancelFunc)()
+			}
+		}
+		return true, nil
 	case "workspaces/list":
 		if req.Action == "snapshot" {
 			rows, err := db.Workspaces(req.ProjectID)

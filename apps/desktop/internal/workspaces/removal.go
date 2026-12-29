@@ -2,8 +2,10 @@ package workspaces
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,6 +27,9 @@ type RemovalPreview struct {
 	Ahead      int             `json:"ahead"`
 	Behind     int             `json:"behind"`
 	Unknown    string          `json:"unknown,omitempty"`
+
+	Fingerprint string `json:"fingerprint,omitempty"`
+	Queued      int    `json:"queued,omitempty"`
 
 	ArchiveScript  string `json:"archiveScript,omitempty"`
 	ArchiveFile    string `json:"archiveFile,omitempty"`
@@ -88,6 +93,7 @@ func InspectRemoval(ctx context.Context, p model.Project, w model.Workspace, git
 		r.Unknown = err.Error()
 		return
 	}
+	changed := []string{}
 	for _, line := range strings.Split(status, "\x00") {
 		if len(line) < 4 {
 			continue
@@ -96,6 +102,7 @@ func InspectRemoval(ctx context.Context, p model.Project, w model.Workspace, git
 			r.Ignored = append(r.Ignored, line[3:])
 		} else {
 			r.Changes = append(r.Changes, line[3:])
+			changed = append(changed, line)
 		}
 	}
 	modules, err := run("ls-files", "--stage", "-z")
@@ -103,6 +110,7 @@ func InspectRemoval(ctx context.Context, p model.Project, w model.Workspace, git
 		r.Unknown = err.Error()
 		return
 	}
+	r.Fingerprint = changeFingerprint(w.Path, modules, changed)
 	for _, line := range strings.Split(modules, "\x00") {
 		if strings.HasPrefix(line, "160000 ") {
 			_, name, _ := strings.Cut(line, "\t")
@@ -138,6 +146,42 @@ func InspectRemoval(ctx context.Context, p model.Project, w model.Workspace, git
 		r.Unknown = err.Error()
 	}
 	return
+}
+
+func changeFingerprint(root, index string, changes []string) string {
+	digest := sha256.New()
+	digest.Write([]byte(index))
+	budget := int64(64 << 20)
+	for _, change := range changes {
+		fmt.Fprintf(digest, "\x00%s\x00", change)
+		path := filepath.Join(root, filepath.FromSlash(change[3:]))
+		info, err := os.Lstat(path)
+		if err != nil {
+			fmt.Fprint(digest, "missing")
+			continue
+		}
+		fmt.Fprintf(digest, "%s %d ", info.Mode(), info.Size())
+		if info.Mode()&os.ModeSymlink != 0 {
+			target, _ := os.Readlink(path)
+			fmt.Fprint(digest, target)
+			continue
+		}
+		if !info.Mode().IsRegular() || info.Size() > budget {
+			fmt.Fprint(digest, info.ModTime().UnixNano())
+			continue
+		}
+		budget -= info.Size()
+		file, err := os.Open(path)
+		if err != nil {
+			fmt.Fprint(digest, info.ModTime().UnixNano())
+			continue
+		}
+		if _, err = io.Copy(digest, file); err != nil {
+			fmt.Fprint(digest, info.ModTime().UnixNano())
+		}
+		file.Close()
+	}
+	return fmt.Sprintf("%x", digest.Sum(nil))
 }
 
 func RunArchiveHook(ctx context.Context, p model.Project, w model.Workspace, approved []string) (approvedHash string, err error) {

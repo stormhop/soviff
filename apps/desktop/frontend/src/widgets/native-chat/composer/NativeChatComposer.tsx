@@ -826,6 +826,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                   (e.metaKey || e.ctrlKey) &&
                   (e.shiftKey || !value) &&
                   queued[0] &&
+                  queued[0].state !== "sending" &&
                   canSteer
                 ) {
                   e.preventDefault();
