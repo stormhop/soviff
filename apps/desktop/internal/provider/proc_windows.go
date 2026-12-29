@@ -43,6 +43,10 @@ func startAgentProcess(cmd *exec.Cmd) error {
 		setProcessGroup(cmd)
 	}
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED
+	if cmd.SysProcAttr.ParentProcess, err = agentParentProcess(); err != nil {
+		windows.CloseHandle(job)
+		return err
+	}
 	if err = cmd.Start(); err != nil {
 		windows.CloseHandle(job)
 		return err

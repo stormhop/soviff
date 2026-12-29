@@ -77,7 +77,7 @@ async function smoke() {
   const repo = path.join(dir, "Project");
   const agent = path.join(dir, "fakeagent.exe");
   const scenario = path.join(dir, "scenario.jsonl");
-  let app, browser;
+  let app, browser, failure;
   try {
     await fs.mkdir(repo);
     const git = (...args) => execFileSync("git", ["-C", repo, ...args]);
@@ -119,7 +119,8 @@ async function smoke() {
     const route = "#screen=workspaces&ws=" + ws.id + "&tab=chat:" + thread.id;
     await page.evaluate((route) => { location.hash = route; }, route);
     await page.reload();
-    const composer = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
+    const composer = page.locator("[data-native-chat-prompt-editor][contenteditable=true]:not([data-parked] *, .chat-layer[inert] *):visible");
+    await composer.waitFor();
     await composer.fill("WebView2 event delivery");
     await composer.press("Enter");
     await page.getByText("First live fragment.", {exact:true}).waitFor();
@@ -132,6 +133,9 @@ async function smoke() {
     const status = JSON.parse(execFileSync(cli,["status","--json"],{env,encoding:"utf8",timeout:10000}));
     assert.equal(status.ok,true);
     console.log("WebView2, named pipe, live chat, approval and reload passed");
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
     if (browser) await browser.close().catch(() => {});
     if (app?.pid && app.exitCode === null) {
@@ -139,7 +143,12 @@ async function smoke() {
       app.kill();
       await done;
     }
-    await removeFolder(dir);
+    try {
+      await removeFolder(dir);
+    } catch (error) {
+      if (!failure) throw error;
+      console.error("Could not remove the test folder", error);
+    }
   }
 }
 
