@@ -589,7 +589,7 @@ export function ResourceManager() {
                                   {row.workspace && row.session ? (
                                     <button
                                       type="button"
-                                      className="min-w-0 truncate text-left hover:underline"
+                                      className="min-w-0 truncate text-left hover:text-primary"
                                       onClick={() =>
                                         void goToSession(
                                           row.workspace!,
@@ -698,7 +698,7 @@ export function ResourceManager() {
                   <div className="min-w-0 flex-1">
                     <button
                       type="button"
-                      className="block max-w-full truncate hover:underline"
+                      className="block max-w-full truncate hover:text-primary"
                       disabled={!pty.workspaceId}
                       onClick={() =>
                         void goToSession(pty.workspaceId, pty.id, "terminal")

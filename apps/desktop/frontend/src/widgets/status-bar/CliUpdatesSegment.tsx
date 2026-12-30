@@ -7,6 +7,7 @@ import { useState } from "react";
 import { create } from "zustand";
 import { Copy, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { copyText } from "../../shared/lib/clipboard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../shared/api/client";
 import { AgentIcon } from "../../shared/ui/agent-icon";
@@ -67,8 +68,7 @@ function UpdateRow({ row, state, onUpdate }: { row: CliUpdate; state?: RunState;
                     size="xs"
                     aria-label={msg("Copy, ") + row.name}
                     onClick={() =>
-                      void navigator.clipboard
-                        .writeText(row.command)
+                      void copyText(row.command)
                         .then(() => toast.success(msg("Command copied")))
                         .catch(() => toast.error(msg("Could not copy the command")))
                     }

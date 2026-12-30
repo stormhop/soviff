@@ -8,7 +8,10 @@ import { NativeChatFileReferencePill } from "./NativeChatFileReferencePill";
 import { NativeChatImageReferencePill } from "./NativeChatImageReferencePill";
 import { NativeChatSkillPill } from "./NativeChatSkillPill";
 
+import { startLiveText, type LiveText } from "./live-text";
 import { SplitHardBreaks } from "./split-hard-breaks";
+
+export type StartLiveText = (onInterrupted: () => void) => LiveText;
 
 const extensions = [
   SplitHardBreaks,
@@ -57,12 +60,12 @@ function documentFor(
   })) };
 }
 
-export function NativeChatPromptEditor({ value, placeholder, onChange, disabled, inputRef, insertTextRef, skills, files, images, promptSuggestion, onAcceptSuggestion }: {
+export function NativeChatPromptEditor({ value, placeholder, onChange, disabled, inputRef, liveTextRef, skills, files, images, promptSuggestion, onAcceptSuggestion }: {
   placeholder?: string;
   value: string; onChange: (value: string) => void; disabled: boolean;
   inputRef: RefObject<HTMLElement | null>; skills: readonly string[]; files: ReadonlyMap<string,string>;
   images: ReadonlySet<string>;
-  insertTextRef?: RefObject<((text: string) => boolean) | null>;
+  liveTextRef?: RefObject<StartLiveText | null>;
   promptSuggestion?: string;
   onAcceptSuggestion?: () => void;
 }) {
@@ -90,18 +93,13 @@ export function NativeChatPromptEditor({ value, placeholder, onChange, disabled,
     return () => { inputRef.current = null; };
   }, [editor, inputRef]);
   useLayoutEffect(() => {
-    if (!insertTextRef) return;
-    insertTextRef.current = text => {
-      if (!editor || disabled || !text.trim()) return false;
-      const { from, to } = editor.state.selection;
-      const before = editor.state.doc.textBetween(0, from, "\n");
-      const after = editor.state.doc.textBetween(to, editor.state.doc.content.size, "\n");
-      const leading = before && !/\s$/.test(before) ? " " : "";
-      const trailing = after && !/^\s/.test(after) ? " " : "";
-      return editor.chain().focus().insertContent(leading + text.trim() + trailing).run();
+    if (!liveTextRef || !editor || disabled) return;
+    liveTextRef.current = onInterrupted => {
+      editor.commands.focus();
+      return startLiveText(editor, onInterrupted);
     };
-    return () => { insertTextRef.current = null; };
-  }, [editor, disabled, insertTextRef]);
+    return () => { liveTextRef.current = null; };
+  }, [editor, disabled, liveTextRef]);
   const refocus = useRef(false);
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return;

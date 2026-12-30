@@ -189,7 +189,7 @@
   text-align: left;
 }
 .usage-name span { overflow: hidden; text-overflow: ellipsis; }
-button.usage-name:is(:hover, :focus-visible) { text-decoration: underline; }
+button.usage-name:is(:hover, :focus-visible) { color: var(--primary); }
 .usage-row-bar { display: block; max-width: 100%; height: 2px; margin-top: 6px; border-radius: 1px; }
 .usage-table td.usage-empty { padding: 24px; text-align: center; }
 .usage-table + button { margin-top: 8px; }

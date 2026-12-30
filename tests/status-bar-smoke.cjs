@@ -308,6 +308,20 @@ if(command==="acp --login"){
     await cliPill.waitFor({ state: "detached" });
     assert.equal(updated, 1);
     await page.unroute("**/api/agent/cli-update");
+    await page.unroute("**/api/agent/cli-updates");
+    const manual = "npm install -g @openai/codex@latest";
+    await page.route("**/api/agent/cli-updates", (route) =>
+      route.fulfill({ json: [{ agent: "codex", kind: "codex", name: "Codex CLI", installed: "0.130.0", latest: "0.131.0", runnable: false, command: manual }] }));
+    await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.copiedCommand = text; } } }));
+    await page.reload();
+    await cliPill.click();
+    await cliPanel.getByRole("button", { name: "Copy, Codex" }).click();
+    await page.getByText("Command copied").waitFor();
+    assert.equal(await page.evaluate(() => window.copiedCommand), manual);
+    await page.unroute("**/api/agent/cli-updates");
+    await page.route("**/api/agent/cli-updates", (route) => route.fulfill({ json: [] }));
+    await page.reload();
+    await statusBar.waitFor();
     await page.mouse.move(0, 0);
     const shots = path.resolve(process.env.REVIEW_SCREENSHOTS || "reports/control-plane/shots/stage-11");
     await fs.mkdir(shots, { recursive: true });

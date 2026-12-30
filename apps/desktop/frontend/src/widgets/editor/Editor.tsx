@@ -1,3 +1,4 @@
+import { copyText } from "../../shared/lib/clipboard";
 import { MissingFileBanner } from "./MissingFile";
 import { SkeletonCode } from "../../shared/ui/skeleton";
 import { portablePath } from "../../shared/lib/local-path";
@@ -133,7 +134,7 @@ export default function Editor({ tab }: { tab: Tab }) {
       <header className="editor-header editor-toolbar">
         <div className="editor-header-text">
           <button type="button" className="editor-header-path" aria-label={msg("Copy path ") + tab.entityId}
-            onClick={() => void navigator.clipboard.writeText(tab.entityId).catch((error) => { doc.error = String(error); doc.changed(); })}>
+            onClick={() => void copyText(tab.entityId).catch((error) => { doc.error = String(error); doc.changed(); })}>
             <span className="editor-header-path-prefix">{tab.entityId.slice(0, tab.entityId.lastIndexOf("/") + 1)}</span>
             <span className="editor-header-path-file">{portablePath(tab.entityId).split("/").pop()}</span>
           </button>

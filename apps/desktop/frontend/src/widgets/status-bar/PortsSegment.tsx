@@ -3,6 +3,7 @@ import { msg } from "../../shared/i18n/use-translate";
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Copy, ExternalLink, FolderOpen, LoaderCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { copyText } from "../../shared/lib/clipboard";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../shared/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover";
@@ -66,8 +67,7 @@ function PortRow({ port, owner, ws, external }: { port: WorkspacePort; owner?: P
             <PortAction
               label={msg("Copy ") + address(port)}
               onClick={() =>
-                void navigator.clipboard
-                  .writeText(address(port))
+                void copyText(address(port))
                   .then(() => toast.success(msg("Copied {{text}}", { text: address(port) })))
                   .catch((e) => toast.error(String(e)))
               }

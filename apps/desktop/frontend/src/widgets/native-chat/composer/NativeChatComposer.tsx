@@ -41,7 +41,7 @@ import { NativeChatComposerPrimaryButton } from "./NativeChatComposerPrimaryButt
 import { NativeChatComposerModeChip } from "./NativeChatComposerModeChip";
 import { NativeChatContextUsageRing } from "./NativeChatContextUsageRing";
 import { ComposerSuggestions } from "./ComposerSuggestions";
-import { NativeChatPromptEditor } from "./NativeChatPromptEditor";
+import { NativeChatPromptEditor, type StartLiveText } from "./NativeChatPromptEditor";
 import { NativeChatPromptPill } from "./NativeChatPromptPill";
 import { ChatSignIn } from "./ChatSignIn";
 import { SessionOptions } from "./SessionOptions";
@@ -132,7 +132,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   const [previewId, setPreviewId] = useState<string>();
   const localInputRef = useRef<HTMLElement>(null);
   const taRef = props.inputRef ?? localInputRef;
-  const insertDictatedText = useRef<((text: string) => boolean) | null>(null);
+  const liveText = useRef<StartLiveText | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const mcpRef = useRef<HTMLDivElement>(null);
   const focusComposer = () => taRef.current?.focus();
@@ -489,8 +489,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     id: "dictation",
     content: (
       <NativeChatDictationButton
-        inputRef={taRef}
-        insertTextRef={insertDictatedText}
+        liveTextRef={liveText}
         disabled={disabled}
         onError={onAttachmentError}
       />
@@ -632,7 +631,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                       className="group/snip flex min-w-0 flex-1 items-center gap-1 rounded-sm text-left hover:text-foreground focus-visible:text-foreground"
                       onClick={() => onRevealReply(reply.id!)}
                     >
-                      <span className="truncate group-hover/snip:underline group-focus-visible/snip:underline">{replySnippet}</span>
+                      <span className="truncate group-hover/snip:text-primary group-focus-visible/snip:text-primary">{replySnippet}</span>
                       <ArrowUpRight aria-hidden className="size-3 shrink-0 opacity-70" />
                     </button>
                   </Hint>
@@ -906,7 +905,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                 placeholder={!repo ? msg("Ask a question or attach a file") : props.hasMessages === false ? msg("Describe a task or add a file with @") : undefined}
                 value={value.slice(legacyPlanPrefix.length)}
                 inputRef={taRef}
-                insertTextRef={insertDictatedText}
+                liveTextRef={liveText}
                 disabled={disabled}
                 skills={skills}
                 files={files}

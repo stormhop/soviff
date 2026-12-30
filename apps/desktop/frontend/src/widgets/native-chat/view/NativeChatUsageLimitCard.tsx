@@ -1,3 +1,4 @@
+import { copyText } from "../../../shared/lib/clipboard";
 import { currentLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useMemo, useState } from "react";
@@ -177,7 +178,7 @@ export function NativeChatUsageLimitCard({
       .filter(Boolean)
       .join("\n");
     try {
-      await navigator.clipboard.writeText(text.slice(0, 64000));
+      await copyText(text.slice(0, 64000));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {}

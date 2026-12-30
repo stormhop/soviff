@@ -1,3 +1,4 @@
+import { copyText } from "../../shared/lib/clipboard";
 import { offerDiscardUndo } from "../../features/git-index/model/discard-undo";
 import { useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
@@ -184,7 +185,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
             type="button"
             className="editor-header-path"
             aria-label={msg("Copy path ") + path}
-            onClick={() => void navigator.clipboard.writeText(path).catch(() => undefined)}
+            onClick={() => void copyText(path).catch(() => undefined)}
           >
             <span className="editor-header-path-prefix">{path.slice(0, slash + 1)}</span>
             <span className="editor-header-path-file">{path.slice(slash + 1)}</span>

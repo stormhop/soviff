@@ -1,5 +1,6 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useState } from "react";
+import { chatForSelection, type Tab } from "../../../entities/workspace-layout/model/layout";
 import {
   currentLayout,
   apply,
@@ -8,9 +9,10 @@ import { useThreadsStore } from "../../../entities/session/model/threads-store";
 
 export function SelectionQuote({ workspaceId }: { workspaceId: string }) {
   const [quote, setQuote] = useState<{
+    chat: Tab;
+    fromChat: boolean;
     text: string;
-    x: number;
-    y: number;
+    bounds: DOMRect;
   } | null>(null);
   useEffect(() => {
     function selected(event: MouseEvent) {
@@ -24,56 +26,71 @@ export function SelectionQuote({ workspaceId }: { workspaceId: string }) {
         return;
       }
       const selection = window.getSelection();
+      const anchor = selection?.anchorNode;
+      const source = anchor instanceof Element ? anchor : anchor?.parentElement;
+      const workspace = event.target.closest<HTMLElement>("[data-workspace-layout]");
       if (
         !selection?.rangeCount ||
         !selection.toString().trim() ||
-        event.target
-          .closest("[data-workspace-layout]")
-          ?.getAttribute("data-workspace-layout") !== workspaceId
+        !source ||
+        workspace?.dataset.workspaceLayout !== workspaceId ||
+        !workspace.contains(source)
       ) {
         setQuote(null);
         return;
       }
-      const bounds = selection.getRangeAt(0).getBoundingClientRect();
+      const threadId = source.closest<HTMLElement>("[data-chat-thread]")?.dataset.chatThread;
+      const group = source.closest<HTMLElement>("[data-tab-pane]")?.dataset.tabPane;
+      const chat = chatForSelection(currentLayout(workspaceId), group, threadId);
+      if (!chat) {
+        setQuote(null);
+        return;
+      }
       setQuote({
+        chat,
+        fromChat: threadId !== undefined,
         text: selection.toString(),
-        x: Math.min(bounds.right, window.innerWidth - 110),
-        y: Math.min(bounds.bottom + 4, window.innerHeight - 32),
+        bounds: selection.getRangeAt(0).getBoundingClientRect(),
       });
     }
-    const dismiss = () => setQuote(null);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setQuote(null);
-    };
     document.addEventListener("mouseup", selected);
-    window.addEventListener("scroll", dismiss, true);
+    return () => document.removeEventListener("mouseup", selected);
+  }, [workspaceId]);
+  useEffect(() => {
+    if (!quote) return;
+    const dismiss = () => setQuote(null);
+    const onScroll = () => {
+      const selection = window.getSelection();
+      const bounds = selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : null;
+      if (bounds?.right !== quote.bounds.right || bounds.bottom !== quote.bounds.bottom) dismiss();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") dismiss();
+    };
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", dismiss);
     window.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mouseup", selected);
-      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", dismiss);
       window.removeEventListener("keydown", onKey);
     };
-  }, [workspaceId]);
+  }, [quote]);
   if (!quote) return null;
-  const layout = currentLayout(workspaceId);
-  const recent =
-    layout?.groups.find((g) => g.id === layout.activeGroupId)?.recentTabIds ||
-    [];
-  const chat =
-    recent
-      .map((id) => layout?.tabs.find((t) => t.id === id))
-      .find((t) => t?.contentType === "agent-session") ||
-    layout?.tabs.find((t) => t.contentType === "agent-session");
-  if (!chat) return null;
+  const { chat } = quote;
   return (
     <button
       data-selection-quote
       className="btn sm fixed z-20"
-      style={{ left: quote.x, top: quote.y }}
+      style={{
+        left: Math.min(quote.bounds.right, window.innerWidth - 110),
+        top: Math.min(quote.bounds.bottom + 4, window.innerHeight - 32),
+      }}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
+        setQuote(null);
+        const layout = currentLayout(workspaceId);
+        if (chatForSelection(layout, chat.groupId, chat.entityId)?.id !== chat.id) return;
         const store = useThreadsStore.getState();
         const thread = store.threadsById[chat.entityId];
         if (!thread) return;
@@ -91,8 +108,7 @@ export function SelectionQuote({ workspaceId }: { workspaceId: string }) {
               .filter(Boolean)
               .join("\n\n") + "\n",
         });
-        apply(workspaceId, { type: "focus", group: chat.groupId, id: chat.id });
-        setQuote(null);
+        if (!quote.fromChat) apply(workspaceId, { type: "focus", group: chat.groupId, id: chat.id });
       }}
     >
       {msg("Add to chat")}

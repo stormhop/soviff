@@ -11,7 +11,7 @@ import { api } from "../../shared/api/client";
 import { disposePane, getPane } from "./pane";
 import { openTerminal } from "./sessions";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
-import type { Tab } from "../../entities/workspace-layout/model/layout";
+import { chatForSelection, type Tab } from "../../entities/workspace-layout/model/layout";
 import {
   apply,
   currentLayout,
@@ -142,9 +142,7 @@ export default function TerminalPane({
     if (search) field.current?.focus();
   }, [search]);
   const pane = () => getPane(tab.entityId,tab.worktreeId);
-  const chat = currentLayout(tab.worktreeId)?.tabs.find(
-    (t) => t.contentType === "agent-session",
-  );
+  const chat = selection && chatForSelection(currentLayout(tab.worktreeId), tab.groupId);
   return (
     <div
       className="terminal-pane"

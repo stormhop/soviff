@@ -61,6 +61,24 @@ export function emptyLayout(worktreeId: string, id = "main"): WorkspaceLayout {
     activeGroupId: id,
   };
 }
+
+export function chatForSelection(layout: WorkspaceLayout | undefined, groupId = layout?.activeGroupId, threadId?: string) {
+  if (!layout) return;
+  const chats = layout.tabs.filter((tab) => tab.contentType === "agent-session");
+  if (threadId !== undefined)
+    return chats.find((tab) => tab.entityId === threadId && tab.groupId === groupId);
+  const group = layout.groups.find((item) => item.id === groupId);
+  const local = new Map(chats.filter((tab) => tab.groupId === groupId).map((tab) => [tab.id, tab]));
+  if (group?.activeTabId && local.has(group.activeTabId)) return local.get(group.activeTabId);
+  const recent = group?.recentTabIds ?? [];
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const tab = local.get(recent[i]);
+    if (tab) return tab;
+  }
+  chats.sort((a, b) => (b.lastFocusedAt ?? b.createdAt) - (a.lastFocusedAt ?? a.createdAt));
+  return chats.find((tab) => layout.groups.some((item) => item.activeTabId === tab.id)) ?? chats[0];
+}
+
 const shellNames = new Set("sh bash zsh fish cmd powershell pwsh nu ksh mksh dash ash tcsh csh elvish xonsh".split(" "));
 
 function terminalProcessLabel(title: string | null | undefined) {

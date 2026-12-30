@@ -14,7 +14,7 @@ const variants = {
   disclosure: `text-xs ${hover}`,
   "ghost-muted": `text-muted-foreground ${hover}`,
   "ghost-muted-destructive": "text-muted-foreground hover:bg-accent hover:text-destructive",
-  link: "text-primary underline-offset-4 hover:underline",
+  link: "text-primary hover:text-primary/80",
   "chat-tool": "text-chat-foreground-faint hover:bg-accent hover:text-chat-foreground aria-expanded:bg-accent aria-expanded:text-chat-foreground aria-pressed:bg-theme-accent/16 aria-pressed:text-theme-accent",
   "queued-head-steer": `${hover} [[data-native-chat-root]:has([data-native-chat-steer-preview=steer-queued])_&]:bg-primary [[data-native-chat-root]:has([data-native-chat-steer-preview=steer-queued])_&]:text-primary-foreground`,
   "menu-launch": "min-w-0 flex-1 justify-start rounded-r-none text-foreground",

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  chatForSelection,
   transition,
   restoreTerminalLabels,
   emptyLayout,
@@ -23,6 +24,36 @@ function open(layout: WorkspaceLayout, id: string, preview = false) {
   return transition(layout, { type: "open", tab });
 }
 describe("workspace layout", () => {
+  it("keeps a selection in the originating thread even when another pane is focused", () => {
+    let layout = open(open(emptyLayout("ws"), "chat:a"), "chat:b");
+    for (const tab of layout.tabs) {
+      tab.contentType = "agent-session";
+      tab.entityId = tab.id.slice(5);
+    }
+    layout = transition(layout, { type: "split", group: "main", newGroup: "right", direction: "horizontal", id: "chat:b" });
+    expect(chatForSelection(layout, "main", "a")?.id).toBe("chat:a");
+    expect(chatForSelection(layout, "right", "a")).toBeUndefined();
+    expect(chatForSelection(layout, "main", "closed")).toBeUndefined();
+    layout = transition(layout, { type: "close", ids: ["chat:a"] });
+    expect(chatForSelection(layout, "main", "a")).toBeUndefined();
+  });
+
+  it("uses the active chat before history and the most recent chat for a terminal selection", () => {
+    let layout = open(open(emptyLayout("ws"), "a"), "b");
+    for (const tab of layout.tabs) tab.contentType = "agent-session";
+    layout.groups[0].recentTabIds = ["a"];
+    expect(chatForSelection(layout)?.id).toBe("b");
+    layout = transition(layout, { type: "focus", group: "main", id: "b" });
+    layout = open(layout, "terminal");
+    layout.tabs[2].contentType = "terminal";
+    expect(chatForSelection(layout, "main")?.id).toBe("b");
+    expect(layout.groups[0].recentTabIds).toEqual(["a", "b", "terminal"]);
+    layout = transition(layout, { type: "focus", group: "main", id: "a" });
+    layout = transition(layout, { type: "focus", group: "main", id: "terminal" });
+    expect(chatForSelection(layout, "main")?.id).toBe("a");
+    expect(chatForSelection(emptyLayout("ws"))).toBeUndefined();
+  });
+
   it("returns a closed session to its original position without displacing pinned tabs", () => {
     let layout = open(open(open(emptyLayout("ws"), "a"), "b"), "c");
     const session = { ...layout.tabs[1], contentType: "agent-session" as const, customLabel: "Review" };

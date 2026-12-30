@@ -7,6 +7,7 @@ import { ChatLink } from "../transcript/ChatLink";
 import { chatImages, markdownImage, videoLink, type ChatImage } from "./chat-images";
 import { ChatImageViewer, useChatImage, type AddNotes } from "./ChatImageViewer";
 
+export const useChatThread = () => useContext(Gallery)?.thread;
 const Gallery = createContext<{ thread: TranscriptThread | null; open: (image: ChatImage) => void } | null>(null);
 export const ImageLink = createContext<{ href: string; file: boolean } | null>(null);
 export const DetachedTranscript = createContext(false);

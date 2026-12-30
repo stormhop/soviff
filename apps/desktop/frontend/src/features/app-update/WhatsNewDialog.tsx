@@ -49,7 +49,7 @@ export function WhatsNewDialog() {
         <DialogBody tabIndex={0} className="outline-none"><Notes /></DialogBody>
         <DialogFooter
           start={
-            <a className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" href={releasesUrl} target="_blank" rel="noreferrer">
+            <a className="text-xs text-muted-foreground hover:text-foreground" href={releasesUrl} target="_blank" rel="noreferrer">
               {msg("All releases on GitHub")}
             </a>
           }
