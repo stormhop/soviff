@@ -2,6 +2,46 @@
 
 ## [Unreleased]
 
+### Added
+
+- Changes in GitLab merge requests and GitHub pull requests show every file in one scrollable view, with a file tree on the left. Discussions and new comments sit under their line of code, the changed part of a line is highlighted, and files can be viewed side by side or collapsed. Unresolved threads have their own list and a button that jumps to the next one.
+- Merge requests and pull requests have one compact header that stays in place on every tab. It shows the status, title, number and Chat, and the other actions are in a menu. In pull requests, checks, approvals and merging come before the description and comments, and checks that passed are hidden until you ask for them. In merge requests the pipeline, approvals and merge state are separate cards. Send a failed check or pipeline to an agent, jump to the first unresolved thread, and reply from a field right under the discussion. Empty sections no longer take space in the side column.
+- GitLab and GitHub lists fit more on the screen: one toolbar, two-line rows with status, checks, threads and people on the right, and no table header. An open review takes the whole height of the section.
+- Jira board cards show only the title, type, key, assignee, high priority and agent state. Labels, versions, epics and days in the current status are in the issue panel, where empty fields are folded. The Jira list uses single-line rows, and row actions appear on hover.
+- New issues in GitHub and GitLab start from the templates of the repository: Markdown templates, GitHub issue forms with required fields, contact links and private vulnerability reports. Choose assignees, labels and a milestone from lists and write with the comment editor. Every template keeps its own draft, also when the service refuses the issue.
+- New merge requests and pull requests have a full form. Search for the source and target branch, on this computer or on the server, and see the commits and the number of changed files before you create anything. The title and the template are filled in, and assignees, reviewers, labels and a milestone are chosen from lists. An open request for the same branches is shown right away.
+- Click a commit in a review to see its changes. Commits are grouped by day with the author and check status.
+- The log of a running GitLab job updates every three seconds and is marked Live. A button refreshes the pipeline, its jobs and the log. GitHub publishes the log when the job finishes, and there runs, jobs and logs load when you open Checks or refresh. The Auto-refresh switch checks them every 15 seconds, which uses your GitHub API limit, so it is off by default.
+- Discussions in GitLab merge requests look like they do in GitLab. A resolved thread keeps its full first comment and shows who resolved it and when. Replies are folded under it with the last author and time. Each comment shows the role of its author and has its own reactions and a menu with the link and Ask agent.
+- Merge after in a merge request, Jira work entries and Jira date fields use a calendar that follows the theme and works from the keyboard.
+- Voice input recognizes Russian, English and Ukrainian speech on your computer, offline and without a download. Text appears as you speak and audio is never sent anywhere. Press Command+E to start, or hold it to talk. Choose the language and microphone and add your own terms in Settings → Chat. It replaces system dictation.
+- The Jira list shows subtasks under their parent issue. Expand an issue to see all of its subtasks, including those assigned to other people.
+- Interactive charts and diagrams that Codex creates appear in the chat instead of a technical marker. They run in an isolated frame without access to Soviff or your files.
+- First-run setup has a step for MCP servers. Bring them over from the agents and editors you already use, one by one or all at once.
+
+### Changed
+
+- The repository picker in GitHub and GitLab has search and the icons of your projects. The Jira pickers look the same: the board offers boards, the list offers projects, and each remembers its own choice.
+- The first screen of the Jira board has search and a compact list. It appears only until you choose a board.
+- Resolved conversations in GitHub pull requests name the person who resolved them, and comments show whether the author owns the repository or contributes to it.
+- The project list in a new Jira issue contains only projects where you may create issues. Search still finds the others and marks them.
+- Links and titles change color on hover instead of being underlined.
+- The account button is gone from the headers of Jira, GitLab and GitHub. The account of a space is in its settings, which can also open the service in a browser.
+- A narrow Jira list, such as beside an open issue, shows one line per issue with the type, key, title, high priority and assignee. Sorting moved to a button beside the filters.
+- Edit merge request uses the same fields, spacing and comment editor as the rest of the app, and errors stay visible above the buttons.
+
+### Fixed
+
+- Scrolling over a suggested change, a code block or pipeline stages moves the page.
+- The handle that resizes a description is in the corner of the whole editor.
+- Creating a Jira issue explains why issue types did not load, for example when you may not create issues in the project, and offers Retry beside the field. Soviff remembers the project of your last issue, loads every page of required fields and works with Jira Server before 8.4.
+- Jira errors show the message from Jira. When GitHub or GitLab refuses a request, the reason is shown too.
+- Long Jira issue titles wrap inside chat attachments. The issue key and status stay separate in narrow panes.
+- Add to chat puts selected text in the draft of the chat it came from, even with multiple tabs or split panes.
+- The macOS 26 Dock icon uses the full yellow background without an extra gray frame.
+- Connect works for Jira, GitLab and GitHub during first-run setup and in the separate tasks window.
+- Copy beside a Codex or Claude Code update, on ports, in the Jira list and on file paths uses the system clipboard in the desktop app.
+
 ## [0.1.4] - 2026-12-30
 
 ### Added

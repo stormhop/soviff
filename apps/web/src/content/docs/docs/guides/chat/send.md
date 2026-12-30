@@ -52,7 +52,11 @@ The ring next to the model shows how full the context window is. Hover it to see
 
 ## Dictate
 
-Click the microphone and speak. Dictation needs microphone access and a connection, because the system speech service recognizes the text.
+Click the microphone and speak in Russian, English or Ukrainian. The speech model is part of Soviff, so there is nothing to download. Recognition works offline and audio never leaves your computer.
+
+- The text appears as you speak. Press **Enter** or click the button again to finish, or **Esc** to discard it.
+- Press **⌘E** (**Ctrl+E** on Windows) to start and stop from the keyboard. Hold the keys to talk and release them to finish.
+- In **Settings → Chat → Voice input**, choose the speech language and microphone. Add names and terms you use often, one per line. To write a term differently, add the result after an equals sign: `ребейз = rebase`.
 
 ## Next message suggestions
 

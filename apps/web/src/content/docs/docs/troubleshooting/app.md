@@ -25,7 +25,7 @@ Set **Shortcuts in terminal** to **Soviff first**. For the opposite problem, cho
 
 ## Dictation does not start
 
-Allow microphone access in **Settings → macOS Permissions**. Speech recognition also needs a connection.
+Allow microphone access in **Settings → macOS Permissions**. Then check the microphone in **Settings → Chat → Voice input**.
 
 ## Where are the logs?
 

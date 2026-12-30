@@ -13,11 +13,13 @@ Soviff runs the agent CLIs on your computer. You need at least one of them, with
 
 ## During first-run setup
 
-The first launch opens a five-step setup: theme and language, agents and permissions, notifications, integrations, and your first project.
+The first launch opens a six-step setup: theme and language, agents and permissions, notifications, integrations, MCP servers, and your first project.
 
 ![First-run setup with a choice of light, dark or system theme](../../../../../assets/screenshots/onboarding.png)
 
 The agents step shows what is installed. Click **Install** next to a missing agent and Soviff downloads its own copy, with progress and a cancel button. Then click **Sign in**.
+
+The MCP servers step lists servers from the agents and editors you already use. Choose **Add** or **Add all** to use them in every Soviff agent.
 
 You can choose **Set up later** at any point and come back to the checklist in Settings.
 

@@ -11,7 +11,7 @@ Open the page of your [space](/docs/guides/workspaces/organize/#spaces) in **Set
 
 For a self-managed GitLab server, enter its HTTPS address when adding the token. If you use `glab`, sign in to that host and set `GITLAB_HOST` in the environment that starts Soviff.
 
-The queue shows reviews for the projects of the space. In the repository list choose **All repositories** to search the whole account, including repositories with no local checkout. To work with a second GitLab server or account, create another space.
+The queue shows reviews for the projects of the space. Open the repository list at the top to search for a repository, or choose **All repositories** to search the whole account, including repositories with no local checkout. To work with a second GitLab server or account, create another space.
 
 If GitLab hides a profile photo or provides a default icon, Soviff looks for a photo in Jira Server or Data Center connected to the same space. It checks the exact username first. If that login is missing, Soviff uses a photo only when one active Jira username matches the GitLab login before the `@` sign.
 
@@ -25,7 +25,7 @@ Suggestions include people, labels, milestones and branches from the projects of
 
 Choosing a person clears the default **Assigned to me** restriction. You can still combine an explicitly selected queue with a different role, such as **Review requested** and another author.
 
-**New MR** opens a workspace picker. Check the source and target branches, edit the description, then choose **Push & Create MR** to publish.
+**New MR** and **New PR** open a form. Search for the source and target branch, on this computer or on the server. The form shows the commits and the number of changed files, fills in the title and applies the default template. Choose assignees, reviewers, labels and a milestone, then create the request. Soviff pushes a local branch first.
 
 ## Review a change
 
@@ -33,11 +33,11 @@ Choosing a person clears the default **Assigned to me** restriction. You can sti
 
 Click the merge request number to open it in GitLab. Soviff can display uploaded images up to 10 MiB in descriptions and comments. Click an image to open it full size. Choose **Retry attachment** if it fails to load.
 
-In **Overview**, filter the activity or move between unresolved threads with the arrows. Reply, resolve or reopen a thread, or add a new comment. **Preview** renders your Markdown. Use **Start a thread** for a discussion that can be resolved.
+In **Overview**, filter the activity or move between unresolved threads with the arrows. Reply, resolve or reopen a thread, react to a comment, or add a new one. A resolved thread shows who resolved it and when, and its replies are folded under the first comment. **Preview** renders your Markdown. Use **Start a thread** for a discussion that can be resolved.
 
 A suggested change shows the old and new code. **Apply** commits it to the source branch.
 
-Choose **Commits** and select a title to expand the commit message, author, timestamp, full SHA and parents. The short SHA opens the commit in GitLab.
+Choose **Commits** and select a title to see the message and the changes of that commit. The link icon opens it in the browser.
 
 Open **Changes** and hover a line. Click **+** and write your comment, then select **Add comment**. You can switch files without losing the draft. Click a file name in a thread to jump to the line under discussion. The comment icon beside the line takes you back to the thread. If the branch changes while you write, check the new diff before posting.
 
@@ -65,7 +65,7 @@ Check the changes and select **Save changes**. If someone has edited the request
 
 ![Pipeline stages and a failed job with the test output](../../../../../assets/screenshots/gitlab-pipeline.png)
 
-Select a CI icon in the list or open **Pipelines** inside the request. Pick a run and a job to see its log. **Jobs** includes earlier attempts. Soviff shows the last 256 KiB of a large log. Use the job link to see the rest in GitLab.
+Select a CI icon in the list or open **Pipelines** inside the request. Pick a run and a job to see its log. **Jobs** includes earlier attempts. Soviff shows the last 256 KiB of a large log. Use the job link to see the rest in GitLab. The log of a running GitLab job updates every three seconds. The refresh button reloads the pipeline, its jobs and the log.
 
 - **Retry** retries the failed or canceled jobs in the selected pipeline.
 - **Run pipeline** creates a new merge request pipeline. The project must support merge request pipelines. Start new pipelines for fork requests in GitLab.
@@ -74,7 +74,7 @@ Check the project, request, branch and revision before confirming. If GitLab tak
 
 ## Use a chat beside the review
 
-Choose **Chat** on the request, **Ask agent** on a discussion or **Analyze with agent** on a job. Select a local workspace, check its branch and review the material. Remove any sensitive log lines before sending. You can start a new draft or add to an existing one.
+Choose **Chat** on the request, **Ask agent** on a discussion (in GitLab it is in the comment menu) or **Analyze with agent** on a job. Select a local workspace, check its branch and review the material. Remove any sensitive log lines before sending. You can start a new draft or add to an existing one.
 
 Choose **Without a project** in the main window to review the material without a local checkout. **Open beside** keeps the review visible in the main window. Open the same chat in its workspace to edit files or run commands. Hiding the chat keeps the session available.
 
@@ -87,7 +87,7 @@ Open a pull request from **GitHub**. **Conversation** shows the description, com
 - Expand a CodeRabbit finding and follow its link to the discussion. The **@coderabbitai** menu inserts a command into your comment. Review it before clicking **Comment**.
 - In **Files changed**, choose a file and hover a line to add a comment. A discussion icon takes you to the existing thread.
 - Use **Approve** or **Request changes** to submit a review. You cannot approve your own pull request. Revoking an approval dismisses your review and needs write access.
-- **Checks** shows workflow runs, jobs, steps and logs. **Retry** reruns failed or canceled jobs. External check links open in the browser.
+- **Checks** shows workflow runs, jobs, steps and logs. **Retry** reruns failed or canceled jobs. The data loads when you open the tab or refresh it, and GitHub publishes the log when the job finishes. Turn on **Auto-refresh** to check every 15 seconds while a workflow is running. Each check counts towards your GitHub API limit, so the switch is off by default. External check links open in the browser.
 - If a fork needs permission to run CI, review its changes first. **Approve workflows to run** lists the runs and revision. Select **Approve and run** to allow them.
 - **Merge status** takes you to the required checks and available merge methods. Confirm the branch and revision before merging or joining the merge queue.
 
@@ -96,6 +96,8 @@ Your account and token need the corresponding permissions. For [workflow approva
 ## Issues
 
 Switch to **Issues** at the top of the GitLab or GitHub page. The search, sort and create controls stay in place. Filter by state, author, assignee, label or milestone. Save a search with the bookmark button. Choose the list or split view, then open an issue to read the discussion, comment or prepare a chat draft.
+
+**New issue** starts from the issue templates of the repository, including GitHub forms and contact links. Without templates it opens an empty form. Choose assignees, labels and a milestone from the lists. If the service refuses the issue, your text stays in the form. On GitHub these lists appear only when your account may triage issues in the repository.
 
 ## Events
 
