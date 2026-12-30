@@ -95,7 +95,7 @@ Shortcuts are shown for macOS. On Windows, use Ctrl instead of ⌘.
 - A Skills section in Settings to find, edit, create and install skills for all three agents.
 - Notes on images and videos: pin a spot or box an area and send it to the agent.
 - Subagents and background commands of Claude and Codex open from the timeline with live output and can be stopped.
-- `@` files, skills, attachments up to 50 MB, dictation and a context ring with the share of the window in use.
+- `@` files, skills, attachments up to 50 MB, offline voice input and a context ring with the share of the window in use.
 
 </details>
 
