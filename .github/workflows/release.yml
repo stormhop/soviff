@@ -96,10 +96,9 @@ jobs:
           CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=amd64 go build -tags production -trimpath -ldflags="$LDFLAGS -X main.cliVersion=${VERSION}" -o build/universal/soviff-amd64 ./cmd/soviff
           lipo -create -output build/bin/Soviff.app/Contents/MacOS/soviff build/universal/soviff-arm64 build/universal/soviff-amd64
 
-          cp packaging/Info.plist build/bin/Soviff.app/Contents/Info.plist
+          sh packaging/darwin/bundle-resources.sh build/bin/Soviff.app/Contents --require-catalog
           plutil -replace CFBundleShortVersionString -string "${VERSION}" build/bin/Soviff.app/Contents/Info.plist
           plutil -replace CFBundleVersion -string "${VERSION}" build/bin/Soviff.app/Contents/Info.plist
-          cp packaging/icon.icns build/bin/Soviff.app/Contents/Resources/icon.icns
           cp ../../LICENSE build/bin/Soviff.app/Contents/Resources/LICENSE
           node ../../scripts/gen-third-party-notices.mjs build/bin/Soviff.app/Contents/Resources/THIRD_PARTY_NOTICES.txt
           codesign --force --deep --sign - build/bin/Soviff.app
@@ -247,7 +246,9 @@ jobs:
             echo "::error::the app bundle reports version '$bundle_version', expected $VERSION"
             exit 1
           fi
-          test -f "$bundle_dir/Soviff.app/Contents/Resources/icon.icns"
+          test -s "$bundle_dir/Soviff.app/Contents/Resources/icon.icns"
+          test -s "$bundle_dir/Soviff.app/Contents/Resources/Assets.car"
+          test "$(plutil -extract CFBundleIconName raw -o - "$bundle_dir/Soviff.app/Contents/Info.plist")" = icon
           test -s "$bundle_dir/Soviff.app/Contents/Resources/LICENSE"
           test -s "$bundle_dir/Soviff.app/Contents/Resources/THIRD_PARTY_NOTICES.txt"
           test -x "$bundle_dir/Soviff.app/Contents/MacOS/soviff-desktop"

@@ -29,6 +29,8 @@ make run
 
 The app is written to `apps/desktop/build/bin/Soviff.app`.
 
+The Command Line Tools build includes `icon.icns`. With Xcode 26 or later selected, the build also compiles the layered macOS icon into `Assets.car`. Release builds require both. After changing `apps/desktop/packaging/icon.svg`, run `make web-install` once for the image tools and `make macos-icon` to regenerate the owl layer and the legacy icon.
+
 | During development                              | Command                                                    |
 |-------------------------------------------------|------------------------------------------------------------|
 | The API without Wails, for a browser            | `make preview` (opens on `http://127.0.0.1:7421`)          |

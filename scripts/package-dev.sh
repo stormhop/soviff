@@ -12,9 +12,8 @@ review_bundle="build/Soviff Dev Package.app"
 review_candidate="$review_bundle.staging"
 trap 'rm -rf "$review_candidate"' EXIT
 rm -rf "$review_candidate"
-mkdir -p "$review_candidate/Contents/MacOS" "$review_candidate/Contents/Resources"
-cp packaging/Info.plist "$review_candidate/Contents/Info.plist"
-cp packaging/icon.icns "$review_candidate/Contents/Resources/icon.icns"
+mkdir -p "$review_candidate/Contents/MacOS"
+sh packaging/darwin/bundle-resources.sh "$review_candidate/Contents"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.soviff.app.dev' "$review_candidate/Contents/Info.plist"
 CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_candidate/Contents/MacOS/soviff-desktop" .
 CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_candidate/Contents/MacOS/soviff" ./cmd/soviff

@@ -1,4 +1,4 @@
-.PHONY: help dev types frontend package-dev build build-frontend check test test-ui test-go test-runner test-race test-perf run preview clean windows-icon smoke smoke-all smoke-vite-dev \
+.PHONY: help dev types frontend package-dev build build-frontend check test test-ui test-go test-runner test-race test-perf run preview clean macos-icon windows-icon smoke smoke-all smoke-vite-dev \
         install web-install web-dev web-build web-preview web-check web-scenes web-assets web-screenshots web-check-docs web-clean
 
 DESKTOP_DIR := apps/desktop
@@ -24,6 +24,7 @@ help:
 	@printf '  %-24s %s\n' 'make test' 'Run the full core checks serially before committing'
 	@printf '  %-24s %s\n' 'make test-perf' 'Run startup, navigation, checkout, stream and memory checks'
 	@printf '  %-24s %s\n' 'make test-race' 'Run Go tests with the race detector'
+	@printf '  %-24s %s\n' 'make macos-icon' 'Regenerate the macOS icon layer and icon.icns from icon.svg'
 	@printf '  %-24s %s\n' 'make windows-icon' 'Regenerate icon.ico and Windows resources from icon.png'
 	@printf '  %-24s %s\n' 'make clean' 'Remove desktop build artifacts'
 	@printf '%s\n' ''
@@ -60,9 +61,8 @@ build-frontend: types
 
 build: build-frontend
 	rm -rf "$(APP_BUNDLE).staging"
-	mkdir -p "$(APP_BUNDLE).staging/Contents/MacOS" "$(APP_BUNDLE).staging/Contents/Resources"
-	cp $(DESKTOP_DIR)/packaging/Info.plist "$(APP_BUNDLE).staging/Contents/Info.plist"
-	cp $(DESKTOP_DIR)/packaging/icon.icns "$(APP_BUNDLE).staging/Contents/Resources/icon.icns"
+	mkdir -p "$(APP_BUNDLE).staging/Contents/MacOS"
+	sh $(DESKTOP_DIR)/packaging/darwin/bundle-resources.sh "$(APP_BUNDLE).staging/Contents"
 	cp LICENSE "$(APP_BUNDLE).staging/Contents/Resources/LICENSE"
 	node scripts/gen-third-party-notices.mjs "$(APP_BUNDLE).staging/Contents/Resources/THIRD_PARTY_NOTICES.txt"
 	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Soviff.app.staging/Contents/MacOS/soviff-desktop" .
@@ -85,6 +85,9 @@ clean:
 	rm -rf $(DESKTOP_DIR)/build \
 	       $(DESKTOP_DIR)/frontend/dist/assets \
 	       $(DESKTOP_DIR)/frontend/dist/index.html
+
+macos-icon:
+	node scripts/gen-macos-icon.mjs
 
 windows-icon:
 	node scripts/gen-windows-icon.mjs

@@ -70,6 +70,8 @@ jobs:
           npm --prefix apps/desktop/frontend run test
           make build
           codesign --verify --deep --strict apps/desktop/build/bin/Soviff.app
+          clang -fobjc-arc -framework AppKit tests/macos-icon.m -o "$RUNNER_TEMP/check-icon"
+          "$RUNNER_TEMP/check-icon" apps/desktop/build/bin/Soviff.app
           REVIEW_BROWSER=webkit node tests/sse-transport-smoke.cjs
       - name: Build Windows desktop, CLI and frontend
         if: runner.os == 'Windows'

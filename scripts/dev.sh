@@ -65,9 +65,8 @@ review_source_hash() {
 review_build_bundle() {
     review_target_bundle=$1
     rm -rf "$review_staging_bundle"
-    mkdir -p "$review_staging_bundle/Contents/MacOS" "$review_staging_bundle/Contents/Resources" || return $?
-    cp packaging/Info.plist "$review_staging_bundle/Contents/Info.plist" || { rm -rf "$review_staging_bundle"; return 1; }
-    cp packaging/icon.icns "$review_staging_bundle/Contents/Resources/icon.icns" || { rm -rf "$review_staging_bundle"; return 1; }
+    mkdir -p "$review_staging_bundle/Contents/MacOS" || return $?
+    sh packaging/darwin/bundle-resources.sh "$review_staging_bundle/Contents" || { rm -rf "$review_staging_bundle"; return 1; }
     /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.soviff.app.dev' "$review_staging_bundle/Contents/Info.plist" || { rm -rf "$review_staging_bundle"; return 1; }
     CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_staging_bundle/Contents/MacOS/soviff-desktop" . || { rm -rf "$review_staging_bundle"; return 1; }
     CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_staging_bundle/Contents/MacOS/soviff" ./cmd/soviff || { rm -rf "$review_staging_bundle"; return 1; }
