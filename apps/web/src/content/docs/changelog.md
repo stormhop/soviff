@@ -3,6 +3,40 @@ title: Changelog
 description: Notable changes in Soviff.
 ---
 
+## 0.1.4
+
+[Download it](/download/) or update in Settings → General. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
+
+### New
+
+- **Chats without a project.** Start one right away, find it from any space and continue it in a project with its messages and selected files.
+- **Conflicts in the diff.** Choose the current change, the incoming change or both for each block, edit the result and mark the file as resolved.
+- **Full reviews of GitHub pull requests and GitLab merge requests.** Comment on a line, request changes, switch between draft and ready, and merge without leaving Soviff.
+- **Desktop notifications** for new Jira, GitLab and GitHub events. A blue dot on the menu bar icon shows that the inbox has unread events.
+- **Commit templates** are saved for a space and work in all of its projects.
+- **Ghostty themes** can be imported for the terminal, with font and cursor settings if you want them.
+
+### Changed
+
+- The inbox filters events by source, loads 20 at a time and expands to show related activity.
+- GitHub and GitLab issues open as a page with reactions. Back returns to the same place in the list.
+- GitLab and GitHub sections are in English in every app language.
+- Stats & Usage has a daily chart, a 24-hour view and one table by model, project, chat or day.
+- Every theme has its own status colors, so added and removed lines are easier to tell apart.
+
+### Fixed
+
+- File diffs scroll more smoothly on macOS, and lists no longer jump past their first or last row.
+- Terminal tabs accept input while the shell starts.
+- Usage costs include current models, Codex Fast mode, long context and subagents, for past chats as well.
+- The suggested next message stays after you reopen a chat or reload the window.
+- Large diffs keep syntax highlighting while you scroll.
+- **Your edits are safer.** Delete keeps workspaces with uncommitted changes, removing a project asks about unsaved files, and autosave does not overwrite changes made by other programs.
+- A queued message sent with Steer reaches the agent only once.
+- Quick changes in the settings of a space no longer overwrite each other.
+- The inbox shows every new event, not only the first 50.
+- Closed terminals do not keep running in the background.
+
 ## 0.1.3
 
 [Download it](/download/) or update in Settings → General. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
