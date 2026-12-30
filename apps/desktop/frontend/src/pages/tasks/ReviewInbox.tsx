@@ -260,6 +260,8 @@ export type ReviewPanelProps = ReviewProps & {
   expand?: (value: boolean) => void;
   onBack?: () => void;
   onOpenChat?: () => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
   eventURL?: string;
   initialView?: Selection["view"];
   rememberTab?: (tab: Selection["view"]) => void;

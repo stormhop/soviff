@@ -46,10 +46,10 @@ func MergeRequestLabels(ctx context.Context, repo string, iid, page int, search,
 	if _, err := loadMergeRequest(ctx, "", repo, iid, host); err != nil {
 		return MergeRequestLabelsPage{}, err
 	}
-	return projectLabels(ctx, repo, page, search)
+	return ProjectLabels(ctx, repo, page, search)
 }
 
-func projectLabels(ctx context.Context, repo string, page int, search string) (MergeRequestLabelsPage, error) {
+func ProjectLabels(ctx context.Context, repo string, page int, search string) (MergeRequestLabelsPage, error) {
 	query := url.Values{
 		"include_ancestor_groups": {"true"},
 		"per_page":                {strconv.Itoa(LabelsPageSize)},
@@ -95,7 +95,7 @@ func validateLabelChanges(changes LabelChanges) error {
 func existingMergeRequestLabel(ctx context.Context, repo, name string) (bool, error) {
 	seen := make(map[string]bool)
 	for page := 1; ; page++ {
-		result, err := projectLabels(ctx, repo, page, name)
+		result, err := ProjectLabels(ctx, repo, page, name)
 		if err != nil {
 			return false, err
 		}

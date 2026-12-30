@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CircleCheck, CircleDot, Eye, GitCommitHorizontal, GitMerge, Tag } from "lucide-react";
+import { CircleCheck, CircleDot, Eye, GitCommitHorizontal, GitMerge, Sparkles, Tag } from "lucide-react";
 import { reportError } from "../../../shared/api/activity";
 import { msg } from "../../../shared/i18n/english";
 import { Button } from "../../../shared/ui/button";
@@ -8,10 +8,11 @@ import { formatRelativeDate } from "../jira/helpers";
 import { GitLabPerson, PipelineStatus, runStatus } from "../gitlab/GitLabBits";
 import { GitLabApproval } from "../gitlab/GitLabApproval";
 import type { Pipeline } from "../gitlab/pipelines";
+import type { AgentMaterial } from "../gitlab/ReviewAgent";
 import type { Detail, ReviewRequest } from "../ReviewInbox";
 import { TaskMarkdown } from "../TaskMarkdown";
 import { githubEmoji, ReactionBar } from "./ReactionBar";
-import { MergeAction, PullActions, WorkflowApproval } from "./ReviewOperations";
+import { MergeAction, WorkflowApproval } from "./ReviewOperations";
 import { useReviewCommand, type PullEvent, type PullInfo, type ReviewReaction } from "./review-actions";
 
 export function PullReactions({
@@ -45,7 +46,7 @@ export function PullDescription({ task, request, pull }: { task: Task; request: 
             <strong>{task.author}</strong>
             {task.created && (
               <time dateTime={task.created}>
-                {msg("commented")} {formatRelativeDate(task.created, "en")}
+                {formatRelativeDate(task.created, "en")}
               </time>
             )}
             {pull?.authorAssociation === "FIRST_TIME_CONTRIBUTOR" && (
@@ -101,8 +102,12 @@ export function PullSummary({
   runs,
   open,
   onChecks,
+  onThreads,
+  ask,
   error,
 }: {
+  onThreads: () => void;
+  ask: (material: AgentMaterial) => void;
   request: ReviewRequest;
   task: Task;
   review: Detail;
@@ -115,25 +120,33 @@ export function PullSummary({
   const checks = pull?.checks ?? review.checks ?? [];
   const waiting = runs.filter((run) => run.needsApproval && run.sha === task.headSha);
   const failed = checks.filter((check) => check.required && !["success", "skipped"].includes(check.status));
+  const attention = checks.filter((check) => !["success", "skipped"].includes(check.status));
+  const broken = checks.filter((check) => runStatus(check.status).tone === "failed");
+  const summary = !checks.length ? msg("No checks")
+    : broken.length ? msg("{{count}} of {{total}} checks failed", { count: broken.length, total: checks.length })
+      : attention.length ? msg("{{count}} of {{total}} checks have not finished", { count: attention.length, total: checks.length })
+        : msg("All {{count}} checks passed", { count: checks.length, defaultValue_one: "The check passed" });
+  const [all, showAll] = useState(false);
+  const listed = all ? checks : attention;
   const live = ["open", "draft"].includes(task.state.toLowerCase());
   return (
-    <>
       <section className="gl-summary pull-summary">
-        <GitLabApproval review={review} task={task} request={request} open={open} />
         {live && <WorkflowApproval runs={runs} request={request} task={task} repo={pull?.headRepo} />}
         <div className="pull-check-header">
           <PipelineStatus status={waiting.length ? "approval" : task.checks || "none"} compact />
-          <strong>
-            {msg("Checks")}
-            {!!checks.length && " · " + checks.length}
-          </strong>
-          <button type="button" className="ml-auto text-primary hover:underline" onClick={() => onChecks()}>
+          <strong>{summary}</strong>
+          {attention.length < checks.length && (
+            <button type="button" className="pull-check-toggle" aria-expanded={all} onClick={() => showAll(!all)}>
+              {all ? msg("Show fewer") : msg("Show all")}
+            </button>
+          )}
+          <button type="button" className="ml-auto text-primary hover:text-primary/80" onClick={() => onChecks()}>
             {msg("View checks")}
           </button>
         </div>
-        {!!checks.length && (
+        {!!listed.length && (
           <ul className="pull-check-list scrollbar-sleek">
-            {checks.map((check) => (
+            {listed.map((check) => (
               <li key={check.id ?? check.name}>
                 <button
                   type="button"
@@ -150,6 +163,20 @@ export function PullSummary({
                   <span>{runStatus(check.status).label}</span>
                   {check.required && <span className="pull-tag">{msg("Required")}</span>}
                 </button>
+                {broken.includes(check) && (
+                  <Button
+                    size="xs"
+                    variant="ghost-muted"
+                    onClick={() => ask({
+                      label: check.name,
+                      context: [check.name, runStatus(check.status).label, check.url].filter(Boolean).join("\n"),
+                      prompt: msg("Find out why this check failed and suggest a fix."),
+                    })}
+                  >
+                    <Sparkles />
+                    {msg("Fix with agent")}
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -159,6 +186,7 @@ export function PullSummary({
             {error}
           </p>
         )}
+        <GitLabApproval review={review} task={task} request={request} open={open} onThreads={onThreads} />
         {pull && live && (
           <MergeAction
             request={request}
@@ -168,7 +196,5 @@ export function PullSummary({
           />
         )}
       </section>
-      {pull && <PullActions request={request} task={task} pull={pull} />}
-    </>
   );
 }

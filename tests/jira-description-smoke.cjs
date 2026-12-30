@@ -51,7 +51,7 @@ async function smoke() {
       }),
     );
     await page.goto(preview.url + "/#screen=tasks&source=Jira");
-    await page.getByRole("button", { name: "Atlas Kanban", exact: true }).click();
+    await page.getByRole("option", { name: "Atlas Kanban", exact: true }).click();
     const card = page.locator('.jira-card[data-issue="APP-4120"]');
     await card.click();
     const panel = page.locator(".jira-panel");

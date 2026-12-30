@@ -137,7 +137,7 @@ async function smoke() {
     const layouts = async () => {
       await page.locator(".gl-table-title").first().waitFor();
       await page.evaluate(() => document.fonts.ready);
-      return page.evaluate(() => [".section-header [data-slot=toggle-group]", ".gl-titlebar > button:last-child", ".gl-state-tabs [role=combobox]", ".gl-search", ".gl-search-line > [role=combobox]", ".gl-table-header"].map((selector) => {
+      return page.evaluate(() => [".section-header [data-slot=toggle-group]", ".gl-titlebar > button:last-child", ".gl-state-tabs [role=combobox]", ".gl-search", ".gl-search-line > [role=combobox]", ".gl-list"].map((selector) => {
         const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
         return [x, y, width, height].map(Math.round);
       }));
@@ -204,13 +204,22 @@ async function smoke() {
     await btn("Comment on line 12").click();
     await page.getByRole("textbox", { name: "Line comment" }).fill("Check this path");
     await detail.locator(".review-files").getByText("README.md", { exact: true }).click();
-    await detail.locator(".review-files").getByText(target, { exact: true }).click();
+    await detail.locator('.review-files [data-path="' + target + '"]').click();
     assert.equal(await page.getByRole("textbox", { name: "Line comment" }).inputValue(), "Check this path");
     await btn("Add comment").click();
     const inline = await waitForWrite("inbox/pull");
     assert.equal(inline.path, target);
     assert.equal(inline.reviewLine, 12);
-    await btn("Show discussion").click();
+    const discussion = detail.locator(".review-changes .review-thread");
+    await discussion.getByText("Restore focus after pressing Escape.").waitFor();
+    const discussed = await detail.locator('.review-changes [data-line="13"]').boundingBox();
+    const placed = await discussion.boundingBox();
+    assert.ok(placed.y >= discussed.y + discussed.height && placed.y < discussed.y + discussed.height + 20);
+    await btn("Side by side").click();
+    await detail.locator(".review-code-pair").first().waitFor();
+    await shot("files-split");
+    await btn("Side by side").click();
+    await detail.locator(".review-code-pair").first().waitFor({ state: "detached" });
     await view("Commits");
     await page.locator(".review-commits").getByText(row.title).waitFor();
     await view("Checks");
@@ -219,7 +228,6 @@ async function smoke() {
     assert.equal(writes.length, 1);
     await modalBtn("Cancel");
     await view("Conversation");
-    await btn("Merge status").click();
     await shot("merge-blocked");
     await btn("Approve workflows to run").click();
     await modalBtn("Approve and run");
@@ -258,9 +266,20 @@ async function smoke() {
     const beforeJump = await tabsTop();
     await detail.locator("summary").filter({ hasText: "Major" }).click();
     await shot("bot-dark");
-    await btn("Merge status").click();
     await shot("merge-ready");
     assert.equal(await tabsTop(), beforeJump);
+    const bars = () => detail.evaluate((root) => [".review-bar", ".review-tabs", ".review-bar h2", ".review-bar .gl-review-actions", ".review-tabs [data-slot=toggle-group-item]:last-child"].map((selector) => {
+      const { x, y, width, height } = root.querySelector(selector).getBoundingClientRect();
+      return [x, y, width, height].map(Math.round);
+    }));
+    const steady = await bars();
+    for (const name of ["Commits", "Checks", "Files changed", "Conversation"]) {
+      await view(name);
+      await page.waitForTimeout(80);
+      assert.deepEqual(await bars(), steady, name + " moves the header");
+    }
+    const position = (selector) => detail.locator(selector).first().evaluate((node) => node.getBoundingClientRect().top);
+    assert.ok((await position(".pull-summary")) < (await position(".pull-description")));
     assert.ok(await detail.locator(".gl-review-heading h2").evaluate((title) =>
       title.clientHeight <= parseFloat(getComputedStyle(title).lineHeight) + 1));
     assert.ok(await detail.locator(".gl-current-labels .gl-label").evaluateAll((labels) =>
@@ -275,7 +294,7 @@ async function smoke() {
     assert.equal(merge.action, "squash");
     assert.equal(merge.targetBranch, "main");
     await dialog.waitFor({ state: "hidden" });
-    await detail.locator(".gl-byline .gl-state").filter({ hasText: /Merged/ }).waitFor();
+    await detail.locator(".review-bar .gl-state").filter({ hasText: /Merged/ }).waitFor();
     assert.deepEqual(errors, []);
     console.log("GitHub stable lists, CodeRabbit, inline changes, scoped CI approval, refresh and confirmed merge passed");
   } catch (error) {

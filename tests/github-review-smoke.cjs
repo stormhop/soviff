@@ -83,6 +83,19 @@ async function smoke() {
     assert.deepEqual(last("inbox").projectIds, ["atlas"]);
     assert.equal(await page.getByText(/merge request|\bMR\b/i).count(), 0, "GitHub must not mention merge requests");
     await shot("queue");
+    const repository = page.getByRole("button", { name: "Repository: Projects of the space" });
+    await repository.locator("svg").first().waitFor();
+    await repository.click();
+    await page.getByRole("option", { name: "Atlas" }).locator("img, span span").first().waitFor();
+    await shot("repositories");
+    await page.getByPlaceholder("Search repositories").fill("atl");
+    assert.deepEqual(await page.getByRole("option").allInnerTexts().then((rows) => rows.map((row) => row.split("\n").at(-1))), ["Atlas"]);
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Repository: Atlas" }).waitFor();
+    await wait(() => last("inbox").projectId === "atlas", "repository");
+    await page.getByRole("button", { name: "Repository: Atlas" }).click();
+    await page.getByRole("option", { name: "Projects of the space" }).click();
+    await repository.waitFor();
 
     await addFilter(page, "Target branch", "main");
     await wait(() => last("inbox").mergeRequestFilter.targetBranch === "main", "filter");
@@ -121,11 +134,21 @@ async function smoke() {
     await page.locator('.workflow-steps [data-status="failed"]').getByText("Run tests").waitFor();
     await page.getByRole("region", { name: "Other checks" }).getByRole("button", { name: /deploy preview/ }).waitFor();
     assert.equal(await button("Run pipeline").count(), 0);
+    const auto = page.getByRole("switch", { name: "Auto-refresh" });
+    assert.equal(await auto.getAttribute("aria-checked"), "false", "GitHub is not polled by default");
+    await page.getByText("uses the API limit").waitFor();
     await shot("checks");
+    await auto.click();
+    assert.equal(await auto.getAttribute("aria-checked"), "true");
+    await tab("Conversation");
+    await tab("Checks");
+    assert.equal(await auto.getAttribute("aria-checked"), "true", "the choice is remembered");
+    await auto.click();
     await button("Retry run").click();
     await page.getByRole("dialog").getByRole("button", { name: "Retry run" }).click();
     await wait(() => last("inbox/pipeline/retry")?.pipelineId === 9, "retry");
 
+    await button("Back to reviews").click();
     await page.locator("[data-rail-page-header]").getByText("Issues", { exact: true }).click();
     await page.waitForURL(/source=GitHub&view=issues/);
     await page.getByText("Remember the last search").waitFor();

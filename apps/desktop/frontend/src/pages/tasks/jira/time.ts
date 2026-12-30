@@ -1,4 +1,5 @@
 import { currentLanguage } from "../../../shared/i18n/language";
+import { addDays } from "../../../shared/lib/calendar";
 
 export function formatDuration(seconds: number, hoursPerDay = 0, language = currentLanguage()) {
   const [d, h, m] = language === "ru" ? ["д", "ч", "м"] : ["d", "h", "m"];
@@ -21,21 +22,6 @@ export function parseDuration(text: string, hoursPerDay = 8): number | null {
   const match = value.match(/^(?:(\d+(?:\.\d+)?)\s*[dд])?\s*(?:(\d+(?:\.\d+)?)\s*[hч])?\s*(?:(\d+)\s*(?:min|мин|[mм]))?$/);
   if (!match || !match.slice(1).some(Boolean)) return null;
   return Math.round(Number(match[1] ?? 0) * hoursPerDay * 60 + Number(match[2] ?? 0) * 60 + Number(match[3] ?? 0)) * 60;
-}
-
-export function isoDate(date: Date) {
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
-}
-
-export function addDays(date: string, days: number) {
-  const next = new Date(date + "T12:00");
-  next.setDate(next.getDate() + days);
-  return isoDate(next);
-}
-
-export function weekStart(date: string) {
-  const day = new Date(date + "T12:00").getDay();
-  return addDays(date, -((day + 6) % 7));
 }
 
 export const weekDates = (start: string) => Array.from({ length: 7 }, (_, i) => addDays(start, i));

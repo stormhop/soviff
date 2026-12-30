@@ -35,6 +35,7 @@ async function run() {
     execFileSync("git", ["init", "--bare", "-q", remote]);
     git("remote", "set-url", "--push", "origin", remote);
     git("branch", "stable");
+    git("-c", "user.name=Tester", "-c", "user.email=test@example.test", "commit", "--allow-empty", "-qm", "Search in every source");
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
     const page = await browser.newPage({
       locale: "en-US",
@@ -113,20 +114,26 @@ async function run() {
     await btn("More Git actions").click();
     await page.getByRole("menuitem", { name: "Create PR", exact: true }).click();
     await page.getByRole("dialog").waitFor();
-    await page.getByLabel("Base", { exact: true }).fill("stable");
-    await page.getByLabel("Title", { exact: true }).fill("Improve task search");
+    const review = page.getByRole("dialog", { name: "New pull request" });
+    await review.getByRole("button", { name: "Source branch: main" }).waitFor();
+    await review.getByRole("button", { name: /^Target branch: / }).click();
+    await page.getByRole("option", { name: "stable", exact: true }).click();
+    await review.getByText("1 commit", { exact: true }).waitFor();
+    const reviewTitle = review.getByRole("textbox", { name: /^Title/ });
+    assert.equal(await reviewTitle.inputValue(), "Search in every source");
+    await reviewTitle.fill("Improve task search");
     await page
       .getByLabel("Description", { exact: true })
       .fill("Search issues and pull requests in the workspace.");
-    await btn("Preview description").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Preview", exact: true }).click();
     await page.getByRole("dialog").getByText("Search issues and pull requests in the workspace.").waitFor();
-    await btn("Edit description").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Write", exact: true }).click();
     assert.equal(await page.getByLabel("Description", { exact: true }).inputValue(), "Search issues and pull requests in the workspace.");
     await shot("create-pr");
     const create = page.waitForResponse((r) =>
       r.url().endsWith("/hosted/create-pr"),
     );
-    await btn("Push & Create PR").click();
+    await btn("Push and create pull request").click();
     const created = await create;
     assert.equal(created.status(), 200, await created.text());
     assert.equal(
@@ -150,7 +157,7 @@ async function run() {
     await chooseSource(page, "github");
     await page.getByRole("heading", {name: "GitHub", exact: true}).first().waitFor();
     await page.getByText("Issues", { exact: true }).first().click();
-    const repository = page.getByRole("combobox", { name: "Repository", exact: true });
+    const repository = page.getByRole("button", { name: /^Repository: / });
     await repository.click();
     await page.getByRole("option", { name: p.displayName, exact: true }).click();
     assert.equal(await repository.innerText(), p.displayName);
@@ -183,14 +190,15 @@ async function run() {
     git("remote", "set-url", "origin", "https://git.example.test/team/notebook.git");
     await page.route("**/api/hosted/source", (route) => route.fulfill({ json: "GitLab" }));
     await page.route("**/api/hosted/reviews", (route) => route.fulfill({ json: [] }));
-    await page.route("**/api/hosted/base", (route) => route.fulfill({ json: null }));
+    await page.route("**/api/hosted/inbox/review/form", (route) => route.fulfill({ json: { defaultBranch: "main", templates: [], triage: true, squash: "default_on", removeSource: true } }));
+    await page.route("**/api/hosted/inbox/review/compare", (route) => route.fulfill({ json: { commits: [{ sha: "a".repeat(40), message: "Work" }], total: 1, files: 1 } }));
     await page.goto(preview.url + "/#screen=workspaces&ws=" + w.id);
     await page.reload();
     await page.locator('[data-workspace-layout="' + w.id + '"]').waitFor();
     await btn("More Git actions").click();
     await page.getByRole("menuitem", { name: "Create MR", exact: true }).click();
-    await page.getByRole("dialog", { name: "Create MR" }).waitFor();
-    await btn("Push & Create MR").waitFor();
+    await page.getByRole("dialog", { name: "New merge request" }).waitFor();
+    await btn("Push and create merge request").waitFor();
     await shot("create-mr");
     await page.keyboard.press("Escape");
     console.log("GitHub PR creation, issue workspace and self-hosted GitLab MR labels passed");

@@ -199,6 +199,7 @@ async function run() {
                 ],
         });
       }
+      if (op === "inbox/issue/form") return r.fulfill({ json: { templates: [], links: [], blank: true, triage: true } });
       if (op === "inbox/issue/discussion")
         return r.fulfill({ json: { reactions: [], comments: [{ id: "1", body: "Issue discussion", author: "alex", created: new Date().toISOString(), reactions: [] }] } });
       if (op === "inbox/issue")
@@ -403,10 +404,10 @@ async function run() {
       if (width === 860) await shot("discussion-narrow");
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await general.getByRole("button", { name: /Свернуть обсуждение|Collapse discussion/ }).click();
-    assert.equal(await general.locator(".review-message").count(), 0);
-    await general.getByRole("button", { name: /Развернуть обсуждение|Expand discussion/ }).click();
-    await general.getByRole("button", { name: /Ответить|Reply/ }).click();
+    await general.getByRole("button", { name: "Collapse replies" }).click();
+    assert.equal(await general.locator(".review-message").count(), 1);
+    await general.getByRole("button", { name: /2 replies/ }).click();
+    await general.getByRole("button", { name: "Reply", exact: true }).click();
     const reply = general.getByRole("textbox");
     await reply.fill("Спасибо, проверил.");
     const views = page.locator(".review-tabs [data-slot=toggle-group-item]");
@@ -434,8 +435,9 @@ async function run() {
       .locator(".review-thread")
       .last()
       .getByRole("button", {
-        name: /^Resolve thread$|^Закрыть обсуждение$|^Resolve$|^Разрешить$|^Решить$|^Закрыть$|^Отметить решённым$/,
+        name: "Resolve thread",
       })
+      .first()
       .click();
     await page.getByText(/При смене фильтра/).waitFor({ state: "hidden" });
     assert.equal(resolved, true);
@@ -487,7 +489,7 @@ async function run() {
     assert.equal(requests.at(-1).action, "author");
     const checkIssueList = async (provider) => {
       const list = page.locator('[data-task-list-scroll="' + provider + '"]');
-      await list.getByText("Open", { exact: true }).filter({ visible: true }).waitFor();
+      await list.getByRole("img", { name: "Open", exact: true }).first().waitFor();
       for (const width of [1440, 1100, 940, 700]) {
         await page.setViewportSize({ width, height: 720 });
         const geometry = await list.evaluate((el) => {
@@ -550,13 +552,13 @@ async function run() {
     const newIssue = page.getByRole("dialog");
     await newIssue.getByRole("heading", { name: /New issue|Создать issue/i }).waitFor();
     await newIssue.getByRole("button", { name: /Create issue|Создать issue/i }).waitFor();
-    const title = newIssue.getByRole("textbox", { name: /^(Title|Название)$/ });
+    const title = newIssue.getByRole("textbox", { name: /^Title/ });
     const description = newIssue.getByRole("textbox", { name: /^(Description|Описание)$/ });
     await title.fill("Сохранять позицию в списке");
     await description.fill("Вернуться к **выбранной строке** после закрытия панели.");
-    await newIssue.getByRole("button", { name: /Preview description|Предпросмотр описания/ }).click();
+    await newIssue.getByRole("button", { name: "Preview", exact: true }).click();
     await newIssue.locator("strong").getByText("выбранной строке").waitFor();
-    await newIssue.getByRole("button", { name: /Edit description|Изменить описание/ }).click();
+    await newIssue.getByRole("button", { name: "Write", exact: true }).click();
     assert.match(await description.inputValue(), /\*\*выбранной строке\*\*/);
     await shot("new-issue");
     await newIssue.getByRole("button", { name: /^(Cancel|Отмена)$/ }).click();

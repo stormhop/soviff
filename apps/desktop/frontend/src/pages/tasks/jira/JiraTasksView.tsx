@@ -6,19 +6,13 @@ import { useTaskWorkspaces } from "../use-task-workspaces";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { Button } from "../../../shared/ui/button";
-import { SkeletonRows } from "../../../shared/ui/skeleton";
-import { SelectField } from "../../../shared/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "../../../shared/ui/toggle-group";
 import { RailPageHeader, RailPagePrimaryButton, RailPageRefreshButton } from "../../rail-page/RailPage";
-import { JiraIcon } from "../../settings/ui/integrations/JiraIcon";
 import { reportAccount } from "../../../features/spaces/connections";
-import { SpaceConnection } from "../../../features/spaces/SpaceConnection";
-import { TaskEmpty } from "../TaskEmpty";
 import { jiraApi } from "./api";
 import { findIssueWorkspaces, loadJiraState, loadSavedProjectKey, loadSavedViewMode, saveJiraState, saveSelectedProjectKey, saveViewMode } from "./helpers";
 import { sameIssue, useIssueChats, type JiraIssueTarget } from "./issue-data";
 import type { JiraIssueActions } from "./JiraBoard";
-import { JiraBoardPicker, type JiraBoardChoice } from "./JiraBoardPicker";
 import { JiraBoardView } from "./JiraBoardView";
 import { JiraCreateIssueDialog } from "./JiraCreateIssueDialog";
 import { JiraIssueBrowser } from "./JiraIssueBrowser";
@@ -28,10 +22,11 @@ import { JiraBoardSkeleton, JiraProgress } from "./JiraLoading";
 import { useJiraTarget } from "./jira-target";
 import { useJiraMove } from "./JiraMove";
 import { JiraMyWork, useWorkWeek } from "./JiraMyWork";
-import { JiraProjectPicker } from "./JiraProjectPicker";
+import { JiraBoardPicker, JiraBoardStart, JiraProjectPicker, type JiraBoardChoice } from "./JiraScopePicker";
 import { JiraStartChat } from "./JiraStartChat";
 import { JiraWorkDialog, type WorkEntry } from "./JiraWorkDialog";
-import { formatDuration, isoDate, weekStart } from "./time";
+import { formatDuration } from "./time";
+import { isoDate, weekStart } from "../../../shared/lib/calendar";
 import type { JiraIssue, JiraProject, JiraViewMode } from "./types";
 import "./jira.css";
 
@@ -46,7 +41,6 @@ function TodayChip({ siteId, onOpen }: { siteId: string; onOpen: () => void }) {
   return (
     <Button variant="ghost-muted" size="toolbar" className="jira-today" onClick={onOpen}>
       <span className="tabular-nums">{msg("Today {{shown}} of {{total}}", { shown: formatDuration(logged), total: formatDuration(norm) })}</span>
-      <span className="jira-meter" aria-hidden="true"><i data-tone="spent" style={{ width: Math.min(100, (logged / norm) * 100) + "%" }} /></span>
     </Button>
   );
 }
@@ -97,13 +91,24 @@ export function JiraTasksView({ siteId: site, spaceId }: { siteId: string; space
     queryFn: ({ signal }) => jiraApi.boards(site, "", signal),
   });
   const pickBoard = (next: JiraBoardChoice) => {
+    setPage(null);
     setSelected(null);
     setBoard(next);
     saveJiraState("board", stateKey, next);
   };
+  const pickProject = (key: string) => {
+    setPage(null);
+    setSelected(null);
+    setProjectKey(key);
+    saveSelectedProjectKey(key, stateKey);
+  };
   const only = boards.data?.length === 1 ? boards.data[0] : undefined;
   useEffect(() => {
-    if (!board && only) pickBoard({ id: only.id, name: only.name });
+    if (!board && only) {
+      const next = { id: only.id, name: only.name };
+      setBoard(next);
+      saveJiraState("board", stateKey, next);
+    }
   });
 
   const { refresh, refreshing } = useRefresh(() =>
@@ -159,21 +164,8 @@ export function JiraTasksView({ siteId: site, spaceId }: { siteId: string; space
         title={msg("Jira")}
         scope={
           <>
-            <SpaceConnection service="Jira" />
-            {view === "board" && <JiraBoardPicker siteId={site} board={board} choosing={choosing} onSelect={(next) => { setPage(null); pickBoard(next); }} />}
-            {(view === "list" || (view === "board" && !onBoard && !choosing)) && (
-              <JiraProjectPicker
-                projects={projects}
-                selectedProjectKey={projectKey}
-                loading={projectsQuery.isLoading}
-                onSelect={(key) => {
-                  setPage(null);
-                  setSelected(null);
-                  setProjectKey(key);
-                  saveSelectedProjectKey(key, stateKey);
-                }}
-              />
-            )}
+            {view === "board" && !choosing && <JiraBoardPicker siteId={site} board={board} onSelect={pickBoard} />}
+            {(view === "list" || (view === "board" && !onBoard && !choosing)) && <JiraProjectPicker projects={projects} projectKey={projectKey} onSelect={pickProject} />}
           </>
         }
       >
@@ -204,18 +196,9 @@ export function JiraTasksView({ siteId: site, spaceId }: { siteId: string; space
                 {view === "time" ? (
           <JiraMyWork key={site} siteId={site} onEntry={(next) => setEntry({ siteId: site, entry: next })} />
         ) : choosing ? (
-          boards.isLoading ? <><JiraProgress active /><JiraBoardSkeleton /></> : (
-            <div className="m-auto grid w-full max-w-sm gap-3 p-6 text-center">
-              <JiraIcon className="mx-auto size-7 text-muted-foreground" />
-              <h2 className="text-heading font-semibold">{msg("Choose your Jira board")}</h2>
-              <div className="jira-repositories scrollbar-sleek text-left">
-                {boards.data?.map((item) => <button key={item.id} type="button" className="jira-row" onClick={() => pickBoard({ id: item.id, name: item.name })}>{item.name}</button>)}
-              </div>
-              <Button variant="ghost-muted" onClick={() => pickBoard({ id: 0, name: "" })}>{msg("Without a board: by status")}</Button>
-            </div>
-          )
+          boards.isLoading ? <><JiraProgress active /><JiraBoardSkeleton /></> : <JiraBoardStart siteId={site} onSelect={pickBoard} />
         ) : (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="@container/jira-list flex min-h-0 min-w-0 flex-1 flex-col">
             {onBoard
               ? <JiraBoardView refreshing={refreshing} key={site + board!.id} siteId={site} boardId={board!.id} selected={selected} move={move} chatsFor={chatsFor} actions={actions} />
               : <JiraIssueBrowser refreshing={refreshing} key={view + site} siteId={site} projectKey={projectKey} view={view} selected={selected} move={move} chatsFor={chatsFor} actions={actions} />}
@@ -241,11 +224,14 @@ export function JiraTasksView({ siteId: site, spaceId }: { siteId: string; space
       {entry && <JiraWorkDialog siteId={entry.siteId} entry={entry.entry} onClose={() => setEntry(null)} />}
       <JiraCreateIssueDialog
         open={createOpen}
+        siteId={site}
         projects={projects}
-        defaultProjectKey={projectKey}
+        wanted={[projectKey, loadJiraState("create", stateKey, "")]}
         onClose={() => setCreateOpen(false)}
-        onCreated={() => {
+        onCreated={(key) => {
+          if (key) saveJiraState("create", stateKey, key.slice(0, key.lastIndexOf("-")));
           void client.invalidateQueries({ queryKey: ["jira-issues"] });
+          void client.invalidateQueries({ queryKey: ["jira-subtasks"] });
           void client.invalidateQueries({ queryKey: ["jira-board-issues"] });
           void client.invalidateQueries({ queryKey: ["jira-board-totals"] });
         }}

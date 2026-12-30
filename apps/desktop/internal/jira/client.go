@@ -2,7 +2,6 @@ package jira
 
 import (
 	"context"
-	"errors"
 	"github.com/stormhop/soviff/apps/desktop/internal/github"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"net/url"
@@ -129,82 +128,5 @@ func (c Client) tasksServer(ctx context.Context, jql string, page int) ([]github
 	}
 	return rows, nil
 }
-func (c Client) Create(ctx context.Context, fields map[string]any) (string, error) {
-	var res struct{ Key string }
-	err := c.Request(ctx, "POST", c.apiPrefix()+"/issue", map[string]any{"fields": fields}, &res)
-	return c.browseBase() + "/browse/" + url.PathEscape(res.Key), err
-}
 
 var validID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-
-func (c Client) Options(ctx context.Context, project, issueType string) (any, error) {
-	prefix := c.apiPrefix()
-	path := prefix + "/project/search"
-	if c.AuthType == "server" {
-		path = prefix + "/project"
-	}
-	if project == "filters" {
-		path = prefix + "/filter/favourite"
-	} else if project != "" {
-		if !validID.MatchString(project) {
-			return nil, errors.New("Invalid project")
-		}
-		path = prefix + "/issue/createmeta/" + project + "/issuetypes"
-		if issueType != "" {
-			if !validID.MatchString(issueType) {
-				return nil, errors.New("Invalid issue type")
-			}
-			path += "/" + issueType
-		}
-	}
-	if project == "filters" {
-		var res []tracker.Option
-		err := c.Request(ctx, "GET", path, nil, &res)
-		return res, err
-	}
-	if c.AuthType == "server" && project == "" {
-		var res []map[string]any
-		err := c.Request(ctx, "GET", path, nil, &res)
-		return map[string]any{"values": res}, err
-	}
-	rows := []map[string]any{}
-	for start := 0; ; {
-		var res struct {
-			Values, IssueTypes, Fields []map[string]any
-			Total                      int
-			IsLast                     bool
-		}
-		err := c.Request(ctx, "GET", path+"?maxResults=100&startAt="+strconv.Itoa(start), nil, &res)
-		if err != nil {
-			return nil, err
-		}
-		page := res.Values
-		if page == nil {
-			page = res.IssueTypes
-		}
-		if page == nil {
-			page = res.Fields
-		}
-		if issueType != "" {
-			for _, f := range page {
-				if f["fieldId"] == nil {
-					for _, key := range []string{"key", "id", "fieldKey"} {
-						if f[key] != nil {
-							f["fieldId"] = f[key]
-							break
-						}
-					}
-				}
-				if f["schema"] == nil {
-					f["schema"] = map[string]string{"type": "string"}
-				}
-			}
-		}
-		rows = append(rows, page...)
-		start += len(page)
-		if res.IsLast || len(page) == 0 || start >= res.Total {
-			break
-		}
-	}
-	return map[string]any{"values": rows}, nil
-}

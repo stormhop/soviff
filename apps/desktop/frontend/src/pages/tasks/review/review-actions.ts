@@ -71,6 +71,19 @@ export type InlinePosition = {
   startSha: string;
 };
 
+export type LineDraft = { path: string; line: number; text: string; sha: string; position?: InlinePosition };
+export type LineDrafts = Record<string, LineDraft>;
+
+export const lineDraftsKey = (request: ReviewRequest) => ["review-line-draft", request];
+export const draftId = (path: string, line: number) => line + ":" + path;
+
+export function setLineDraft(client: QueryClient, request: ReviewRequest, id: string, draft?: LineDraft) {
+  client.setQueryData<LineDrafts>(lineDraftsKey(request), (current) => {
+    const { [id]: _, ...rest } = current ?? {};
+    return draft ? { ...rest, [id]: draft } : rest;
+  });
+}
+
 type Command =
   | { kind: "inline"; expectedSha: string; path: string; position: InlinePosition; text: string }
   | { kind: "edit"; expectedSha: string; mergeEdit: Record<string, unknown> }
@@ -114,8 +127,11 @@ export function useReviewCommand(request: ReviewRequest) {
       } else {
         const { kind, ...params } = operation;
         await api("hosted/inbox/" + kind, { ...request, ...params });
-        if (operation.kind === "inline" || (operation.kind === "pull" && operation.action === "inline")) {
-          client.setQueryData(["review-line-draft", request, operation.path], null);
+        if (operation.kind === "inline") {
+          const { newLine, oldLine = 0 } = operation.position;
+          setLineDraft(client, request, draftId(operation.path, newLine ?? -oldLine));
+        } else if (operation.kind === "pull" && operation.action === "inline") {
+          setLineDraft(client, request, draftId(operation.path, operation.reviewLine));
         }
       }
     },

@@ -35,6 +35,8 @@ export const descriptions: Record<string, string> = {
   "Agent permissions":
     "Default mode for new chats. Existing chats keep their mode.",
   "Next message suggestions": "After each turn, suggest your next message in the empty message field. Press Tab to accept it. Each suggestion is an extra Codex or Claude request.",
+  "Speech language": "The language you speak. English terms inside Russian or Ukrainian speech are recognized too.",
+  "Words to recognize": "Names and terms, one per line. To write a word differently, add the result after an equals sign: ребейз = rebase.",
   "Generated chat titles": "Name chats from the first prompt.",
   "Trust the folder when Soviff starts an agent":
     "Automatically trust project settings and hooks. Turn off to let agents ask for unconfirmed folders.",

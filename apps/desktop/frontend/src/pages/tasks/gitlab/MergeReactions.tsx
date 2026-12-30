@@ -1,19 +1,15 @@
-import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { SmilePlus } from "lucide-react";
 import { api } from "../../../shared/api/client";
 import { msg } from "../../../shared/i18n/english";
-import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
-import { Popover, PopoverContent, PopoverTrigger } from "../../../shared/ui/popover";
 import { formatHostedError } from "../hosted-error";
 import type { ReviewRequest } from "../ReviewInbox";
+import { ReactionPicker } from "../review/ReactionBar";
 import { cardKey, reactionEmoji, shownReactions, type MergeCard, type Reaction } from "./merge-card";
 
 type Change = { action: "add" | "remove"; id: string };
 
 export function MergeReactions({ card, request }: { card: MergeCard; request: ReviewRequest }) {
-  const [open, setOpen] = useState(false);
   const client = useQueryClient();
   const post = useMutation({
     mutationKey: ["review-inbox", "reaction", request],
@@ -50,28 +46,7 @@ export function MergeReactions({ card, request }: { card: MergeCard; request: Re
           </Hint>
         );
       })}
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button size="icon-sm" variant="outline" aria-label={msg("Add reaction")} disabled={post.isPending}>
-            <SmilePlus />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent tone="panel" align="start" className="gl-reaction-menu" aria-label={msg("Add reaction")}>
-          {Object.entries(reactionEmoji).map(([name, face]) => (
-            <button
-              key={name}
-              type="button"
-              aria-label={`:${name}:`}
-              onClick={() => {
-                setOpen(false);
-                toggle(name, !!card.reactions.find((item) => item.name === name)?.mine);
-              }}
-            >
-              {face}
-            </button>
-          ))}
-        </PopoverContent>
-      </Popover>
+      <ReactionPicker faces={reactionEmoji} busy={post.isPending} onPick={(name) => toggle(name, !!card.reactions.find((item) => item.name === name)?.mine)} />
       {post.error && (
         <p role="alert" className="w-full text-xs text-destructive">
           {formatHostedError(request.provider, post.error)}

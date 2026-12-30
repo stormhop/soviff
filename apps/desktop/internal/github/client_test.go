@@ -56,10 +56,6 @@ func TestReviewsAndActions(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	url, e := Create(ctx, "", "example/notebook", "Title", "Body", "main", "other", true, nil)
-	if e != nil || !strings.HasSuffix(url, "/42") {
-		t.Fatal(url, e)
-	}
 	t.Setenv("RATE_LIMIT", "true")
 	_, e = c.Reviews(ctx, "", "example", "notebook", []string{"main"})
 	if e == nil {

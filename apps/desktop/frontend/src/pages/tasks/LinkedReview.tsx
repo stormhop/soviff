@@ -17,7 +17,14 @@ export function ReviewDialog({ close, ...props }: ReviewPanelProps & { close: ()
         if (!value) close();
       }}
     >
-      <DialogContent className="review-dialog flex h-[min(92vh,1120px)] flex-col overflow-hidden p-0 sm:max-w-[min(1280px,94vw)]" aria-describedby={undefined}>
+      <DialogContent
+        className="review-dialog flex h-[min(92vh,1120px)] flex-col overflow-hidden p-0 sm:max-w-[min(1280px,94vw)]"
+        aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.target as HTMLElement).focus();
+        }}
+      >
         <DialogTitle className="sr-only">{props.item.title}</DialogTitle>
         <ReviewPanel {...props} onOpenChat={close} />
       </DialogContent>

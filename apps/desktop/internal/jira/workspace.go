@@ -120,7 +120,6 @@ func buildIssuesJQL(projectKey, filter, query string, statuses []string, current
 	}
 	if strings.TrimSpace(filterID) == "" {
 		switch strings.TrimSpace(filter) {
-		case "board":
 		case "assigned":
 			clauses = append(clauses, "assignee = currentUser() AND statusCategory != Done")
 		case "reported":
@@ -385,65 +384,6 @@ func (c Client) ListAssignableUsers(ctx context.Context, projectKey, query strin
 	for _, item := range raw {
 		if u := mapUser(item); u != nil {
 			out = append(out, *u)
-		}
-	}
-	return out, nil
-}
-
-func (c Client) ListIssueTypes(ctx context.Context, projectKeyOrID string) ([]IssueType, error) {
-	if !validID.MatchString(projectKeyOrID) {
-		return nil, errors.New("Invalid project")
-	}
-	var res struct {
-		Values     []map[string]any `json:"values"`
-		IssueTypes []map[string]any `json:"issueTypes"`
-	}
-	path := c.apiPrefix() + "/issue/createmeta/" + projectKeyOrID + "/issuetypes?maxResults=100"
-	if err := c.Request(ctx, "GET", path, nil, &res); err != nil {
-		return nil, err
-	}
-	items := res.Values
-	if len(items) == 0 {
-		items = res.IssueTypes
-	}
-	out := make([]IssueType, 0, len(items))
-	for _, item := range items {
-		subtask, _ := item["subtask"].(bool)
-		out = append(out, IssueType{
-			ID:          asStr(item["id"]),
-			Name:        asStr(item["name"]),
-			Description: asStr(item["description"]),
-			IconURL:     asStr(item["iconUrl"]),
-			Subtask:     subtask,
-		})
-	}
-	return out, nil
-}
-
-func (c Client) ListCreateFields(ctx context.Context, projectKeyOrID, issueTypeID string) ([]CreateField, error) {
-	if !validID.MatchString(projectKeyOrID) || !validID.MatchString(issueTypeID) {
-		return nil, errors.New("Invalid project or issue type")
-	}
-	var res struct {
-		Values []map[string]any `json:"values"`
-		Fields []map[string]any `json:"fields"`
-	}
-	path := c.apiPrefix() + "/issue/createmeta/" + projectKeyOrID + "/issuetypes/" + issueTypeID + "?maxResults=100"
-	if err := c.Request(ctx, "GET", path, nil, &res); err != nil {
-		return nil, err
-	}
-	items := res.Values
-	if len(items) == 0 {
-		items = res.Fields
-	}
-	out := make([]CreateField, 0, len(items))
-	for _, item := range items {
-		fk := asStr(item["fieldId"])
-		if fk == "" {
-			fk = asStr(item["key"])
-		}
-		if cf := mapCreateField(item, fk); cf != nil {
-			out = append(out, *cf)
 		}
 	}
 	return out, nil

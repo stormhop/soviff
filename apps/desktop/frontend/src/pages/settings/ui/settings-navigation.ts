@@ -36,7 +36,7 @@ const allSections = [
     "Agents",
     "chat-ui",
     "Chat",
-    "Chat width|Generated chat titles|Queue follow-ups|Send with Command or Ctrl + Enter|Continue when a usage limit resets|Next message suggestions|Undo agent turns|Skip Codex reset confirmation",
+    "Chat width|Generated chat titles|Queue follow-ups|Send with Command or Ctrl + Enter|Continue when a usage limit resets|Next message suggestions|Undo agent turns|Skip Codex reset confirmation|Speech language|Microphone for voice input|Words to recognize",
   ],
   [
     "Agents",
@@ -156,6 +156,7 @@ const sectionKeywords: Record<string, string> = {
     "provider antigravity agy codex claude subscription default model reasoning effort install launch options retries модель по умолчанию глубина рассуждений",
   shortcuts: "keyboard bindings conflict hotkeys горячие клавиши",
   terminal: "терминала",
+  "chat-ui": "voice speech dictation microphone голос диктовка микрофон речь",
   appearance:
     "light dark catppuccin mocha latte github one dark tokyo night nord everforest flexoki system colors font display theme sidebar dashboard",
   general: "path command line shell language",

@@ -74,7 +74,7 @@ export function RailPageHeader({
       data-rail-page-header=""
       className="section-header"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <div className="flex min-h-7 min-w-0 flex-1 items-center gap-2.5">
         <h1 className="truncate">{title}</h1>
         {scope && (
           <div className="flex min-w-0 max-w-max grow shrink-0 basis-[min(calc(var(--spacing)*64),70%)] items-center gap-1.5">

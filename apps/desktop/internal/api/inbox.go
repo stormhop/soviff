@@ -161,12 +161,38 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 	if repo != "" && (!hostedPath.MatchString(repo) || strings.Contains(repo, "..") || strings.Contains("/"+repo+"/", "/./")) {
 		return nil, errors.New("Invalid repository")
 	}
-	if route != "hosted/inbox" && route != "hosted/inbox/users" && route != "hosted/inbox/options" && route != "hosted/inbox/issues" {
+	if route != "hosted/inbox" && route != "hosted/inbox/users" && route != "hosted/inbox/options" && route != "hosted/inbox/issues" && route != "hosted/inbox/issue/form" && route != "hosted/inbox/issue/create" && route != "hosted/inbox/review/form" && route != "hosted/inbox/review/compare" && (route != "hosted/inbox/labels" || r.Offset != 0) {
 		if err := validateReviewScope(r, repo); err != nil {
 			return nil, err
 		}
 	}
 	switch route {
+	case "hosted/inbox/issue/form", "hosted/inbox/issue/create", "hosted/inbox/labels", "hosted/inbox/review/form", "hosted/inbox/review/compare":
+		if repo == "" {
+			return nil, withErrorCode("invalid_argument", errors.New("Select a repository"))
+		}
+	}
+	switch route {
+	case "hosted/inbox/issue/form":
+		if lab {
+			return gitlab.ReadIssueForm(ctx, repo)
+		}
+		return github.ReadIssueForm(ctx, repo)
+	case "hosted/inbox/issue/create":
+		if strings.TrimSpace(r.NewIssue.Title) == "" {
+			return nil, withErrorCode("invalid_argument", errors.New("Enter an issue title"))
+		}
+		if lab {
+			return gitlab.CreateIssue(ctx, repo, r.NewIssue)
+		}
+		return github.CreateIssue(ctx, repo, r.NewIssue)
+	case "hosted/inbox/review/form":
+		if lab {
+			return gitlab.ReadReviewForm(ctx, repo)
+		}
+		return github.ReadReviewForm(ctx, repo)
+	case "hosted/inbox/review/compare":
+		return a.compareReview(ctx, repo, lab, r)
 	case "hosted/inbox/edit", "hosted/inbox/inline":
 		if !lab {
 			return nil, errors.New("Select a GitLab merge request")
@@ -183,7 +209,7 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 		}
 		return gitlab.ExpandedFile(ctx, repo, r.Offset, r.ExpectedSHA, r.Path)
 	case "hosted/inbox/diff":
-		return reviewDiff(ctx, repo, r.Offset, lab)
+		return reviewDiff(ctx, repo, r.Offset, lab, r.CommitSHA)
 	case "hosted/inbox/merge":
 		if lab {
 			return true, gitlab.Merge(ctx, repo, r.Offset, r.Action, r.ExpectedSHA, r.TargetBranch, r.MergeOptions)
@@ -247,6 +273,9 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 			if !lab {
 				return githubLabels(ctx, repo, page, r.Search)
 			}
+			if r.Offset == 0 {
+				return gitlab.ProjectLabels(ctx, repo, page, r.Search)
+			}
 			return gitlab.MergeRequestLabels(ctx, repo, r.Offset, page, r.Search, gitlab.Host(ctx))
 		}
 		if labelsUpdate && !lab {
@@ -282,6 +311,9 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 		}
 		switch route {
 		case "hosted/inbox/reaction":
+			if r.EntityID != "" {
+				return gitlab.ReactToComment(ctx, repo, r.Offset, r.EntityID, r.Action, r.ID)
+			}
 			return gitlab.ChangeReaction(ctx, repo, r.Offset, r.Action, r.ID)
 		case "hosted/inbox/people":
 			return gitlab.ChangePeople(ctx, repo, r.Offset, r.Action, r.IDs)
@@ -453,10 +485,19 @@ type reviewFile struct {
 	Status    string `json:"status"`
 }
 
-func reviewDiff(ctx context.Context, repo string, number int, lab bool) ([]reviewFile, error) {
+func reviewDiff(ctx context.Context, repo string, number int, lab bool, commit string) ([]reviewFile, error) {
+	if commit != "" && !commitHash.MatchString(commit) {
+		return nil, errors.New("Invalid commit")
+	}
 	path := fmt.Sprintf("repos/%s/pulls/%d/files", repo, number)
 	if lab {
 		path = fmt.Sprintf("projects/%s/merge_requests/%d/diffs", url.PathEscape(repo), number)
+	}
+	if commit != "" {
+		path = fmt.Sprintf("repos/%s/commits/%s", repo, commit)
+		if lab {
+			path = fmt.Sprintf("projects/%s/repository/commits/%s/diff", url.PathEscape(repo), commit)
+		}
 	}
 	files := []reviewFile{}
 	total := 0
@@ -482,6 +523,15 @@ func reviewDiff(ctx context.Context, repo string, number int, lab bool) ([]revie
 			Added                         bool   `json:"new_file"`
 			Deleted                       bool   `json:"deleted_file"`
 			Renamed                       bool   `json:"renamed_file"`
+		}
+		if commit != "" && !lab {
+			var whole struct{ Files json.RawMessage }
+			if err = json.Unmarshal(raw, &whole); err != nil {
+				return nil, err
+			}
+			if raw = whole.Files; len(raw) == 0 {
+				raw = []byte("[]")
+			}
 		}
 		if err = json.Unmarshal(raw, &items); err != nil {
 			return nil, err

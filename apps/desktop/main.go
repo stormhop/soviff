@@ -76,7 +76,6 @@ func main() {
 		startupError(e)
 	}
 	srv := &api.API{Store: store, Harness: harness, SignIn: openCLILogin, NativeEvents: runtime.GOOS == "windows"}
-	srv.StartSystemDictation = startSystemDictation
 	defer srv.Close()
 	if err := srv.MigrateSpaces(context.Background()); err != nil {
 		log.Printf("move accounts to spaces: %v", err)
@@ -104,6 +103,7 @@ func main() {
 		URL:              "/",
 		BackgroundColour: windowBackground(settings, systemDark()),
 		EnableFileDrop:   true,
+		Permissions:      map[application.PermissionType]application.Permission{application.PermissionMicrophone: application.PermissionAllow},
 		Mac:              application.MacWindow{TitleBar: application.MacTitleBarHidden},
 	})
 	if customFrame {

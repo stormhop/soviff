@@ -4,6 +4,8 @@ import { api } from "../../../shared/api/client";
 import type { Entry } from "../ReviewInbox";
 import { running, uniqueById, type HistoryPage, type Pipeline, type PipelineRequest } from "./pipelines";
 
+const autoRefreshKey = "soviff.github.auto-refresh.v1";
+
 type Submitted = { run: Pipeline; previous?: string; attempts: number };
 const delays = [1200, 2500, 5000];
 
@@ -43,6 +45,8 @@ export function syncVerifiedPipeline(
 
 export function usePipelineHistory(request: PipelineRequest, enabled: boolean) {
   const client = useQueryClient();
+  const github = request.provider === "GitHub";
+  const [auto, setAuto] = useState(() => !github || localStorage.getItem(autoRefreshKey) === "on");
   const [submitted, setSubmitted] = useState<Submitted>();
   const load = (pipelinePage: number, signal: AbortSignal) =>
     api<HistoryPage>("hosted/inbox/pipelines", { ...request, pipelinePage }, signal);
@@ -54,7 +58,7 @@ export function usePipelineHistory(request: PipelineRequest, enabled: boolean) {
     retry: false,
     staleTime: 5000,
     refetchInterval: (q) =>
-      !enabled || q.state.error ? false :
+      !auto || !enabled || q.state.error ? false :
         q.state.data?.pipelines.some((p) => running(p.status) || p.needsApproval) ? 15_000 : 60_000,
   });
   const older = useInfiniteQuery({
@@ -127,6 +131,11 @@ export function usePipelineHistory(request: PipelineRequest, enabled: boolean) {
     );
   }, [client, enabled, first, request.provider, request.account.siteId, request.name, request.offset]);
   return {
+    auto,
+    setAuto: (next: boolean) => {
+      localStorage.setItem(autoRefreshKey, next ? "on" : "off");
+      setAuto(next);
+    },
     latest,
     rows,
     loading,

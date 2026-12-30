@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ExternalLink, Undo2, UserRoundCheck } from "lucide-react";
+import { CheckCircle2, ExternalLink, MessageSquare, Undo2, UserRoundCheck } from "lucide-react";
 import { api } from "../../../shared/api/client";
 import { msg, t } from "../../../shared/i18n/english";
 import { Button } from "../../../shared/ui/button";
@@ -20,7 +20,9 @@ export function GitLabApproval({
   request,
   task,
   open,
+  onThreads,
 }: {
+  onThreads: () => void;
   review: Detail;
   request: ReviewRequest;
   task: Task;
@@ -44,26 +46,32 @@ export function GitLabApproval({
   const stale =
     !state?.allowed || state.reauthenticate || change?.expectedSha !== state.sha || state.approved !== revoke;
   return (
-    <div className="gl-summary-row">
+    <div className="gl-summary-row gl-approval">
       {review.item && !state ? (
         <span className="text-muted-foreground">{msg("Approval status unavailable")}</span>
       ) : (
         <>
-          {review.approvals ? <CheckCircle2 className="text-status-success" /> : <UserRoundCheck />}
+          {review.approvals && !state?.remaining ? <CheckCircle2 className="text-status-success" /> : <UserRoundCheck />}
           <b>
-            {t("gitlab.approvals", "Approvals")} · {review.approvals}
+            {state?.remaining
+              ? msg("{{count}} more approvals needed", { count: state.remaining, defaultValue_one: "{{count}} more approval needed" })
+              : review.approvals ? msg("Approved by") : msg("No approvals yet")}
           </b>
-          {!!review.approvedBy?.length && <GitLabPeople item={task} users={review.approvedBy} />}
-          {!!state?.remaining && (
-            <span className="text-xs text-muted-foreground">
-              {msg("Remaining: {{count}}", { count: state.remaining })}
+          {!!review.approvedBy?.length && (
+            <span className="gl-approved-by">
+              {!!state?.remaining && msg("Approved by")}
+              <GitLabPeople item={task} users={review.approvedBy} />
             </span>
           )}
         </>
       )}
-      <span className="gl-unresolved-summary ml-auto inline-flex items-center gap-1.5">
-        {msg("Unresolved threads")} · {open}
-      </span>
+      <span className="flex-1" />
+      {open > 0 && (
+        <button type="button" className="gl-unresolved-summary" onClick={onThreads}>
+          <MessageSquare />
+          {msg("{{count}} unresolved threads", { count: open, defaultValue_one: "{{count}} unresolved thread" })}
+        </button>
+      )}
       {state?.allowed &&
         (state.reauthenticate ? (
           <Button size="xs" variant="outline" onClick={() => void browse(task.url)}>
@@ -73,7 +81,7 @@ export function GitLabApproval({
         ) : (
           <Button
             size="xs"
-            variant="outline"
+            variant={state.approved ? "outline" : "default"}
             disabled={busy}
             onClick={() =>
               setChange({

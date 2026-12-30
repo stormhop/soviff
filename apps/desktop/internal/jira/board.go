@@ -42,47 +42,6 @@ func (c Client) BoardOptions(ctx context.Context, project, name string, board in
 		}
 	}
 }
-func (c Client) BoardIssues(ctx context.Context, board, sprint int, blocked bool, filter, query string, statuses []string, current bool, filterID, siteID, siteName string) ([]Issue, error) {
-	if filter == "all" {
-		filter = "board"
-	}
-	jql := buildIssuesJQL("", filter, query, statuses, current && sprint == 0, filterID)
-	if !strings.HasPrefix(strings.TrimSpace(query), "jql:") {
-		jql = strings.TrimSuffix(jql, " ORDER BY updated DESC")
-	}
-	if blocked {
-		if strings.HasPrefix(strings.TrimSpace(query), "jql:") {
-			return nil, errors.New("Clear the blocked filter before using custom JQL")
-		}
-		jql = "(" + jql + ") AND Flagged is not EMPTY"
-	}
-	if sprint > 0 {
-		if strings.HasPrefix(strings.TrimSpace(query), "jql:") {
-			return nil, errors.New("Clear the sprint before using custom JQL")
-		}
-		jql = "(" + jql + ") AND sprint = " + strconv.Itoa(sprint)
-	}
-	path := "/rest/agile/1.0/board/" + strconv.Itoa(board) + "/issue"
-	q := url.Values{"jql": {jql}, "fields": {strings.Join(jiraSearchFields, ",")}, "maxResults": {"100"}}
-	out := []Issue{}
-	for {
-		q.Set("startAt", strconv.Itoa(len(out)))
-		var res struct {
-			Issues []map[string]any
-			Total  int
-			IsLast bool
-		}
-		if err := c.Request(ctx, "GET", path+"?"+q.Encode(), nil, &res); err != nil {
-			return nil, err
-		}
-		for _, raw := range res.Issues {
-			out = append(out, c.mapIssue(raw, siteID, siteName))
-		}
-		if res.IsLast || len(res.Issues) == 0 || res.Total > 0 && len(out) >= res.Total || res.Total == 0 && len(res.Issues) < 100 {
-			return out, nil
-		}
-	}
-}
 func (c Client) Rank(ctx context.Context, key, before, after string, field int) error {
 	if !validID.MatchString(key) || (before == "") == (after == "") {
 		return errors.New("Choose a neighboring Jira issue")

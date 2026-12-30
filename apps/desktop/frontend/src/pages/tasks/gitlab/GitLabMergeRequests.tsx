@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { MessageSquare, MessagesSquare } from "lucide-react";
-import { msg, t } from "../../../shared/i18n/english";
+import { GitBranch, MessageSquare, MessagesSquare } from "lucide-react";
+import { msg } from "../../../shared/i18n/english";
 import { Bone, Skeleton } from "../../../shared/ui/skeleton";
 import { TaskResults, useListTransition } from "../TaskResults";
 import { VirtualizedList, type ListHandle, type ListPosition } from "../../../shared/ui/virtualized-list";
@@ -10,7 +10,7 @@ import { cliAccount } from "../../../entities/space/model/spaces";
 import { reportAccount, useConnections, type Service } from "../../../features/spaces/connections";
 import { PaginationBar } from "../PaginationBar";
 import { ReviewInbox, ReviewPanel, useReviewMedia, useReviewQueue, type Entry, type ReviewProps } from "../ReviewInbox";
-import { GitLabLabels, GitLabPeople, GitLabPerson, MergeState, PipelineStatus } from "./GitLabBits";
+import { GitLabLabels, GitLabPeople, MergeState, PipelineStatus } from "./GitLabBits";
 import { GitLabMedia } from "./media";
 import { HostedFilters } from "./GitLabFilters";
 import {
@@ -31,31 +31,18 @@ const keyOf = (item: Entry) => item.url;
 
 type QueuePosition = ListPosition & { url: string };
 
-function TableHeader() {
+function TableSkeleton({ label, provider }: { label: string; provider: string }) {
   return (
-    <div className="gl-table-row gl-table-header scrollbar-sleek" role="row">
-      {[msg("Status"), msg("Title"), msg("Assignee"), t("gitlab.reviewers", "Reviewers"), msg("Checks")].map((name) => (
-        <span key={name} role="columnheader">{name}</span>
-      ))}
-    </div>
-  );
-}
-
-function TableSkeleton({ label }: { label: string }) {
-  return (
-    <div className="gl-list">
+    <div className="gl-list" data-provider={provider}>
       <div className="gl-table" role="table" aria-label={label} aria-busy="true">
-        <TableHeader />
         <Skeleton className="gl-scroll">
           {[72, 54, 63, 48, 68, 57, 74, 51].map((width) => (
             <div className="gl-table-row" key={width}>
-              <Bone className="h-5 w-18 rounded-full" />
+              <Bone className="size-4 rounded-full" />
               <span className="grid gap-2">
                 <span style={{ width: width + "%" }}><Bone className="h-3.5" /></span>
                 <Bone className="h-2.5 w-2/5 opacity-60" />
               </span>
-              <Bone className="size-6 rounded-full" />
-              <Bone className="size-6 rounded-full" />
               <span className="grid justify-items-end gap-2"><Bone className="h-3.5 w-14" /><Bone className="h-2.5 w-16 opacity-60" /></span>
             </div>
           ))}
@@ -68,10 +55,12 @@ function TableSkeleton({ label }: { label: string }) {
 function MergeTable({
   rows,
   words,
+  provider,
   onOpen,
   restore,
   table,
 }: {
+  provider: string;
   words: ReturnType<typeof reviewWords>;
   rows: Entry[];
   onOpen: (selection: Selection) => void;
@@ -87,9 +76,8 @@ function MergeTable({
     focusTarget?.focus({ preventScroll: true });
   }, [focusTarget]);
   return (
-    <div className="gl-list">
+    <div className="gl-list" data-provider={provider}>
       <div className="gl-table" role="table" aria-label={words.reviews}>
-        <TableHeader />
         <div className="gl-scroll scrollbar-sleek" ref={setViewport}>
           <VirtualizedList
             ref={table}
@@ -97,7 +85,7 @@ function MergeTable({
             rows={rows}
             scrollElement={viewport}
             getRowKey={keyOf}
-            estimateRowHeightPx={68}
+            estimateRowHeightPx={55}
             activeRowKey={restore.url || undefined}
             revealOnce
             renderRow={(row) => (
@@ -108,7 +96,7 @@ function MergeTable({
                 onClick={() => onOpen({ url: row.url, view: "overview" })}
               >
                 <span role="cell">
-                  <MergeState item={row} />
+                  <MergeState item={row} compact />
                 </span>
                 <div role="cell" className="min-w-0">
                   <button
@@ -126,21 +114,11 @@ function MergeTable({
                     <span className="gl-path">
                       {row.repo} {row.id}
                     </span>
-                    {row.author && (
-                      <>
-                        <GitLabPerson user={row.author} item={row} />
-                        <span className="truncate">@{row.author}</span>
-                      </>
-                    )}
+                    {row.author && <span className="truncate">{msg("by {{name}}", { name: row.participants?.[row.author]?.name || row.author })}</span>}
+                    {row.targetBranch && <span className="gl-row-branch"><GitBranch />{row.targetBranch}</span>}
                     <GitLabLabels labels={row.labels} colors={row.labelColors} />
                   </div>
                 </div>
-                <span role="cell">
-                  <GitLabPeople item={row} users={row.assignees} />
-                </span>
-                <span role="cell">
-                  <GitLabPeople item={row} users={row.reviewers} />
-                </span>
                 <div role="cell" className="gl-table-results">
                   <div className="flex items-center justify-end gap-2">
                     {row.notesCount != null && (
@@ -169,6 +147,9 @@ function MergeTable({
                     >
                       <PipelineStatus status={row.checks} compact />
                     </button>
+                    <span className="gl-row-people">
+                      <GitLabPeople item={row} users={[...new Set([...(row.assignees ?? []), ...(row.reviewers ?? []), ...(row.author ? [row.author] : [])])]} />
+                    </span>
                   </div>
                   <time dateTime={row.updated}>{formatRelativeDate(row.updated, "en")}</time>
                 </div>
@@ -186,8 +167,12 @@ export function GitLabMergeRequests({
   projectIds,
   createProjects,
   refreshing,
+  onRefresh,
+  onReading,
   ...context
 }: ReviewProps & {
+  onRefresh: () => void;
+  onReading: (reading: boolean) => void;
   projectId: string;
   projectIds?: string[];
   createProjects: string[];
@@ -279,6 +264,11 @@ export function GitLabMergeRequests({
     update({ filters: emptyFilters, state: "opened" });
     paginate(1);
   }
+  const reading = !!active && !!selection;
+  useLayoutEffect(() => {
+    onReading(reading);
+    return () => onReading(false);
+  }, [reading, onReading]);
   if (active && selection) {
     return (
       <ReviewPanel
@@ -287,6 +277,8 @@ export function GitLabMergeRequests({
         item={active}
         initialView={selection.view}
         onBack={() => select(null)}
+        onRefresh={onRefresh}
+        refreshing={refreshing}
         rememberTab={(view) => select((prev) => (prev && prev.view !== view ? { ...prev, view } : prev))}
       />
     );
@@ -346,10 +338,11 @@ export function GitLabMergeRequests({
               broaden={() => update({ role: role === "author" ? "review" : "author" })}
             />
           ) : reviews.isPending ? (
-            <TableSkeleton label={words.reviews} />
+            <TableSkeleton label={words.reviews} provider={provider} />
           ) : (
             <MergeTable
               words={words}
+              provider={provider}
               key={JSON.stringify([role, query, page, filter])}
               table={table}
               rows={rows}

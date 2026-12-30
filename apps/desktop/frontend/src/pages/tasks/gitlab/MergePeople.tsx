@@ -16,7 +16,7 @@ import type { Detail, Entry, ReviewRequest } from "../ReviewInbox";
 import { GitLabAvatar, GitLabPeople, GitLabPerson } from "./GitLabBits";
 import { cardKey, type MergeCard } from "./merge-card";
 import { MergeLabels } from "./MergeLabels";
-import { userOptions, useUserSearch, type Suggestion } from "./user-search";
+import { userOptions, useUserSearch, type Suggestion, type UserScope } from "./user-search";
 
 type Role = "assignee" | "reviewer";
 
@@ -51,6 +51,67 @@ function usePeopleChange(request: ReviewRequest, role: Role) {
   });
 }
 
+export function PeopleChoices({
+  scope,
+  known,
+  selected,
+  url = "",
+  disabled,
+  toggle,
+}: {
+  scope: UserScope;
+  known: Suggestion[];
+  selected: string[];
+  url?: string;
+  disabled?: boolean;
+  toggle: (user: string) => void;
+}) {
+  const [text, setText] = useState("");
+  const search = text.trim().replace(/^@/, "").toLowerCase();
+  const directory = useUserSearch(scope, search);
+  const local = known.filter(([user, { name }]) => !search || user.toLowerCase().includes(search) || name.toLowerCase().includes(search));
+  const options = userOptions(local, directory.data).slice(0, 60);
+  return (
+    <>
+      <div className="relative m-2">
+        <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          autoFocus
+          density="compact"
+          className="w-full pl-7"
+          placeholder={msg("Search people")}
+          aria-label={msg("Search people")}
+          value={text}
+          disabled={disabled}
+          onChange={(event) => setText(event.target.value)}
+        />
+      </div>
+      <div className="gl-label-choices scrollbar-sleek" aria-busy={directory.pending}>
+        {options.map(([user, { name, avatar, url: link }]) => (
+          <label key={user} className="gl-label-choice">
+            <Checkbox
+              checked={selected.includes(user)}
+              disabled={disabled}
+              aria-label={name || user}
+              onCheckedChange={() => toggle(user)}
+            />
+            <GitLabAvatar user={user} name={name || user} url={link || url} avatar={avatar} />
+            <span className="min-w-0 truncate">
+              {name || user} <span className="text-xs text-muted-foreground">@{user}</span>
+            </span>
+          </label>
+        ))}
+        {!options.length && directory.pending && <SkeletonRows rows={3} icon />}
+        {!options.length && !directory.pending && (
+          <p className="p-3 text-center text-xs text-muted-foreground">
+            {directory.error ? msg("Could not load people") : msg("No matching people")}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
 function EditPeople({
   item,
   request,
@@ -65,61 +126,26 @@ function EditPeople({
   close: () => void;
 }) {
   const [selected, setSelected] = useState(current);
-  const [text, setText] = useState("");
-  const search = text.trim().replace(/^@/, "").toLowerCase();
   const save = usePeopleChange(request, role);
-  const directory = useUserSearch(
-    { provider: request.provider, accountId: request.account.siteId, spaceId: request.spaceId, projectId: request.projectId },
-    search,
-  );
   const known: Suggestion[] = [...new Set([...current, ...selected, ...Object.keys(item.participants ?? {})])]
     .map((user): Suggestion => [
       user,
       { name: item.participants?.[user]?.name ?? "", avatar: item.participants?.[user]?.avatarUrl, url: item.url },
-    ])
-    .filter(([user, { name }]) => !search || user.toLowerCase().includes(search) || name.toLowerCase().includes(search));
-  const options = userOptions(known, directory.data).slice(0, 60);
+    ]);
   const changed = selected.length !== current.length || selected.some((user) => !current.includes(user));
   return (
     <div className="gl-edit-labels">
-      <div className="relative m-2">
-        <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          autoFocus
-          density="compact"
-          className="w-full pl-7"
-          placeholder={msg("Search people")}
-          aria-label={msg("Search people")}
-          value={text}
-          disabled={save.isPending}
-          onChange={(event) => setText(event.target.value)}
-        />
-      </div>
-      <div className="gl-label-choices scrollbar-sleek" aria-busy={directory.pending}>
-        {options.map(([user, { name, avatar, url }]) => (
-          <label key={user} className="gl-label-choice">
-            <Checkbox
-              checked={selected.includes(user)}
-              disabled={save.isPending}
-              aria-label={name || user}
-              onCheckedChange={() => {
-                save.reset();
-                setSelected((list) => (list.includes(user) ? list.filter((value) => value !== user) : [...list, user]));
-              }}
-            />
-            <GitLabAvatar user={user} name={name || user} url={url || item.url} avatar={avatar} />
-            <span className="min-w-0 truncate">
-              {name || user} <span className="text-xs text-muted-foreground">@{user}</span>
-            </span>
-          </label>
-        ))}
-        {!options.length && directory.pending && <SkeletonRows rows={3} icon />}
-        {!options.length && !directory.pending && (
-          <p className="p-3 text-center text-xs text-muted-foreground">
-            {directory.error ? msg("Could not load people") : msg("No matching people")}
-          </p>
-        )}
-      </div>
+      <PeopleChoices
+        scope={{ provider: request.provider, accountId: request.account.siteId, spaceId: request.spaceId, projectId: request.projectId }}
+        known={known}
+        selected={selected}
+        url={item.url}
+        disabled={save.isPending}
+        toggle={(user) => {
+          save.reset();
+          setSelected((list) => (list.includes(user) ? list.filter((value) => value !== user) : [...list, user]));
+        }}
+      />
       {save.error && (
         <p role="alert" className="px-3 py-2 text-xs text-destructive">
           {formatHostedError(request.provider, save.error)}
@@ -194,7 +220,7 @@ function PeopleSection({
           {msg("None")} ·{" "}
           <button
             type="button"
-            className="text-primary hover:underline disabled:opacity-50"
+            className="text-primary hover:text-primary/80 disabled:opacity-50"
             disabled={assign.isPending}
             onClick={() => assign.mutate([card.me!])}
           >

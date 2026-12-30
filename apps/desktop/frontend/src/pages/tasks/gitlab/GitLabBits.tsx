@@ -227,16 +227,18 @@ export function GitLabLabels({
     <span className="gl-labels">
       {shown.map((label) => {
         const color = colors?.[label];
+        const scope = label.lastIndexOf("::");
         const style =
           color && /^[a-f0-9]{6}$/i.test(color) ? ({ "--gl-label": "#" + color } as CSSProperties) : undefined;
         return (
           <span
             className="gl-label"
             key={label}
+            data-scoped={scope > 0 || undefined}
             data-hue={style ? "custom" : (label.charCodeAt(0) + label.length) % 4}
             style={style}
           >
-            {label}
+            {scope > 0 ? <><span>{label.slice(0, scope)}</span><span className="sr-only">::</span><span>{label.slice(scope + 2)}</span></> : label}
           </span>
         );
       })}

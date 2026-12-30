@@ -118,7 +118,7 @@ async function run() {
     await page.getByText("Пожалуйста, сохрани проверку для нового поля.").waitFor();
     assert.equal(await page.locator(".review-thread .review-message").count(), 2);
     await page.locator(".review-detail").waitFor();
-    await page.locator(".review-thread header").getByText("src/generated/payload.ts:4324").waitFor();
+    await page.locator(".gl-thread-place").getByText("src/generated/payload.ts:4324").waitFor();
     if (process.env.TASK_SHOTS) {
       await page.screenshot({
         path: `${process.env.TASK_SHOTS}/${process.env.WEBKIT ? "webkit" : "chromium"}-${language}-thread.png`,

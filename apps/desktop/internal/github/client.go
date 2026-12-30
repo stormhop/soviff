@@ -33,6 +33,8 @@ type Comment struct {
 	StartLine   int              `json:"startLine,omitempty"`
 	Individual  bool             `json:"individual,omitempty"`
 	Resolved    bool             `json:"resolved,omitempty"`
+	ResolvedBy  string           `json:"resolvedBy,omitempty"`
+	ResolvedAt  string           `json:"resolvedAt,omitempty"`
 	ID          string           `json:"id"`
 	CommentID   string           `json:"commentId"`
 	Path        string           `json:"path"`
@@ -43,17 +45,19 @@ type Comment struct {
 	Line        int              `json:"line,omitempty"`
 }
 type CommentMessage struct {
-	ID          string     `json:"id,omitempty"`
-	URL         string     `json:"url,omitempty"`
-	Association string     `json:"association,omitempty"`
-	Bot         bool       `json:"bot,omitempty"`
-	Edited      bool       `json:"edited,omitempty"`
-	Reactions   []Reaction `json:"reactions,omitempty"`
-	Name        string     `json:"name,omitempty"`
-	AvatarURL   string     `json:"avatarUrl,omitempty"`
-	Author      string     `json:"author"`
-	Body        string     `json:"body"`
-	CreatedAt   string     `json:"createdAt,omitempty"`
+	ID          string          `json:"id,omitempty"`
+	URL         string          `json:"url,omitempty"`
+	Association string          `json:"association,omitempty"`
+	Bot         bool            `json:"bot,omitempty"`
+	Edited      bool            `json:"edited,omitempty"`
+	Reactions   []Reaction      `json:"reactions,omitempty"`
+	Awards      *[]ItemReaction `json:"awards,omitempty"`
+	Role        string          `json:"role,omitempty"`
+	Name        string          `json:"name,omitempty"`
+	AvatarURL   string          `json:"avatarUrl,omitempty"`
+	Author      string          `json:"author"`
+	Body        string          `json:"body"`
+	CreatedAt   string          `json:"createdAt,omitempty"`
 
 	Suggestions []Suggestion `json:"suggestions,omitempty"`
 }

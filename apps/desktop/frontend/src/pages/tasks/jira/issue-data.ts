@@ -31,6 +31,7 @@ export function patchIssue(client: QueryClient, target: JiraIssueTarget, patch: 
       pages: data.pages.map((page) =>
         Array.isArray(page) ? page.map(update) : { ...page, issues: page.issues.map(update) }),
     });
+  client.setQueriesData<JiraIssue[]>({ queryKey: ["jira-subtasks"] }, (data) => data?.map(update));
   client.setQueriesData<JiraIssue>({ queryKey: ["jira-issue-detail"] }, (issue) => issue && update(issue));
 }
 
@@ -54,7 +55,7 @@ export function dropWorklog(client: QueryClient, id: string) {
 }
 
 export function refreshIssue(client: QueryClient, target?: JiraIssueTarget) {
-  const lists = ["jira-board-issues", "jira-board-totals", "jira-board-times", "jira-issues"].map((key) => client.invalidateQueries({ queryKey: [key] }));
+  const lists = ["jira-board-issues", "jira-board-totals", "jira-board-times", "jira-issues", "jira-subtasks"].map((key) => client.invalidateQueries({ queryKey: [key] }));
   const own = target
     ? ["jira-issue-detail", "jira-transitions"].map((key) =>
         client.invalidateQueries({ queryKey: [key, target.siteId ?? "", target.key] }))

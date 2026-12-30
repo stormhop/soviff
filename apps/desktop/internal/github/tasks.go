@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"net/url"
 	"strconv"
 	"strings"
@@ -135,39 +134,4 @@ func Tasks(ctx context.Context, dir, repo, search string, page int) ([]Task, err
 		}
 	}
 	return out, nil
-}
-func Create(ctx context.Context, dir, repo, title, body, base, head string, draft bool, labels []string) (string, error) {
-	if a := tracker.Hosted(ctx); a.ID != "" {
-		path := "repos/" + repo + "/issues"
-		fields := map[string]any{"title": title, "body": body}
-		if head != "" {
-			path = "repos/" + repo + "/pulls"
-			fields["base"] = base
-			fields["head"] = head
-			fields["draft"] = draft
-		} else if len(labels) > 0 {
-			fields["labels"] = labels
-		}
-		data, err := a.Request(ctx, "POST", path, fields, "", false)
-		if err != nil {
-			return "", err
-		}
-		var result struct {
-			URL string `json:"html_url"`
-		}
-		err = json.Unmarshal(data, &result)
-		return result.URL, err
-	}
-	args := []string{"issue", "create", "--repo", repo, "--title", title, "--body", body}
-	if head != "" {
-		args = []string{"pr", "create", "--repo", repo, "--head", head, "--base", base, "--title", title, "--body", body}
-		if draft {
-			args = append(args, "--draft")
-		}
-	}
-	for _, l := range labels {
-		args = append(args, "--label", l)
-	}
-	out, err := Run(ctx, dir, args...)
-	return strings.TrimSpace(string(out)), err
 }

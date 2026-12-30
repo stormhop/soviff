@@ -63,6 +63,9 @@ export type AppSettings = {
   chatAutoContinue: boolean;
   turnUndo: boolean;
   promptSuggestions: boolean;
+  voiceMicrophone: string;
+  voiceLanguage: string;
+  voiceWords: string;
   skipCodexResetConfirmation: boolean;
   agentPermissionDefault: string;
   agentPermissionOverrides: Record<string, string>;
@@ -209,6 +212,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   chatAutoContinue: true,
   turnUndo: true,
   promptSuggestions: true,
+  voiceMicrophone: "default",
+  voiceLanguage: "app",
+  voiceWords: "",
   skipCodexResetConfirmation: false,
   agentPermissionDefault: "full-access",
   agentPermissionOverrides: {},

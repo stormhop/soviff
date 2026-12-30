@@ -10,7 +10,8 @@ import { errorText } from "./issue-data";
 import { JiraProgress } from "./JiraLoading";
 import { loadJiraState, saveJiraState } from "./helpers";
 import type { WorkEntry } from "./JiraWorkDialog";
-import { addDays, formatDay, formatDuration, formatWeekday, isoDate, isWeekend, weekDates, weekStart } from "./time";
+import { formatDay, formatDuration, formatWeekday, isWeekend, weekDates } from "./time";
+import { addDays, isoDate, weekStart } from "../../../shared/lib/calendar";
 import type { JiraChatTime } from "./types";
 
 export function useWorkWeek(siteId: string, start: string, enabled = true) {

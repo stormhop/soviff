@@ -2,7 +2,9 @@ import { VirtualizedList } from "../../../shared/ui/virtualized-list";
 import { useMemo, useState } from "react";
 import {
   ArrowDown,
+  ArrowDownWideNarrow,
   ArrowUp,
+  ArrowUpNarrowWide,
   ChevronDown,
   ChevronRight,
   Clipboard,
@@ -25,22 +27,31 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
-import { SelectField } from "../../../shared/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../shared/ui/tooltip";
+import { copyText } from "../../../shared/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { msg } from "../../../shared/i18n/use-translate";
 import { browse } from "../data";
 import {
   buildJiraIssuePrompt,
+  countJiraIssues,
   formatJiraEstimate,
   formatRelativeDate,
   groupJiraIssuesByStatus,
+  jiraIssueId,
+  jiraIssueRows,
+  jiraPriorityTone,
   JIRA_LIST_COLUMNS,
   jiraListColumnVisibility,
   type JiraListColumn,
+  type JiraIssueNode,
+  type JiraIssueRow as JiraIssueRowData,
   type JiraListColumnId,
 } from "./helpers";
 import type {
@@ -56,21 +67,19 @@ import { IssueTypeIcon, Person, PriorityIcon, StatusPill } from "./JiraBits";
 import { ChatBadge } from "./JiraBoard";
 import { JiraWorkspaceLinks, type JiraLinkedWorkspace } from "./JiraWorkspaceLinks";
 
-const issueKey = (issue: JiraIssue) => `${issue.siteId ?? "site"}:${issue.id || issue.key}`;
+const rowKey = (row: JiraIssueRowData) => jiraIssueId(row.issue);
 
 interface JiraIssueListProps {
   viewport: HTMLDivElement | null;
-  issues: JiraIssue[];
+  tree: readonly JiraIssueNode[];
   visibleColumns: ReadonlySet<JiraListColumnId>;
   sortColumn: JiraSortColumn;
   sortDirection: JiraSortDirection;
-  onToggleSort: (column: JiraSortColumn) => void;
   onSelectIssue: (issue: JiraIssue) => void;
   onStartChat: (issue: JiraIssue) => void;
   chatsFor: (issue: JiraIssueTarget) => readonly Thread[];
   getIssueWorkspaces?: (issue: JiraIssue) => readonly JiraLinkedWorkspace[];
   statusOrder?: JiraProjectStatusOrder;
-  showSiteContext?: boolean;
   selectedIssue?: JiraIssueTarget | null;
 }
 
@@ -86,7 +95,7 @@ const SORTABLE_COLUMNS = new Set<JiraListColumnId>([
 const MUTED_CELL = "block truncate text-xs leading-tight text-muted-foreground";
 
 function copyToClipboard(text: string, label: string) {
-  void navigator.clipboard.writeText(text).then(
+  void copyText(text).then(
     () => toast.success(label),
     () => toast.error(msg("Failed to copy")),
   );
@@ -213,36 +222,62 @@ function JiraIssueCell({
   }
 }
 
+function SubtaskToggle({ issue, depth, open, onToggle }: { issue: JiraIssue; depth: number; open?: boolean; onToggle: (issue: JiraIssue, open: boolean) => void }) {
+  const Icon = open ? ChevronDown : ChevronRight;
+  return (
+    <span className="flex shrink-0 items-center" style={{ paddingLeft: depth * 14 }}>
+      {open === undefined ? <span className="size-4" /> : (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? msg("Hide subtasks of {{key}}", { key: issue.key }) : msg("Show subtasks of {{key}}", { key: issue.key })}
+          className="grid size-4 place-items-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggle(issue, !open);
+          }}
+        >
+          <Icon className="size-3" />
+        </button>
+      )}
+    </span>
+  );
+}
+
 function JiraIssueRow({
   issue,
+  depth,
+  open,
+  nested,
+  onToggle,
   columns,
   selected,
-  showSiteContext,
   workspaces,
   onSelectIssue,
   onStartChat,
   chats,
 }: {
   issue: JiraIssue;
+  depth: number;
+  open?: boolean;
+  nested: boolean;
+  onToggle: (issue: JiraIssue, open: boolean) => void;
   columns: readonly JiraListColumn[];
   selected: boolean;
-  showSiteContext: boolean;
   workspaces: readonly JiraLinkedWorkspace[];
   onSelectIssue: (issue: JiraIssue) => void;
   onStartChat: (issue: JiraIssue) => void;
   chats: readonly Thread[];
 }) {
-  const labels = issue.labels.slice(0, 3);
-  const contextLabel =
-    showSiteContext && issue.siteName
-      ? `${issue.siteName} / ${issue.project.key}`
-      : issue.project.key;
+  const toggle = nested && <SubtaskToggle issue={issue} depth={depth} open={open} onToggle={onToggle} />;
 
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
           role="button"
+          data-issue-key={issue.key}
+          data-depth={depth}
           tabIndex={0}
           aria-current={selected ? "true" : undefined}
           data-current={selected ? "true" : undefined}
@@ -255,11 +290,12 @@ function JiraIssueRow({
             }
           }}
           className={cn(
-            "group/row grid min-h-12 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rail-page-row-gutter py-2 text-left transition hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @3xl:grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)",
+            "group/row relative grid min-h-[34px] cursor-pointer grid-cols-[minmax(0,1fr)] items-center gap-3 rail-page-row-gutter py-1 text-left transition hover:bg-accent focus-within:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @3xl:grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)",
             selected && "bg-accent",
           )}
         >
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-primary @max-3xl:!hidden">
+            {toggle}
             <IssueTypeIcon name={issue.issueType.name} subtask={issue.issueType.subtask} />
             <span className="truncate">{issue.key}</span>
           </span>
@@ -267,38 +303,21 @@ function JiraIssueRow({
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-2">
               <span className="flex shrink-0 items-center gap-1 text-xs text-primary @3xl:hidden">
+                {toggle}
                 <IssueTypeIcon name={issue.issueType.name} subtask={issue.issueType.subtask} />{issue.key}
               </span>
               <h3 className="min-w-0 truncate text-ui font-medium text-foreground">
                 {issue.title}
               </h3>
-            </div>
-            <JiraWorkspaceLinks workspaces={workspaces} />
-            {chats.length > 0 && <span className="text-2xs text-muted-foreground"><ChatBadge chats={chats} /></span>}
-            <div className="mt-1 flex min-w-0 items-center gap-1.5 @3xl:!hidden">
-              <StatusPill status={issue.status} />
-              <PriorityIcon name={issue.priority?.name} />
-              <span className="min-w-0 truncate text-2xs leading-tight text-muted-foreground">
-                {issue.assignee?.displayName ?? msg("Unassigned")}
-              </span>
-            </div>
-            <div className="mt-1 flex min-w-0 items-center gap-1 @max-5xl:!hidden">
-              <span className="max-w-[160px] truncate text-3xs leading-tight text-muted-foreground @7xl:!hidden">
-                {contextLabel}
-              </span>
-              {labels.map((lbl) => (
-                <span
-                  key={lbl}
-                  className="jira-label max-w-[140px] truncate"
-                >
-                  {lbl}
+              {chats.length > 0 && <ChatBadge chats={chats} />}
+              <JiraWorkspaceLinks workspaces={workspaces} />
+              <span className="ml-auto flex shrink-0 items-center gap-2 @3xl:hidden">
+                {depth > 0 && <StatusPill status={issue.status} />}
+                {jiraPriorityTone(issue.priority?.name).endsWith("-high") && <PriorityIcon name={issue.priority?.name} />}
+                <span className="grid size-5 place-items-center">
+                  {issue.assignee && <Person user={issue.assignee} siteId={issue.siteId} compact />}
                 </span>
-              ))}
-              {issue.labels.length > labels.length ? (
-                <span className="text-3xs leading-tight text-muted-foreground">
-                  +{issue.labels.length - labels.length}
-                </span>
-              ) : null}
+              </span>
             </div>
           </div>
 
@@ -313,7 +332,7 @@ function JiraIssueRow({
               </div>
             ))}
 
-          <div className="flex shrink-0 items-center justify-end gap-1">
+          <div className="flex shrink-0 items-center justify-end gap-1 opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100 focus-within:opacity-100 @max-3xl:pointer-events-none @max-3xl:absolute @max-3xl:inset-y-0 @max-3xl:right-[calc(var(--rail-page-row-end,var(--rail-page-gutter))+28px)] @max-3xl:bg-accent @max-3xl:pl-2 @max-3xl:group-hover/row:pointer-events-auto @max-3xl:focus-within:pointer-events-auto">
             <DropdownMenu modal={false}>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -396,93 +415,102 @@ export function JiraIssueSortHeader({
   onToggleSort: (column: JiraSortColumn) => void;
 }) {
   return (
-    <>
-      <div className="sticky top-0 z-10 grid h-8 flex-none grid-cols-(--jira-cols-md) @3xl:min-w-[calc(var(--jira-min-md)+30px)] items-center gap-3 border-b border-border/50 bg-background jira-list-head text-2xs leading-tight font-medium uppercase tracking-[0.05em] text-muted-foreground @max-3xl:!hidden @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-[calc(var(--jira-min-lg)+30px)] @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-[calc(var(--jira-min-xl)+30px)]">
-        {columns.map((col) => {
-          const sortable = SORTABLE_COLUMNS.has(col.id);
-          const isRightAligned =
-            col.id === "storyPoints" ||
-            col.id === "originalEstimate" ||
-            col.id === "remainingEstimate";
-          if (!sortable) {
-            return (
-              <span
-                key={col.id}
-                className={cn(
-                  "truncate text-2xs leading-tight font-semibold tracking-[0.05em] uppercase",
-                  isRightAligned && "text-right",
-                  jiraListColumnVisibility(col.id),
-                )}
-              >
-                {msg(col.label)}
-              </span>
-            );
-          }
-          const active = sortColumn === col.id;
+    <div className="sticky top-0 z-10 grid h-8 flex-none grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) items-center gap-3 border-b border-border/50 bg-background jira-list-head text-2xs leading-tight font-medium text-muted-foreground @max-3xl:!hidden @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)">
+      {columns.map((col) => {
+        const sortable = SORTABLE_COLUMNS.has(col.id);
+        const isRightAligned =
+          col.id === "storyPoints" ||
+          col.id === "originalEstimate" ||
+          col.id === "remainingEstimate";
+        if (!sortable) {
           return (
-            <button
+            <span
               key={col.id}
-              type="button"
-              onClick={() => onToggleSort(col.id as JiraSortColumn)}
-              aria-pressed={active}
               className={cn(
-                "flex items-center gap-1 rounded-sm text-left text-2xs leading-tight font-semibold tracking-[0.05em] uppercase select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
-                isRightAligned && "justify-end text-right",
+                "truncate text-2xs leading-tight font-medium",
+                isRightAligned && "text-right",
                 jiraListColumnVisibility(col.id),
               )}
             >
-              <span className="truncate">{msg(col.label)}</span>
-              {active &&
-                (sortDirection === "asc" ? (
-                  <ArrowUp aria-hidden="true" className="size-3 shrink-0" />
-                ) : (
-                  <ArrowDown aria-hidden="true" className="size-3 shrink-0" />
-                ))}
-            </button>
+              {msg(col.label)}
+            </span>
           );
-        })}
-        <span />
-      </div>
+        }
+        const active = sortColumn === col.id;
+        return (
+          <button
+            key={col.id}
+            type="button"
+            onClick={() => onToggleSort(col.id as JiraSortColumn)}
+            aria-pressed={active}
+            className={cn(
+              "flex items-center gap-1 rounded-sm text-left text-2xs leading-tight font-medium select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+              isRightAligned && "justify-end text-right",
+              jiraListColumnVisibility(col.id),
+            )}
+          >
+            <span className="truncate">{msg(col.label)}</span>
+            {active &&
+              (sortDirection === "asc" ? (
+                <ArrowUp aria-hidden="true" className="size-3 shrink-0" />
+              ) : (
+                <ArrowDown aria-hidden="true" className="size-3 shrink-0" />
+              ))}
+          </button>
+        );
+      })}
+      <span />
+    </div>
+  );
+}
 
-      <div className="hidden h-10 flex-none items-center gap-2 border-b border-border/50 bg-background px-3 @max-3xl:!flex">
-        <span className="shrink-0 text-2xs leading-tight font-semibold tracking-[0.05em] text-muted-foreground uppercase">
-          {msg("Sort by")}
-        </span>
-        <SelectField
-          size="xs"
-          aria-label={msg("Sort by")}
-          value={sortColumn}
-          className="min-w-0 flex-1"
-          onValueChange={(value) => {
-            if (SORTABLE_COLUMNS.has(value as JiraListColumnId)) {
-              onToggleSort(value as JiraSortColumn);
-            }
-          }}
-          options={columns
-            .filter((c) => SORTABLE_COLUMNS.has(c.id))
-            .map((c) => ({ value: c.id, label: msg(c.label) }))}
-        />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label={sortDirection === "asc" ? msg("Ascending") : msg("Descending")}
-          onClick={() => onToggleSort(sortColumn)}
-        >
-          {sortDirection === "asc" ? (
-            <ArrowUp aria-hidden="true" className="size-3.5" />
-          ) : (
-            <ArrowDown aria-hidden="true" className="size-3.5" />
-          )}
-        </Button>
-      </div>
-    </>
+export function JiraSortMenu({
+  columns,
+  sortColumn,
+  sortDirection,
+  onSort,
+}: {
+  columns: readonly JiraListColumn[];
+  sortColumn: JiraSortColumn;
+  sortDirection: JiraSortDirection;
+  onSort: (column: JiraSortColumn, direction: JiraSortDirection) => void;
+}) {
+  const sortable = JIRA_LIST_COLUMNS.filter((col) => SORTABLE_COLUMNS.has(col.id) && (columns.includes(col) || col.id === sortColumn));
+  const current = sortable.find((col) => col.id === sortColumn);
+  const label = msg("Sort by") + ": " + (current ? msg(current.label) : "");
+  const Direction = sortDirection === "asc" ? ArrowUpNarrowWide : ArrowDownWideNarrow;
+  return (
+    <DropdownMenu modal={false}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost-muted" size="icon-toolbar" aria-label={label} className="@3xl/jira-list:hidden">
+              <Direction className="size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{label}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>{msg("Sort by")}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={sortColumn} onValueChange={(next) => onSort(next as JiraSortColumn, next === "updated" ? "desc" : "asc")}>
+          {sortable.map((col) => (
+            <DropdownMenuRadioItem key={col.id} value={col.id} indicator="check">{msg(col.label)}</DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuRadioGroup value={sortDirection} onValueChange={(next) => onSort(sortColumn, next as JiraSortDirection)}>
+          <DropdownMenuRadioItem value="asc" indicator="check">{msg("Ascending")}</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="desc" indicator="check">{msg("Descending")}</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 export function JiraIssueList({
   viewport,
-  issues,
+  tree,
   visibleColumns,
   sortColumn,
   sortDirection,
@@ -491,7 +519,6 @@ export function JiraIssueList({
   chatsFor,
   getIssueWorkspaces,
   statusOrder,
-  showSiteContext = false,
   selectedIssue,
 }: JiraIssueListProps) {
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
@@ -499,15 +526,20 @@ export function JiraIssueList({
     () => JIRA_LIST_COLUMNS.filter((c) => visibleColumns.has(c.id)),
     [visibleColumns],
   );
-  const sections = useMemo(
-    () =>
-      groupJiraIssuesByStatus(
-        issues,
-        statusOrder,
-        sortColumn === "status" ? sortDirection : "asc",
-      ),
-    [issues, statusOrder, sortColumn, sortDirection],
-  );
+  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const nested = tree.some((node) => node.children.length > 0);
+  const sections = useMemo(() => {
+    const nodes = new Map(tree.map((node) => [node.issue, node]));
+    return groupJiraIssuesByStatus(
+      tree.map((node) => node.issue),
+      statusOrder,
+      sortColumn === "status" ? sortDirection : "asc",
+    ).map((section) => {
+      const roots = section.issues.map((issue) => nodes.get(issue)!);
+      return { ...section, count: countJiraIssues(roots), rows: jiraIssueRows(roots, toggled) };
+    });
+  }, [tree, toggled, statusOrder, sortColumn, sortDirection]);
+  const toggleIssue = (issue: JiraIssue, open: boolean) => setToggled((prev) => new Map(prev).set(jiraIssueId(issue), open));
 
   function toggleGroup(key: string) {
     setCollapsedGroups((prev) => {
@@ -527,18 +559,18 @@ export function JiraIssueList({
         const open = !collapsedGroups.has(section.key);
         return (
           <section key={section.key}>
-            <div className="bg-muted/35">
+            <div>
               <button
                 type="button"
                 aria-expanded={open}
                 onClick={() => toggleGroup(section.key)}
                 className="flex h-9 w-full items-center gap-2 rail-page-row-gutter text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
-                <span className="min-w-0 truncate text-ui font-medium text-foreground">
+                <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">
                   {section.label}
                 </span>
                 <span className="shrink-0 text-2xs font-normal text-muted-foreground tabular-nums">
-                  {section.issues.length}
+                  {section.count}
                 </span>
                 {open ? (
                   <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
@@ -548,19 +580,22 @@ export function JiraIssueList({
               </button>
             </div>
             {open ? (
-              <div className="divide-y divide-border/50 border-t border-border/50">
+              <div className="divide-y divide-border/50">
                 <VirtualizedList
-                  rows={section.issues}
+                  rows={section.rows}
                   scrollElement={viewport}
-                  getRowKey={issueKey}
-                  estimateRowHeightPx={56}
-                  renderRow={(issue) => (
+                  getRowKey={rowKey}
+                  estimateRowHeightPx={34}
+                  renderRow={({ issue, depth, open }) => (
                     <JiraIssueRow
-                      key={issueKey(issue)}
+                      key={jiraIssueId(issue)}
                       issue={issue}
+                      depth={depth}
+                      open={open}
+                      nested={nested}
+                      onToggle={toggleIssue}
                       columns={columns}
                       selected={selectedIssue?.key === issue.key && selectedIssue.siteId === issue.siteId}
-                      showSiteContext={showSiteContext}
                       workspaces={getIssueWorkspaces?.(issue) ?? []}
                       onSelectIssue={onSelectIssue}
                       onStartChat={onStartChat}

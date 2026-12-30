@@ -21,47 +21,46 @@ import (
 )
 
 type API struct {
-	clientErrors         clientErrors
-	navigationMu         sync.Mutex
-	lastNavigation       int64
-	gitlabClient         gitlab.Client
-	githubClient         github.Client
-	focusedWorkspace     atomic.Value
-	focusedChat          atomic.Value
-	eventFailures        atomic.Value
-	DeliverActivity      func(store.Activity, AppSettings) error
-	Badge                func(int)
-	PopTasks             func(provider, view string)
-	OpenActivityTarget   func(store.Activity)
-	terminals            pty.Client
-	termWS               terminalWSState
-	editorWrite          sync.Mutex
-	agentSessionImport   sync.Mutex
-	skillInstall         skillInstall
-	settingsMu           sync.Mutex
-	reviewReads          reviewReadCache
-	eventClients         sync.Map
-	eventTransport       eventTransport
-	NativeEvents         bool
-	Store                *Store
-	Harness              *Harness
-	Watcher              *RepoWatchHub
-	Pick                 func() (string, error)
-	Copy                 func(string) error
-	Export               func(string, io.Reader) (bool, error)
-	SyncMenu             func([]MenuCommand, string)
-	Initial              string
-	SignIn               func(context.Context, string, []string) error
-	NotifyAuthorization  func() (bool, error)
-	StartSystemDictation func() (bool, error)
-	RestartApp           func() error
-	WindowAction         func(string) error
-	OpenExternalURL      func(string) error
-	indexUndos           sync.Map
-	gitWrites            sync.Map
-	iconAttempts         sync.Map
-	iconClient           *http.Client
-	watcherOnce          sync.Once
+	clientErrors        clientErrors
+	navigationMu        sync.Mutex
+	lastNavigation      int64
+	gitlabClient        gitlab.Client
+	githubClient        github.Client
+	focusedWorkspace    atomic.Value
+	focusedChat         atomic.Value
+	eventFailures       atomic.Value
+	DeliverActivity     func(store.Activity, AppSettings) error
+	Badge               func(int)
+	PopTasks            func(provider, view string)
+	OpenActivityTarget  func(store.Activity)
+	terminals           pty.Client
+	termWS              terminalWSState
+	editorWrite         sync.Mutex
+	agentSessionImport  sync.Mutex
+	skillInstall        skillInstall
+	settingsMu          sync.Mutex
+	reviewReads         reviewReadCache
+	eventClients        sync.Map
+	eventTransport      eventTransport
+	NativeEvents        bool
+	Store               *Store
+	Harness             *Harness
+	Watcher             *RepoWatchHub
+	Pick                func() (string, error)
+	Copy                func(string) error
+	Export              func(string, io.Reader) (bool, error)
+	SyncMenu            func([]MenuCommand, string)
+	Initial             string
+	SignIn              func(context.Context, string, []string) error
+	NotifyAuthorization func() (bool, error)
+	RestartApp          func() error
+	WindowAction        func(string) error
+	OpenExternalURL     func(string) error
+	indexUndos          sync.Map
+	gitWrites           sync.Map
+	iconAttempts        sync.Map
+	iconClient          *http.Client
+	watcherOnce         sync.Once
 
 	NotificationPermission   func(context.Context) (string, error)
 	OpenNotificationSettings func() error
@@ -109,7 +108,9 @@ type Request struct {
 	Account           tracker.Account      `json:"account"`
 	Jira              json.RawMessage      `json:"jira"`
 	Issue             *model.LinkedIssue   `json:"issue"`
-	TrackerFields     map[string]any       `json:"trackerFields"`
+	NewIssue          github.NewIssue      `json:"newIssue"`
+	NewReview         github.NewReview     `json:"newReview"`
+	CommitSHA         string               `json:"commitSha"`
 	Comment           store.DiffComment    `json:"comment"`
 	QuickCommand      store.QuickCommand   `json:"quickCommand"`
 	CommitTemplate    store.CommitTemplate `json:"commitTemplate"`
@@ -372,33 +373,22 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else if err = a.RestartApp(); err == nil {
 			result = map[string]bool{"restarted": true}
 		}
-	case "system/dictation/start":
-		if a.StartSystemDictation == nil {
-			err = errors.New("System dictation is unavailable on this platform")
-		} else {
-			var started bool
-			started, err = a.StartSystemDictation()
-			result = map[string]bool{"started": started}
-			if err == nil && !started {
-				err = errors.New("macOS Dictation is unavailable or the focused field cannot receive dictation")
-			}
-		}
 	case "orchestration/team-clarify", "orchestration/team-replace", "orchestration/team-stats", "orchestration/team-action", "orchestration/team-stop", "orchestration/workers", "orchestration/queue", "orchestration/worker-index", "jira-skill/coverage", "jira-skill/install", "github-skill/coverage", "github-skill/install", "gitlab-skill/coverage", "gitlab-skill/install", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
 		result, err = a.Harness.orchestrationUI(route, req)
 	case "integrations/accounts":
 		result, err = a.hostedAccountsRoute(r.Context(), req)
 	case "integrations/project-hosts", "integrations/events-status", "integrations/disconnect", "integrations/status", "integrations/cli-status", "integrations/cli-login", "integrations/jira/status", "integrations/jira/connect", "integrations/jira/test", "integrations/jira/disconnect":
 		result, err = a.integrationsRoute(r.Context(), route, req)
-	case "jira/board/config", "jira/board/issues", "jira/board/totals", "jira/board/times", "jira/myself", "jira/pick", "jira/worklogs", "jira/issue-worklogs", "jira/worklog/save", "jira/worklog/delete", "jira/chat-time", "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields", "jira/preview", "jira/projects", "jira/filters", "jira/issues", "jira/issue", "jira/create", "jira/update", "jira/transitions", "jira/comments", "jira/comment/add", "jira/priorities", "jira/users", "jira/issue-types", "jira/create-fields", "jira/status-order":
+	case "jira/board/config", "jira/board/issues", "jira/board/totals", "jira/board/times", "jira/myself", "jira/pick", "jira/worklogs", "jira/issue-worklogs", "jira/worklog/save", "jira/worklog/delete", "jira/chat-time", "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields", "jira/preview", "jira/projects", "jira/filters", "jira/issues", "jira/issue", "jira/create", "jira/update", "jira/transitions", "jira/comments", "jira/comment/add", "jira/priorities", "jira/users", "jira/issue-types", "jira/create-fields", "jira/create-projects", "jira/status-order":
 		result, err = a.jiraRoute(r.Context(), route, req)
 		if tracker.Unauthorized(err) {
 			err = withErrorCode("unauthorized", err)
 		}
 	case "hosted/inbox/users", "hosted/inbox/card", "hosted/inbox/reaction", "hosted/inbox/people", "hosted/inbox/approval", "hosted/inbox/labels", "hosted/inbox/labels/update", "hosted/inbox/pipelines", "hosted/inbox/pipeline/jobs", "hosted/inbox/pipeline/log", "hosted/inbox/pipeline/create", "hosted/inbox/pipeline/retry":
 		result, err = a.hostedRoute(r.Context(), route, req)
-	case "hosted/inbox/edit", "hosted/inbox/inline", "hosted/inbox/issue", "hosted/inbox/commits", "hosted/inbox/file", "hosted/inbox/diff", "hosted/inbox/merge", "hosted/inbox/pull", "hosted/inbox/pipeline/approve", "hosted/inbox/issue/comment", "hosted/inbox/issue/discussion", "hosted/inbox/issue/react":
+	case "hosted/inbox/edit", "hosted/inbox/inline", "hosted/inbox/issue", "hosted/inbox/commits", "hosted/inbox/file", "hosted/inbox/diff", "hosted/inbox/merge", "hosted/inbox/pull", "hosted/inbox/pipeline/approve", "hosted/inbox/issue/comment", "hosted/inbox/issue/discussion", "hosted/inbox/issue/react", "hosted/inbox/issue/form", "hosted/inbox/issue/create", "hosted/inbox/review/form", "hosted/inbox/review/compare":
 		result, err = a.hostedRoute(r.Context(), route, req)
-	case "hosted/inbox/issues", "hosted/inbox/options", "hosted/inbox", "hosted/inbox/detail", "hosted/inbox/thread", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/generate":
+	case "hosted/inbox/issues", "hosted/inbox/options", "hosted/inbox", "hosted/inbox/detail", "hosted/inbox/thread", "hosted/link", "hosted/source", "hosted/tasks", "hosted/reviews", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/generate":
 		if req.ProjectID == "Jira" {
 			result, err = trackerRoute(r.Context(), route, req)
 		} else {
@@ -506,7 +496,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = a.Harness.DB().QuickCommands(route, req.ProjectID, req.QuickCommand)
 	case "commit-templates/list", "commit-templates/save", "commit-templates/delete":
 		result, err = a.Harness.DB().CommitTemplates(route, req.ProjectID, req.SpaceID, req.CommitTemplate)
-	case "diff/prepare", "diff/comments", "diff/comment", "diff/files", "diff/section", "fs/read", "fs/link-target", "fs/read-linked", "fs/chat-image", "fs/write", "sessions/search", "sessions/rebuild", "sessions/agents", "sessions/scan", "sessions/original-workspace", "sessions/preview", "sessions/transcript", "sessions/import", "sessions/delete", "ports/list", "ports/open", "ports/stop", "fs/index", "fs/line-counts", "fs/list", "fs/search", "fs/create", "fs/rename", "fs/duplicate", "fs/trash", "fs/reveal", "fs/open-default", "git/branches", "git/checkout", "git/pull", "git/fast-forward", "git/rebase", "git/sync", "git/amend", "git/operation/state", "git/operation/continue", "git/operation/abort", "git/operation/skip", "git/graph", "git/history", "git/path-commit", "git/workspace-summary", "git/numstat-breakdown", "git/submodule-changes", "git/stage-all", "git/unstage-all", "git/force-with-lease", "git/conflict-deletion", "git/discard-selection", "git/discard-file", "git/agent-action", "git/cherry-pick", "git/revert":
+	case "diff/prepare", "diff/comments", "diff/comment", "diff/files", "diff/section", "fs/read", "fs/link-target", "fs/read-linked", "fs/chat-image", "fs/chat-visualization", "fs/write", "sessions/search", "sessions/rebuild", "sessions/agents", "sessions/scan", "sessions/original-workspace", "sessions/preview", "sessions/transcript", "sessions/import", "sessions/delete", "ports/list", "ports/open", "ports/stop", "fs/index", "fs/line-counts", "fs/list", "fs/search", "fs/create", "fs/rename", "fs/duplicate", "fs/trash", "fs/reveal", "fs/open-default", "git/branches", "git/checkout", "git/pull", "git/fast-forward", "git/rebase", "git/sync", "git/amend", "git/operation/state", "git/operation/continue", "git/operation/abort", "git/operation/skip", "git/graph", "git/history", "git/path-commit", "git/workspace-summary", "git/numstat-breakdown", "git/submodule-changes", "git/stage-all", "git/unstage-all", "git/force-with-lease", "git/conflict-deletion", "git/discard-selection", "git/discard-file", "git/agent-action", "git/cherry-pick", "git/revert":
 		result, err = a.sidebarRoute(r.Context(), route, req)
 	case "fs/chat-save":
 		result, err = a.saveChatMedia(req)

@@ -1,3 +1,4 @@
+import { speechLanguages, useMicrophoneOptions } from "../../../features/voice-input/VoiceSettings";
 import { osPlatform } from "../../../app/platform";
 import { settingLabels, statusSegments } from "./setting-defaults";
 import {
@@ -83,6 +84,7 @@ export function GlobalSections({
 }) {
   const s = useSettingsStore((state) => state.settings);
   const update = useSettingsStore((state) => state.updateSettings);
+  const microphones = useMicrophoneOptions();
   const [message, setMessage] = useState("");
   const appInfo = useAppUpdateStore((state) => state.appInfo);
   const cli = useQuery({
@@ -433,6 +435,11 @@ export function GlobalSections({
             {row("promptSuggestions")}
             {row("turnUndo")}
             {row("skipCodexResetConfirmation")}
+          </SettingsGroup>
+          <SettingsGroup title={msg("Voice input")}>
+            {row("voiceLanguage", { options: speechLanguages })}
+            {row("voiceMicrophone", { options: microphones })}
+            {row("voiceWords", { multiline: true })}
           </SettingsGroup>
         </>
       );

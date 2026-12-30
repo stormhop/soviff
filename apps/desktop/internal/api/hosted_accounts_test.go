@@ -106,6 +106,13 @@ func TestHostedAccountScope(t *testing.T) {
 				fmt.Fprint(w, `{"data":{"r0":{"item":{"threads":{"nodes":[{"resolvable":true,"resolved":false}]},"headPipeline":{"status":"SUCCESS"}}}}}`)
 				return
 			}
+			if strings.Contains(body.Query, "ONLY_COMMENTS") {
+				if body.Variables["path"] != "org/group/repo" || body.Variables["iid"] != "31" {
+					t.Error(body.Variables)
+				}
+				fmt.Fprint(w, `{"data":{"project":{"mergeRequest":{"notes":{"nodes":[]}}}}}`)
+				return
+			}
 			if body.Variables["path"] != "org/group/repo" || body.Variables["b0"] != "31" {
 				t.Error(body.Variables)
 			}

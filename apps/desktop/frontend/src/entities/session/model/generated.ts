@@ -217,6 +217,9 @@ export interface GlobalSettings {
   keepLocalMainUpToDate?: boolean;
   turnUndo: boolean;
   promptSuggestions: boolean;
+  voiceMicrophone: string;
+  voiceLanguage: string;
+  voiceWords: string;
   automaticAgent: boolean;
   provider: string;
   retry: boolean;

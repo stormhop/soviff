@@ -132,6 +132,9 @@ type GlobalSettings struct {
 
 	TurnUndo                            bool               `json:"turnUndo"`
 	PromptSuggestions                   bool               `json:"promptSuggestions"`
+	VoiceMicrophone                     string             `json:"voiceMicrophone"`
+	VoiceLanguage                       string             `json:"voiceLanguage"`
+	VoiceWords                          string             `json:"voiceWords"`
 	AutomaticAgent                      bool               `json:"automaticAgent"`
 	Provider                            string             `json:"provider"`
 	Retry                               bool               `json:"retry"`
@@ -333,6 +336,8 @@ func DefaultGlobalSettings() GlobalSettings {
 		Teams:  []Team{}, MaximumParallelWorkers: 4, NestedWorkerMaxDepth: 4, OrchestrationAutoCloseWorkers: true, WorkersInheritPermissions: true, ChatQueueFollowups: true, ChatAutoContinue: true, GeneratedChatTitles: true,
 		TurnUndo:                 true,
 		PromptSuggestions:        true,
+		VoiceMicrophone:          "default",
+		VoiceLanguage:            "app",
 		AgentPermissionDefault:   "full-access",
 		AgentPermissionOverrides: map[string]string{},
 		AgentDefaultArgs:         map[string]string{},

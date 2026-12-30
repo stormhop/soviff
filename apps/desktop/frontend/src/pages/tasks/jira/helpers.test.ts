@@ -7,7 +7,10 @@ import {
   formatRelativeDate,
   groupIssuesByLane,
   groupIssuesForBoard,
+  countJiraIssues,
   jiraIssueKind,
+  jiraIssueRows,
+  nestJiraIssues,
   needsTransitionForm,
   groupJiraIssuesByStatus,
   issueMatchesWorkspace,
@@ -42,6 +45,37 @@ function makeIssue(partial: Partial<JiraIssue> & { key: string }): JiraIssue {
     ...partial,
   };
 }
+
+describe("Jira subtask tree", () => {
+  const parent = (key: string) => ({ key, title: key });
+  const rows = (tree: ReturnType<typeof nestJiraIssues>, toggled = new Map<string, boolean>()) =>
+    jiraIssueRows(tree, toggled).map(({ issue, depth, open }) => [issue.key, depth, open]);
+
+  it("nests loaded subtasks and keeps the ones whose parent is not in the list", () => {
+    const tree = nestJiraIssues([
+      makeIssue({ key: "A-3", parent: parent("A-1") }), makeIssue({ key: "A-1", parent: parent("A-9") }),
+      makeIssue({ key: "A-4", parent: parent("A-2") }), makeIssue({ key: "A-9" }),
+    ]);
+    expect(rows(tree)).toEqual([["A-4", 0, undefined], ["A-9", 0, true], ["A-1", 1, true], ["A-3", 2, undefined]]);
+    expect(rows(tree, new Map([["site:A-1", false]]))).toEqual([["A-4", 0, undefined], ["A-9", 0, true], ["A-1", 1, false]]);
+    expect(countJiraIssues(tree)).toBe(4);
+  });
+
+  it("collapses a parent when only extra subtasks were found and does not count them", () => {
+    const tree = nestJiraIssues([makeIssue({ key: "A-1" })], [makeIssue({ key: "A-2", parent: parent("A-1") }), makeIssue({ key: "B-2", parent: parent("B-1") })]);
+    expect(rows(tree)).toEqual([["A-1", 0, false]]);
+    expect(rows(tree, new Map([["site:A-1", true]]))).toEqual([["A-1", 0, true], ["A-2", 1, undefined]]);
+    expect(countJiraIssues(tree)).toBe(1);
+  });
+
+  it("does not mix sites or lose issues that point at each other", () => {
+    const tree = nestJiraIssues([
+      makeIssue({ key: "A-1", siteId: "one" }), makeIssue({ key: "A-2", siteId: "two", parent: parent("A-1") }),
+      makeIssue({ key: "C-1", parent: parent("C-2") }), makeIssue({ key: "C-2", parent: parent("C-1") }),
+    ]);
+    expect(rows(tree).map(([key]) => key)).toEqual(["A-1", "A-2", "C-1", "C-2"]);
+  });
+});
 
 describe("Jira helpers", () => {
   it("formats estimates cleanly", () => {

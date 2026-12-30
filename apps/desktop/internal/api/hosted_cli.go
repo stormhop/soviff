@@ -327,7 +327,7 @@ func (c hostedCommand) review(ctx context.Context, number int) (any, error) {
 }
 
 func (c hostedCommand) diff(ctx context.Context, number int, path string) (any, error) {
-	files, err := reviewDiff(ctx, c.repo, number, c.lab)
+	files, err := reviewDiff(ctx, c.repo, number, c.lab, "")
 	if err != nil {
 		return nil, err
 	}
@@ -392,22 +392,26 @@ func (c hostedCommand) create(ctx context.Context, issue bool, f orchestration.F
 	if title == "" {
 		return nil, orchestration.Fail("invalid_argument", "Pass --title")
 	}
-	create := github.Create
-	if c.lab {
-		create = gitlab.Create
-	}
 	if issue {
+		save := github.CreateIssue
+		if c.lab {
+			save = gitlab.CreateIssue
+		}
 		labels := []string{}
 		for label := range strings.SplitSeq(f["labels"], ",") {
 			if label = strings.TrimSpace(label); label != "" {
 				labels = append(labels, label)
 			}
 		}
-		url, err := create(ctx, c.project.Path, c.repo, title, f["body"], "", "", false, labels)
+		saved, err := save(ctx, c.repo, github.NewIssue{Title: title, Body: f["body"], Labels: labels})
 		if err != nil {
 			return nil, err
 		}
-		return map[string]string{"url": url}, nil
+		return map[string]string{"url": saved.URL}, nil
+	}
+	create := github.CreateReview
+	if c.lab {
+		create = gitlab.CreateReview
 	}
 	dir := c.workspace.Path
 	head, err := git(dir, "symbolic-ref", "--short", "HEAD")
@@ -432,11 +436,11 @@ func (c hostedCommand) create(ctx context.Context, issue bool, f orchestration.F
 	if err != nil || strings.TrimSpace(pushed) != strings.TrimSpace(local) {
 		return nil, orchestration.Fail("not_pushed", "Push "+head+" to origin first")
 	}
-	url, err := create(ctx, dir, c.repo, title, f["body"], base, head, f["draft"] == "true", nil)
+	saved, err := create(ctx, c.repo, github.NewReview{Title: title, Body: f["body"], Base: base, Head: head, Draft: f["draft"] == "true"})
 	if err != nil {
 		return nil, err
 	}
-	return map[string]string{"url": url, "branch": head, "base": base}, nil
+	return map[string]string{"url": saved.URL, "branch": head, "base": base}, nil
 }
 
 func (h *Harness) connectedServices(settings AppSettings, thread model.Thread) string {

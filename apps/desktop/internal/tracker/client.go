@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -54,7 +56,13 @@ func (e *HTTPStatusError) Error() string {
 	case e.StatusCode/100 == 3:
 		return "Jira redirected the request. Check the VPN and the site URL."
 	}
-	return fmt.Sprintf("Tracker returned HTTP %d", e.StatusCode)
+	if e.StatusCode == http.StatusBadRequest {
+		return "Jira rejected the request without giving a reason (HTTP 400)."
+	}
+	if e.StatusCode == http.StatusNotFound {
+		return "Jira did not find the requested data (HTTP 404)."
+	}
+	return fmt.Sprintf("Jira returned HTTP %d", e.StatusCode)
 }
 
 func extractTrackerErrorDetail(body string) string {
@@ -62,9 +70,10 @@ func extractTrackerErrorDetail(body string) string {
 		return ""
 	}
 	var payload struct {
-		ErrorMessages []string          `json:"errorMessages"`
-		Errors        map[string]string `json:"errors"`
-		Message       string            `json:"message"`
+		ErrorMessages []string        `json:"errorMessages"`
+		Errors        json.RawMessage `json:"errors"`
+		ErrorMessage  string          `json:"errorMessage"`
+		Message       string          `json:"message"`
 	}
 	if err := json.Unmarshal([]byte(body), &payload); err != nil {
 		return ""
@@ -75,13 +84,17 @@ func extractTrackerErrorDetail(body string) string {
 			parts = append(parts, trimmed)
 		}
 	}
-	for field, msg := range payload.Errors {
-		if trimmed := strings.TrimSpace(msg); trimmed != "" {
-			parts = append(parts, field+": "+trimmed)
+	var fields map[string]any
+	_ = json.Unmarshal(payload.Errors, &fields)
+	for _, field := range slices.Sorted(maps.Keys(fields)) {
+		if text, ok := fields[field].(string); ok && strings.TrimSpace(text) != "" {
+			parts = append(parts, field+": "+strings.TrimSpace(text))
 		}
 	}
-	if len(parts) == 0 && strings.TrimSpace(payload.Message) != "" {
-		parts = append(parts, strings.TrimSpace(payload.Message))
+	for _, text := range []string{payload.ErrorMessage, payload.Message} {
+		if text = strings.TrimSpace(text); len(parts) == 0 && text != "" {
+			parts = append(parts, text)
+		}
 	}
 	return strings.Join(parts, "; ")
 }
@@ -155,7 +168,7 @@ func (c Client) Request(ctx context.Context, method, path string, body, out any)
 	}
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
-		rawBody, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		rawBody, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 		bodyText := strings.TrimSpace(string(rawBody))
 		lower := strings.ToLower(bodyText)
 		scopeMismatch := res.StatusCode == http.StatusUnauthorized && (strings.Contains(lower, "scope does not match") || strings.Contains(lower, "missing scope"))

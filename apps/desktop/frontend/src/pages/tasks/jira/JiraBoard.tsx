@@ -6,9 +6,9 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
 import { SidebarStatus, topChatState } from "../../../widgets/sidebar/ui/SidebarStatus";
 import { jiraApi } from "./api";
-import { daysSince, groupIssuesByLane } from "./helpers";
+import { groupIssuesByLane, jiraPriorityTone } from "./helpers";
 import { sameIssue, type JiraIssueTarget } from "./issue-data";
-import { EpicChip, IssueTypeIcon, Person, PriorityIcon } from "./JiraBits";
+import { IssueTypeIcon, Person, PriorityIcon } from "./JiraBits";
 import type { JiraMove } from "./JiraMove";
 import type { JiraBoardColumn, JiraBoardConfig, JiraIssue, JiraTransition } from "./types";
 
@@ -25,8 +25,8 @@ export function ChatBadge({ chats }: { chats: readonly Thread[] }) {
   const state = topChatState(chats);
   return (
     <span className="flex shrink-0 items-center gap-1.5">
-      {state !== "idle" ? <SidebarStatus state={state} /> : <MessageSquare className="size-3" />}
-      {msg("{{count}} chats", { count: chats.length, defaultValue_one: "{{count}} chat" })}
+      {state !== "idle" ? <SidebarStatus state={state} /> : <MessageSquare className="size-3" aria-hidden="true" />}
+      <span className="sr-only">{msg("{{count}} chats", { count: chats.length, defaultValue_one: "{{count}} chat" })}</span>
     </span>
   );
 }
@@ -39,7 +39,6 @@ function Card({ issue, current, busy, chats, actions, ...drag }: {
   actions: JiraIssueActions;
 } & Pick<React.ComponentProps<"article">, "draggable" | "onDragStart" | "onDragEnd" | "onPointerDown"> & { "data-before"?: boolean }) {
   const [showActions, setShowActions] = useState(false);
-  const days = daysSince(issue.statusSince);
   return (
     <article
       {...drag}
@@ -62,14 +61,6 @@ function Card({ issue, current, busy, chats, actions, ...drag }: {
       }}
     >
       <span className="jira-card-title">{issue.title}</span>
-      {issue.epic && <EpicChip epic={issue.epic} />}
-      {issue.labels.length > 0 && (
-        <span className="jira-card-labels">
-          {issue.labels.slice(0, 3).map((label) => <span className="jira-label" key={label}>{label}</span>)}
-          {issue.labels.length > 3 && <small>+{issue.labels.length - 3}</small>}
-        </span>
-      )}
-      {!!issue.fixVersions?.length && <span className="jira-card-meta">{issue.fixVersions.join(", ")}</span>}
       <span className="jira-card-foot">
         <IssueTypeIcon name={issue.issueType.name} subtask={issue.issueType.subtask} />
         <button
@@ -83,18 +74,11 @@ function Card({ issue, current, busy, chats, actions, ...drag }: {
         >
           {issue.key}
         </button>
+        {busy ? <LoaderCircle className="size-3.5 animate-spin" role="img" aria-label={msg("Saving…")} /> : chats.length > 0 && <ChatBadge chats={chats} />}
         <span className="flex-1" />
-        {issue.storyPoints != null && <span className="jira-points"><span className="sr-only">{msg("Story points")} </span>{issue.storyPoints}</span>}
-        <PriorityIcon name={issue.priority?.name} />
+        {jiraPriorityTone(issue.priority?.name).endsWith("-high") && <PriorityIcon name={issue.priority?.name} />}
         {issue.flagged && <Flag className="size-3 text-destructive" role="img" aria-label={msg("Blocked")} />}
         {issue.assignee && <Person user={issue.assignee} siteId={issue.siteId} compact />}
-      </span>
-      <span className="jira-card-activity">
-        {busy ? <LoaderCircle className="size-3.5 animate-spin" role="img" aria-label={msg("Saving…")} /> : chats.length > 0 ? <ChatBadge chats={chats} /> : days > 0 && (
-          <span className="jira-age" role="img" aria-label={msg("{{count}} days in this status", { count: days, defaultValue_one: "{{count}} day in this status" })}>
-            {Array.from({ length: Math.min(days, 12) }, (_, index) => <i key={index} />)}
-          </span>
-        )}
       </span>
       {showActions && (
         <span className="jira-card-actions" onClick={(event) => event.stopPropagation()}>
@@ -138,6 +122,9 @@ export function JiraBoard({
     columns.forEach((column, index) => column.statusIds.forEach((id) => map.set(id, index)));
     return map;
   }, [columns]);
+  const seen = useRef(new Map<string, string>());
+  for (const { status } of issues) if (status.categoryKey) seen.current.set(status.id, status.categoryKey);
+  const categories = columns.map((column) => column.statusIds.map((id) => seen.current.get(id)).find(Boolean));
   const counts = columns.map((_, index) => issues.filter((issue) => columnOf.get(issue.status.id) === index).length);
   const named = lanes.length > 1 || !!lanes[0]?.id;
 
@@ -169,7 +156,7 @@ export function JiraBoard({
     <div ref={root} className="jira-board scrollbar-sleek">
       <div className="jira-board-grid" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(208px, 1fr))`, minWidth: columns.length * 218 - 10 }}>
         {columns.map((column, index) => (
-          <div key={index} className="jira-column-head">
+          <div key={index} className="jira-column-head" data-category={categories[index]}>
             <span className="truncate">{column.name}</span>
             <small>{totals ? msg("{{shown}} of {{total}}", { shown: counts[index], total: totals[index] }) : counts[index]}</small>
           </div>

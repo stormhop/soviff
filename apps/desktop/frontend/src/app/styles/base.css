@@ -16,6 +16,9 @@
   :where(.overflow-x-auto, .overflow-x-scroll) {
     overscroll-behavior-x: none;
   }
+  :where(.scrollbar-sleek.overflow-x-auto:not(.overflow-y-auto)) {
+    overscroll-behavior-y: auto;
+  }
   :where(.overflow-y-auto, .overflow-y-scroll) {
     overscroll-behavior-y: none;
   }
@@ -30,7 +33,7 @@
 }
 
 @supports selector(::-webkit-scrollbar) {
-  textarea::-webkit-resizer {
+  :is(textarea, .gl-editor)::-webkit-resizer {
     background: linear-gradient(135deg, transparent 42%, var(--workspace-hint) 42% 52%, transparent 52% 67%, var(--workspace-hint) 67% 77%, transparent 77%) center / 8px 8px no-repeat;
   }
 }

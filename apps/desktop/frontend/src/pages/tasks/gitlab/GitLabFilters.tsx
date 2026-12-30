@@ -55,10 +55,21 @@ export function HostedFilters({
   const issues = !!createIssue;
   return (
     <div className="gl-toolbar" data-rail-page-toolbar="">
-      <div className="gl-titlebar">
-        <h2>{issues ? msg("Issues") : words.reviews}</h2>
+      <div className="gl-state-tabs">
+        <RailPageViews<ReviewState>
+          label={issues ? msg("Issue state") : words.state}
+          value={value.state}
+          onValueChange={(state) => update({ state })}
+          items={[
+            { value: "opened", label: t("gitlab.states.open", "Open") },
+            ...(issues ? [] : [{ value: "merged" as const, label: t("gitlab.states.merged", "Merged") }]),
+            { value: "closed", label: msg("Closed") },
+            { value: "all", label: msg("All") },
+          ]}
+        />
+        <h2 className="sr-only">{issues ? msg("Issues") : words.reviews}</h2>
         <span className="gl-result-count" aria-live="polite">
-          {count != null && <span className="review-count">{count}</span>}
+          {count != null && msg("{{count}} results", { count, defaultValue_one: "{{count}} result" })}
         </span>
         {origin && (
           <Button
@@ -72,69 +83,56 @@ export function HostedFilters({
             <span className="truncate">{origin.key}</span>
           </Button>
         )}
-        <ToggleGroup
-          className="ml-auto"
-          type="single"
-          variant="outline"
-          size="toolbar-compact"
-          aria-label={issues ? msg("Issue layout") : words.layout}
-          value={split ? "split" : "list"}
-          onValueChange={(next) => next && toggle(next === "split")}
-        >
-          <ToggleGroupItem value="list" aria-label={msg("List")}>
-            <Hint label={msg("List")}>
-              <span className="flex">
-                <List />
-              </span>
-            </Hint>
-          </ToggleGroupItem>
-          <ToggleGroupItem value="split" aria-label={msg("Split view")}>
-            <Hint label={msg("Split view")}>
-              <span className="flex">
-                <Columns2 />
-              </span>
-            </Hint>
-          </ToggleGroupItem>
-        </ToggleGroup>
-        {createIssue ? (
-          createProjects.length > 0 && (
-            <Button size="toolbar" onClick={createIssue}>
-              <Plus />
-              {t("tasks.hosted.new", "New issue")}
-            </Button>
-          )
-        ) : (
-          <NewMergeRequest
-            provider={userScope.provider}
-            projectIds={createProjects}
-            accountId={userScope.accountId}
+        <div className="gl-titlebar">
+          <SelectField
+            size="xs"
+            aria-label={issues ? msg("Issue queue") : msg("Review queue")}
+            value={value.role}
+            onValueChange={(role) => update({ role: role as ReviewRole })}
+            options={[
+              { value: "assigned", label: msg("Assigned to me") },
+              ...(issues ? [] : [{ value: "review", label: msg("Review requested") }]),
+              { value: "author", label: msg("Created by me") },
+              { value: "all", label: msg("All roles") },
+            ]}
           />
-        )}
-      </div>
-      <div className="gl-state-tabs">
-        <RailPageViews<ReviewState>
-          label={issues ? msg("Issue state") : words.state}
-          value={value.state}
-          onValueChange={(state) => update({ state })}
-          items={[
-            { value: "opened", label: t("gitlab.states.open", "Open") },
-            ...(issues ? [] : [{ value: "merged" as const, label: t("gitlab.states.merged", "Merged") }]),
-            { value: "closed", label: msg("Closed") },
-            { value: "all", label: msg("All") },
-          ]}
-        />
-        <SelectField
-          size="xs"
-          aria-label={issues ? msg("Issue queue") : msg("Review queue")}
-          value={value.role}
-          onValueChange={(role) => update({ role: role as ReviewRole })}
-          options={[
-            { value: "assigned", label: msg("Assigned to me") },
-            ...(issues ? [] : [{ value: "review", label: msg("Review requested") }]),
-            { value: "author", label: msg("Created by me") },
-            { value: "all", label: msg("All roles") },
-          ]}
-        />
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="toolbar-compact"
+            aria-label={issues ? msg("Issue layout") : words.layout}
+            value={split ? "split" : "list"}
+            onValueChange={(next) => next && toggle(next === "split")}
+          >
+            <ToggleGroupItem value="list" aria-label={msg("List")}>
+              <Hint label={msg("List")}>
+                <span className="flex">
+                  <List />
+                </span>
+              </Hint>
+            </ToggleGroupItem>
+            <ToggleGroupItem value="split" aria-label={msg("Split view")}>
+              <Hint label={msg("Split view")}>
+                <span className="flex">
+                  <Columns2 />
+                </span>
+              </Hint>
+            </ToggleGroupItem>
+          </ToggleGroup>
+          {createIssue ? (
+            createProjects.length > 0 && (
+              <Button size="toolbar" onClick={createIssue}>
+                <Plus />
+                {t("tasks.hosted.new", "New issue")}
+              </Button>
+            )
+          ) : (
+            <NewMergeRequest
+              provider={userScope.provider}
+              projectIds={createProjects}
+            />
+          )}
+        </div>
       </div>
       <div className="gl-search-line">
         <FilterBar

@@ -2,25 +2,20 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import type { Space } from "../../entities/session/model/generated";
 import { useProjectsStore, useProjectIds } from "../../entities/project/model/projects-store";
-import { pausedAccount, projectSpaceId, spaceAccount, spaceConnected, spaceName, useActiveSpace, useSpaces } from "../../entities/space/model/spaces";
+import { cliAccount, pausedAccount, projectSpaceId, spaceAccount, spaceConnected, spaceName, useActiveSpace, useSpaces } from "../../entities/space/model/spaces";
 import { useAttachedWorkspace } from "./use-task-workspaces";
 import { reportAccount, services, useConnections, useRejected, type Service } from "../../features/spaces/connections";
 import { switchService } from "../../features/spaces/connect-account";
 import { openSpaceDialog } from "../../features/spaces/space-dialogs";
-import { SpaceConnection } from "../../features/spaces/SpaceConnection";
+import { openSpaceSettings } from "../../entities/workspace/model/workspace-actions";
 import { reportError } from "../../shared/api/activity";
 import { api } from "../../shared/api/client";
 import { EnglishUI, msg as localMsg } from "../../shared/i18n/use-translate";
 import { msg, t } from "../../shared/i18n/english";
 import { isTaskSource, underlyingRoute, useRouterStore } from "../../shared/router/hash-router";
-import { Button } from "../../shared/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../../shared/ui/dialog";
-import { Field } from "../../shared/ui/field";
-import { Input } from "../../shared/ui/input";
 import { SkeletonRows } from "../../shared/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "../../shared/ui/toggle-group";
 import { useRefresh } from "@/components/ui/refresh-icon";
-import { SelectField } from "@/components/ui/select";
 import {
   RailPage,
   RailPageBody,
@@ -29,6 +24,7 @@ import {
 } from "../rail-page/RailPage";
 import { source, useTaskDialog, type Task } from "./data";
 import { TaskResults, useListTransition } from "./TaskResults";
+import { NewIssue } from "./issue/NewIssue";
 import { IssueList, type IssuePosition } from "./IssueList";
 import { HostedFilters } from "./gitlab/GitLabFilters";
 import { defaultMergeQuery, forRole, roleAfterEdit, serverFilter, type MergeQuery } from "./gitlab/filters";
@@ -41,13 +37,11 @@ import { JiraTasksView } from "./jira/JiraTasksView";
 import { LinkedJiraIssue } from "./LinkedJiraIssue";
 import { ReviewDialog } from "./LinkedReview";
 import { PaginationBar } from "./PaginationBar";
-import { TaskDescription } from "./TaskDescription";
+import { RepositoryScope, wholeAccount } from "./RepositoryScope";
 import { TaskEmpty } from "./TaskEmpty";
-import { TrackerFields } from "./TrackerFields";
 import "./tasks.css";
 
 const providerKey = "soviff.tasks.provider.v1";
-const wholeAccount = "account";
 
 type IssuesView = { text: string; options: MergeQuery; page: number; position: IssuePosition };
 
@@ -55,7 +49,7 @@ function ServiceEmpty({ service, retry, children }: { service: Service; retry?: 
   return (
     <EnglishUI value={service !== "Jira"}>
       <RailPage className="tasks-page">
-        <RailPageHeader title={service} scope={<SpaceConnection service={service} />}>
+        <RailPageHeader title={service}>
           {retry && <RailPageRefreshButton label={service === "Jira" ? localMsg("Refresh") : msg("Refresh")} busy={false} onRefresh={retry} />}
         </RailPageHeader>
         {children}
@@ -112,18 +106,24 @@ export function Tasks() {
         />
       </ServiceEmpty>
     );
-  if (rejected && spaceAccount(space, service))
+  if (rejected && spaceAccount(space, service)) {
+    const cli = connection?.id === cliAccount;
     return (
       <ServiceEmpty service={service} retry={() => reportAccount(service, spaceAccount(space, service), null)}>
         <TaskEmpty
           kind="error"
           title={label("{{host}} did not accept the token", { host: connection?.host ?? service })}
-          description={label("The token may have expired. Update it for the space “{{space}}”. Projects and chats work as usual.", { space: spaceName(space) })}
-          action={label("Update token")}
-          onAction={() => openSpaceDialog({ kind: "token", spaceId: space.id, service })}
+          description={
+            cli
+              ? label("Sign in to {{command}} again in a terminal or choose another account in the space settings.", { command: connection.login })
+              : label("The token may have expired. Update it for the space “{{space}}”. Projects and chats work as usual.", { space: spaceName(space) })
+          }
+          action={cli ? label("Space settings") : label("Update token")}
+          onAction={() => (cli ? openSpaceSettings(space.id) : openSpaceDialog({ kind: "token", spaceId: space.id, service }))}
         />
       </ServiceEmpty>
     );
+  }
   const accountId = spaceAccount(space, service);
   if (service === "Jira")
     return (
@@ -162,6 +162,7 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
     [client, viewKey, text, options, page],
   );
   const [creating, create] = useState(false);
+  const [reading, setReading] = useState(false);
   const item = useTaskDialog((s) => s.item);
 
   useEffect(() => {
@@ -275,27 +276,17 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
   return (
     <GitLabMedia value={media}>
       <RailPage className="tasks-page">
-        <RailPageHeader
+        {!reading && <RailPageHeader
           title={provider}
           scope={
-            <>
-              <SpaceConnection service={provider} />
-              {available.length > 0 && (
-                <SelectField
-                  aria-label={msg("Repository")}
-                  value={repo || (everything ? wholeAccount : "")}
-                  onValueChange={changeRepository}
-                  size="xs"
-                  className="max-w-55 min-w-0"
-                  contentClassName="w-max min-w-[max(8rem,var(--radix-select-trigger-width))]"
-                  options={[
-                    { value: "", label: msg("Projects of the space") },
-                    { value: wholeAccount, label: msg("All repositories") },
-                    ...available.map((id) => ({ value: id, label: projects[id]?.displayName ?? id })),
-                  ]}
-                />
-              )}
-            </>
+            available.length > 0 && (
+              <RepositoryScope
+                space={space}
+                projects={available.map((id) => projects[id])}
+                value={repo || (everything ? wholeAccount : "")}
+                onSelect={changeRepository}
+              />
+            )
           }
         >
           <ToggleGroup
@@ -312,7 +303,7 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
             <ToggleGroupItem value="issues">{msg("Issues")}</ToggleGroupItem>
           </ToggleGroup>
           <RailPageRefreshButton label={msg("Refresh")} busy={refreshing} onRefresh={() => void refresh()} />
-        </RailPageHeader>
+        </RailPageHeader>}
 
         {issues && (
           <HostedFilters
@@ -372,6 +363,8 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
               projectIds={projectIds}
               createProjects={targets}
               refreshing={refreshing}
+              onRefresh={() => void refresh()}
+              onReading={setReading}
               accountId={accountId}
               openJira={openJira}
               attached={getAttachedWorkspace}
@@ -427,11 +420,13 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
           />
         )}
         {creating && (
-          <Issue
+          <NewIssue
             provider={provider}
+            accountId={accountId}
+            spaceId={space.id}
             projects={targets.map((id) => ({ id, name: projects[id]?.displayName ?? provider }))}
             close={() => create(false)}
-            refresh={() => {
+            created={() => {
               resetFilters();
               void client.invalidateQueries({ queryKey: ["tasks"] });
             }}
@@ -439,91 +434,5 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
         )}
       </RailPage>
     </GitLabMedia>
-  );
-}
-
-function Issue({
-  provider,
-  projects,
-  close,
-  refresh,
-}: {
-  provider: string;
-  projects: { id: string; name: string }[];
-  close: () => void;
-  refresh: () => void;
-}) {
-  const [fields, setFields] = useState<Record<string, unknown>>({});
-  const [id, project] = useState(projects[0]?.id);
-  const [title, name] = useState("");
-  const [body, describe] = useState("");
-  const [labels, label] = useState("");
-  const [busy, wait] = useState(false);
-  const [error, fail] = useState("");
-
-  async function save() {
-    wait(true);
-    try {
-      await api("hosted/create-issue", {
-        projectId: id,
-        title,
-        text: body,
-        trackerFields: fields,
-        ids: labels
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-      });
-      refresh();
-      close();
-    } catch (e) {
-      fail(formatHostedError(provider, e));
-    } finally {
-      wait(false);
-    }
-  }
-
-  return (
-    <Dialog
-      open
-      onOpenChange={(v) => {
-        if (!v && !busy) close();
-      }}
-    >
-      <DialogContent scrollable aria-describedby={undefined}>
-        <DialogTitle>{t("tasks.hosted.new", "New issue")}</DialogTitle>
-        <Field label={msg("Repository")}>
-          <SelectField
-            value={id}
-            className="w-full min-w-0"
-            onValueChange={project}
-            aria-label={msg("Repository")}
-            options={projects.map((p) => ({ value: p.id, label: p.name }))}
-          />
-        </Field>
-        {id === "Jira" && <TrackerFields key={id} provider={id} change={setFields} />}
-        <Field label={msg("Title")}>
-          <Input value={title} onChange={(e) => name(e.target.value)} />
-        </Field>
-        {id !== "Jira" && (
-          <Field label={msg("Labels")}>
-            <Input value={labels} onChange={(e) => label(e.target.value)} />
-          </Field>
-        )}
-        <TaskDescription value={body} change={describe} />
-        {error && <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={busy} onClick={close}>
-            {msg("Cancel")}
-          </Button>
-          <Button
-            disabled={!title.trim() || busy || (id === "Jira" && (!fields.project || !fields.issuetype))}
-            onClick={() => void save()}
-          >
-            {t("tasks.hosted.new", "Create issue")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

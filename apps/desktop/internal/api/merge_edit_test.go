@@ -34,6 +34,8 @@ func TestHostedMergeReviewHTTP(t *testing.T) {
 			fmt.Fprint(w, "{}")
 		case "GET " + root + "/discussions":
 			fmt.Fprint(w, "[]")
+		case "POST /api/graphql":
+			fmt.Fprint(w, `{"data":{"project":{"mergeRequest":{"notes":{"nodes":[]}}}}}`)
 		case "GET " + root + "/diffs":
 			pages.Add(1)
 			switch r.URL.Query().Get("page") {

@@ -7,13 +7,15 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
 import { Checkbox } from "../../../shared/ui/checkbox";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle } from "../../../shared/ui/dialog";
+import { DatePicker } from "../../../shared/ui/date-picker";
 import { Field, FieldLabel } from "../../../shared/ui/field";
 import { Input, Textarea } from "../../../shared/ui/input";
 import { jiraApi } from "./api";
 import { dropWorklog, refreshWorklogs } from "./issue-data";
 import { IssueTypeIcon } from "./JiraBits";
 import { BusyIcon, JiraProgress } from "./JiraLoading";
-import { formatDay, formatDuration, isoDate, parseDuration, weekStart, workDates, addDays, isWeekend } from "./time";
+import { formatDay, formatDuration, parseDuration, workDates, isWeekend } from "./time";
+import { isoDate, weekStart, addDays } from "../../../shared/lib/calendar";
 import type { JiraIssueRef, JiraWorklog, JiraWorklogChange } from "./types";
 
 export type WorkEntry = Partial<Pick<JiraWorklog, "id" | "started" | "comment" | "seconds" | "date">> & { key?: string; title?: string };
@@ -259,13 +261,15 @@ export function JiraWorkDialog({ siteId, entry, onClose, onSaved }: {
               </label>
             )}
             <div className="grid grid-cols-2 gap-3">
-              <Field label={period ? msg("From") : msg("Date")}>
-                <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
-              </Field>
+              <div className="grid min-w-0 content-start gap-1.5">
+                <FieldLabel>{period ? msg("From") : msg("Date")}</FieldLabel>
+                <DatePicker aria-label={period ? msg("From") : msg("Date")} clearable={false} value={from} onChange={(next) => { setFrom(next); if (to < next) setTo(next); }} />
+              </div>
               {period && (
-                <Field label={msg("To")}>
-                  <Input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} />
-                </Field>
+                <div className="grid min-w-0 content-start gap-1.5">
+                  <FieldLabel>{msg("To")}</FieldLabel>
+                  <DatePicker aria-label={msg("To")} clearable={false} value={to} min={from} onChange={setTo} />
+                </div>
               )}
             </div>
             {period && (

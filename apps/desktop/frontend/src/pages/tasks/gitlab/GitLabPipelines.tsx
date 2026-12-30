@@ -6,7 +6,9 @@ import { msg } from "../../../shared/i18n/english";
 import { Button } from "../../../shared/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle } from "../../../shared/ui/dialog";
 import { Hint } from "../../../shared/ui/Hint";
+import { RefreshButton } from "../../../shared/ui/refresh-icon";
 import { SelectField } from "../../../shared/ui/select";
+import { Switch } from "../../../shared/ui/switch";
 import { SkeletonRows, SkeletonCode } from "../../../shared/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "../../../shared/ui/toggle-group";
 import { browse, type Task } from "../data";
@@ -36,6 +38,9 @@ import {
 import "./pipelines.css";
 
 type Operation = { kind: "create" | "retry"; sha: string; ref: string; id?: number };
+const LIVE = 3_000;
+const SLOW = 15_000;
+
 type Ask = (context: AgentMaterial) => void;
 
 function Failure({ provider, error, retry }: { provider: string; error: unknown; retry: () => void }) {
@@ -51,6 +56,7 @@ function Failure({ provider, error, retry }: { provider: string; error: unknown;
 
 function JobLog({
   active,
+  auto,
   positions,
   request,
   job,
@@ -59,6 +65,7 @@ function JobLog({
   close,
 }: {
   active: boolean;
+  auto: boolean;
   positions: Map<number, number>;
   request: PipelineRequest;
   job: Job;
@@ -66,6 +73,7 @@ function JobLog({
   ask: Ask;
   close: () => void;
 }) {
+  const live = request.provider === "GitLab";
   const query = useQuery({
     queryKey: ["review-inbox", "job-trace", request, pipeline.id, job.id, pipeline.sha],
     queryFn: ({ signal }) =>
@@ -81,9 +89,9 @@ function JobLog({
       ),
     enabled: active,
     gcTime: 0,
-    staleTime: running(job.status) ? 5_000 : Infinity,
+    staleTime: running(job.status) ? LIVE : Infinity,
     retry: false,
-    refetchInterval: (q) => (active && running(job.status) && !q.state.error ? 15_000 : false),
+    refetchInterval: (q) => (active && auto && running(job.status) ? (q.state.error || !live ? SLOW : LIVE) : false),
   });
   const text = useMemo(() => cleanTrace(query.data?.text ?? ""), [query.data?.text]);
   const previous = useRef(job.status);
@@ -100,7 +108,7 @@ function JobLog({
         {job.webUrl ? (
           <button
             type="button"
-            className="text-xs text-primary hover:underline"
+            className="text-xs text-primary hover:text-primary/80"
             aria-label={reviewWords(request.provider).openJob}
             onClick={() => void browse(job.webUrl)}
           >
@@ -108,6 +116,9 @@ function JobLog({
           </button>
         ) : (
           <span>#{job.id}</span>
+        )}
+        {live && running(job.status) && !query.error && (
+          <span className="gl-log-live" role="status">{msg("Live")}</span>
         )}
         <span className="flex-1" />
         {text && (
@@ -151,17 +162,18 @@ function JobLog({
           ))}
         </ol>
       )}
-      {query.error ? (
+      {query.error && !text ? (
         <Failure provider={request.provider} error={query.error} retry={() => void query.refetch()} />
       ) : query.isPending ? (
         <SkeletonCode className="h-[calc(45vh+35px)]" />
       ) : text ? (
         <>
+          {query.error && <Failure provider={request.provider} error={query.error} retry={() => void query.refetch()} />}
           {query.data?.truncated && <div className="gl-page-note">{msg("Showing the end of the job log.")}</div>}
           <JobTrace text={text} truncated={!!query.data?.truncated} positions={positions} jobId={job.id} />
         </>
       ) : (
-        <p className="p-3 text-muted-foreground">{msg("No job log available.")}</p>
+        <p className="p-3 text-muted-foreground">{!live && running(job.status) ? msg("GitHub publishes the log when the job finishes.") + (auto ? "" : " " + msg("Refresh to check.")) : msg("No job log available.")}</p>
       )}
     </section>
   );
@@ -170,12 +182,14 @@ function JobLog({
 function PipelineJobs({
   initialJob,
   active,
+  auto,
   positions,
   request,
   pipeline,
   ask,
 }: {
   active: boolean;
+  auto: boolean;
   initialJob?: number;
   positions: Map<number, number>;
   request: PipelineRequest;
@@ -203,7 +217,7 @@ function PipelineJobs({
     initialPageParam: 1,
     getNextPageParam: (last, pages) => (last.hasMore ? pages.length + 1 : undefined),
     retry: false,
-    refetchInterval: (q) => (active && running(pipeline.status) && !q.state.error ? 15_000 : false),
+    refetchInterval: (q) => (active && auto && running(pipeline.status) ? (q.state.error || github ? SLOW : LIVE * 2) : false),
   });
   const rows = useMemo(() => uniqueById(jobs.data?.pages.flatMap((page) => page.jobs) ?? []), [jobs.data]);
   const latest = useMemo(() => latestJobs(rows), [rows]);
@@ -315,6 +329,7 @@ function PipelineJobs({
         <JobLog
           key={job.id}
           active={active}
+          auto={auto}
           positions={positions}
           request={request}
           pipeline={pipeline}
@@ -356,6 +371,10 @@ export function GitLabPipelines({
   const [notice, setNotice] = useState("");
   const first = history.latest.data;
   const rows = history.rows;
+  const { latest } = history;
+  useEffect(() => {
+    if (!lab && active && latest.data && latest.isStale && !latest.isFetching) void latest.refetch();
+  }, [lab, active]);
   const current = rows.find((p) => p.id === selection) ??
     (lab ? undefined : rows.find((p) => p.sha === item.headSha)) ?? rows[0];
   const key = ["review-inbox", "pipeline-action", request];
@@ -459,6 +478,27 @@ export function GitLabPipelines({
               <PipelineStatus status={current.status} />
             ))}
           <div className="gl-pipeline-actions">
+            {!lab && (
+              <Hint label={msg("Checks runs, jobs and logs every 15 seconds while a workflow is running. Each check counts towards your GitHub API limit.")}>
+                <label className="gl-auto-refresh">
+                  <Switch checked={history.auto} onCheckedChange={history.setAuto} aria-label={msg("Auto-refresh")} />
+                  <span>{msg("Auto-refresh")}</span>
+                  <small>{msg("uses the API limit")}</small>
+                </label>
+              </Hint>
+            )}
+            <RefreshButton
+              size="icon-toolbar"
+              variant="ghost-muted"
+              aria-label={words.refreshRuns}
+              onRefresh={() =>
+                Promise.all([
+                  history.refetch(),
+                  client.invalidateQueries({ queryKey: ["review-inbox", "jobs", request] }),
+                  client.invalidateQueries({ queryKey: ["review-inbox", "job-trace", request] }),
+                ])
+              }
+            />
             {current && (
               <Button
                 variant="outline"
@@ -523,6 +563,7 @@ export function GitLabPipelines({
             key={current.id}
             initialJob={initialRun?.run === current.id ? initialRun.job : undefined}
             active={active}
+            auto={history.auto}
             positions={positions}
             request={request}
             pipeline={current}

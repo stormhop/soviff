@@ -46,7 +46,7 @@ async function run() {
     await shot("loading-boards");
     release();
     release = hold("board/issues");
-    await page.getByRole("button", { name: "Atlas Kanban", exact: true }).click();
+    await page.getByRole("option", { name: "Atlas Kanban", exact: true }).click();
     await skeleton.getByText("Grooming / Support").waitFor();
     await shot("loading-board");
     await page.evaluate(() => {
@@ -99,13 +99,18 @@ async function run() {
     assert.deepEqual(await scrollbar(".jira-board"), { scrolls: true, width: 11, clear: true });
     await page.setViewportSize({ width: 1280, height: 560 });
 
-    const age = (key) => card(key).getByRole("img", { name: /days? in this status/ });
-    await age("APP-3424").waitFor();
+    const checkAge = async (key) => {
+      await card(key).click();
+      const panel = page.locator(".jira-panel");
+      await panel.locator(".jira-details").getByText(/days? in this status/).waitFor();
+      await panel.getByRole("button", { name: "Close Jira issue preview" }).click();
+      await panel.waitFor({ state: "detached" });
+    };
+    await checkAge("APP-3424");
     const releaseTimes = hold("board/times");
     const releaseTotals = hold("board/totals");
     await page.reload();
     await card("APP-9001").waitFor();
-    assert.equal(await age("APP-3424").count(), 0);
     await page.getByRole("button", { name: "Novak", exact: true }).click();
     await card("APP-9001").waitFor({ state: "detached" });
     await card("APP-9003").waitFor();
@@ -113,8 +118,10 @@ async function run() {
     assert.equal(await page.locator(".jira-column-head small", { hasText: " of " }).count(), 0);
     releaseTotals();
     await page.locator(".jira-column-head small", { hasText: "0 of 4" }).waitFor();
+    const times = page.waitForResponse((response) => response.url().includes("board/times"));
     releaseTimes();
-    await age("APP-9003").waitFor();
+    await (await times).finished();
+    await checkAge("APP-9003");
     const requests = [];
     const record = (request) => requests.push(request.url().split("/api/")[1]);
     page.on("request", record);

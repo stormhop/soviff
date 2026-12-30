@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { threadLocation } from "./ReviewDiscussion";
+import { threadLocation } from "./thread-location";
 
 describe("discussion locations", () => {
   const thread = { id: "a", path: "worker.go", text: "hello", context: "" };

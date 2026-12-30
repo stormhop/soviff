@@ -82,7 +82,7 @@ func newGitHubFixture(t *testing.T) *githubFixture {
 			fmt.Fprintf(w, `{"data":{"repository":{"viewerPermission":"WRITE","pullRequest":{"number":31,"title":"Fix search","body":"Why","url":"https://github.test/org/app/pull/31","state":"OPEN","headRefName":"fix","baseRefName":"main","headRefOid":%q,"viewerDidAuthor":%t,"viewerLatestReview":%s,"headRepository":{"nameWithOwner":"org/app"},"author":{"login":"kim","name":"Kim Novak"},"labels":{"nodes":[{"name":"bug","color":"d73a4a"}]},
 				"latestReviews":{"nodes":[{"state":"APPROVED","author":{"login":"sam"}}]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE","contexts":{"nodes":[{"name":"unit","conclusion":"FAILURE","detailsUrl":"https://github.test/org/app/actions/runs/9/job/90"},{"context":"deploy","state":"SUCCESS","targetUrl":"https://ci.test/1"}]}}}}]},
 				"comments":{"nodes":[{"id":"later","body":"Looks good","createdAt":"2026-12-03","author":{"login":"sam"}}]},"reviews":{"nodes":[{"id":"empty","body":""}]},
-				"reviewThreads":{"nodes":[{"id":"open","path":"a.ts","line":3,"diffSide":"LEFT","comments":{"nodes":[{"id":"c1","body":"Rename","createdAt":"2026-12-01","author":{"login":"sam"}}]}},{"id":"done","isResolved":true,"path":"b.ts","originalLine":5,"comments":{"nodes":[{"id":"c2","body":"Fixed","createdAt":"2026-12-02","author":{"login":"sam"}}]}}]}}}}}`, f.sha, f.author, review)
+				"reviewThreads":{"nodes":[{"id":"open","path":"a.ts","line":3,"diffSide":"LEFT","comments":{"nodes":[{"id":"c1","body":"Rename","createdAt":"2026-12-01","author":{"login":"sam"}}]}},{"id":"done","isResolved":true,"resolvedBy":{"login":"kim"},"path":"b.ts","originalLine":5,"comments":{"nodes":[{"id":"c2","body":"Fixed","createdAt":"2026-12-02","author":{"login":"sam"}}]}}]}}}}}`, f.sha, f.author, review)
 		case path == base+"actions/runs" && f.runData != "":
 			fmt.Fprintf(w, `{"workflow_runs":[%s]}`, f.runData)
 		case path == base+"actions/runs/10":
@@ -201,7 +201,7 @@ func TestGitHubReviewDetails(t *testing.T) {
 	for _, comment := range review.Comments {
 		ids = append(ids, comment.ID)
 	}
-	if !slices.Equal(ids, []string{"open", "done", "later"}) || review.Comments[0].Line != -3 || !review.Comments[1].Resolved || review.Comments[1].Line != 5 || !review.Comments[2].Individual {
+	if !slices.Equal(ids, []string{"open", "done", "later"}) || review.Comments[0].Line != -3 || !review.Comments[1].Resolved || review.Comments[1].ResolvedBy != "kim" || review.Comments[1].Line != 5 || !review.Comments[2].Individual {
 		t.Fatalf("%+v", review.Comments)
 	}
 	users := f.must("/users", func(r *Request) { r.Name, r.Offset, r.Search = "", 0, "" }).(gitlab.UserSearch)

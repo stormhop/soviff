@@ -31,7 +31,7 @@ headRepository{nameWithOwner}
 const pullReactions = `reactionGroups{content viewerHasReacted reactors{totalCount}}`
 const pullMessage = `id body url createdAt lastEditedAt authorAssociation author{__typename ` + pullPerson + `} ` + pullReactions
 const pullPage = `pageInfo{startCursor hasPreviousPage} totalCount`
-const pullThread = `id isResolved isOutdated viewerCanReply viewerCanResolve viewerCanUnresolve path line startLine originalLine diffSide comments(first:50){totalCount pageInfo{endCursor hasNextPage} nodes{diffHunk ` + pullMessage + `}}`
+const pullThread = `id isResolved resolvedBy{login} isOutdated viewerCanReply viewerCanResolve viewerCanUnresolve path line startLine originalLine diffSide comments(first:50){totalCount pageInfo{endCursor hasNextPage} nodes{diffHunk ` + pullMessage + `}}`
 const pullQuery = pullScope + `
 title body url createdAt updatedAt authorAssociation additions deletions changedFiles totalCommentsCount
 headRepositoryOwner{login}
@@ -181,6 +181,7 @@ type pullRequest struct {
 			ID, Path, DiffSide                                   string
 			Line, StartLine, OriginalLine                        int
 			IsResolved, IsOutdated                               bool
+			ResolvedBy                                           struct{ Login string }
 			ViewerCanReply, ViewerCanResolve, ViewerCanUnresolve *bool
 			Comments                                             pullNotes
 		}
@@ -407,7 +408,7 @@ func (p pullRequest) review(repo string) github.Review {
 		if thread.IsResolved {
 			allowed = thread.ViewerCanUnresolve
 		}
-		comment := github.Comment{ID: thread.ID, StartLine: thread.StartLine, CanReply: thread.ViewerCanReply, CanResolve: allowed, Outdated: thread.IsOutdated, CommentID: first.ID, Path: thread.Path, Line: line, Context: first.DiffHunk, Resolved: thread.IsResolved, Reactions: []string{}}
+		comment := github.Comment{ID: thread.ID, StartLine: thread.StartLine, CanReply: thread.ViewerCanReply, CanResolve: allowed, Outdated: thread.IsOutdated, CommentID: first.ID, Path: thread.Path, Line: line, Context: first.DiffHunk, Resolved: thread.IsResolved, ResolvedBy: thread.ResolvedBy.Login, Reactions: []string{}}
 		text := []string{}
 		for _, note := range thread.Comments.Nodes {
 			comment.Messages = append(comment.Messages, note.message())

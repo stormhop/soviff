@@ -43,9 +43,15 @@ type Discussion = {
   partial?: boolean;
 };
 
-export function IssueState({ state }: { state: string }) {
+export function IssueState({ state, compact }: { state: string; compact?: boolean }) {
   const closed = state.toLowerCase() === "closed";
   const Icon = closed ? CircleCheck : CircleDot;
+  if (compact)
+    return (
+      <Hint label={issueStateLabel(state)}>
+        <span className="gl-state gl-icon" data-tone={closed ? "merged" : "success"} role="img" aria-label={issueStateLabel(state)}><Icon /></span>
+      </Hint>
+    );
   return (
     <span className="gl-state" data-tone={closed ? "merged" : "success"}>
       <Icon />
@@ -214,7 +220,7 @@ export function IssueDetail({
             <span className="gl-path">{repo}</span>
             <button
               type="button"
-              className="text-primary hover:underline"
+              className="text-primary hover:text-primary/80"
               onClick={() => void browse(item.url).catch(reportError)}
               aria-label={msg("Open {{id}} in {{provider}}", { id: item.id, provider })}
             >

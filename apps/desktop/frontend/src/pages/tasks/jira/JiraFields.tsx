@@ -3,6 +3,7 @@ import { LockKeyhole, Search, X } from "lucide-react";
 import { JiraDescriptionEditor } from "./JiraDescription";
 import { useQuery } from "@tanstack/react-query";
 import { msg } from "../../../shared/i18n/use-translate";
+import { DatePicker } from "../../../shared/ui/date-picker";
 import { FieldLabel } from "../../../shared/ui/field";
 import { Input, Textarea } from "../../../shared/ui/input";
 import { Button } from "../../../shared/ui/button";
@@ -223,9 +224,19 @@ export function JiraField({
               ))}
             </div>
           )}
-          <Input
+          {type === "date" ? (
+            <DatePicker
+              aria-label={caption}
+              value={draft}
+              onChange={(next) => {
+                setDraft(next);
+                change(next || null);
+              }}
+            />
+          ) : (
+            <Input
             aria-label={caption}
-            type={type === "date" ? "date" : type === "number" || type === "integer" ? "number" : "text"}
+            type={type === "number" || type === "integer" ? "number" : "text"}
             step={type === "integer" ? 1 : "any"}
             placeholder={many && !canRemove ? msg("Add values separated by commas") : undefined}
             value={draft}
@@ -246,7 +257,8 @@ export function JiraField({
                       : s,
               );
             }}
-          />
+            />
+          )}
         </>
       ) : (
         <>

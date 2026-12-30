@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addDays, formatDuration, parseDuration, weekDates, weekStart, workDates } from "./time";
+import { formatDuration, parseDuration, weekDates, workDates } from "./time";
+import { addDays, weekStart } from "../../../shared/lib/calendar";
 
 describe("work time", () => {
   it("reads the formats people type in Jira", () => {

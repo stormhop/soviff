@@ -67,7 +67,7 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 	hostedMu.RLock()
 	accounts, loadErr := loadHosted(ctx)
 	switch route {
-	case "hosted/inbox/edit", "hosted/inbox/inline", "hosted/inbox/merge", "hosted/inbox/pull", "hosted/inbox/pipeline/approve", "hosted/inbox/issue/comment", "hosted/inbox/issue/react", "hosted/base", "hosted/inbox/detail", "hosted/reviews", "hosted/thread", "hosted/inbox/thread", "hosted/create-pr", "hosted/create-issue", "hosted/inbox/approval", "hosted/inbox/card", "hosted/inbox/reaction", "hosted/inbox/people", "hosted/inbox/labels/update", "hosted/inbox/pipeline/create", "hosted/inbox/pipeline/retry":
+	case "hosted/inbox/edit", "hosted/inbox/inline", "hosted/inbox/merge", "hosted/inbox/pull", "hosted/inbox/pipeline/approve", "hosted/inbox/issue/comment", "hosted/inbox/issue/react", "hosted/inbox/detail", "hosted/reviews", "hosted/thread", "hosted/inbox/thread", "hosted/create-pr", "hosted/inbox/issue/create", "hosted/inbox/approval", "hosted/inbox/card", "hosted/inbox/reaction", "hosted/inbox/people", "hosted/inbox/labels/update", "hosted/inbox/pipeline/create", "hosted/inbox/pipeline/retry":
 		defer hostedMu.RUnlock()
 	default:
 		hostedMu.RUnlock()
@@ -129,30 +129,11 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 		return nil, errors.New("Choose a project with a hosted origin")
 	}
 	dir := p.Path
-	tasks, create := github.Tasks, github.Create
+	tasks, create := github.Tasks, github.CreateReview
 	if provider == "GitLab" {
-		tasks, create = gitlab.Tasks, gitlab.Create
+		tasks, create = gitlab.Tasks, gitlab.CreateReview
 	}
 	switch route {
-	case "hosted/base":
-		if r.BaseRef == "" {
-			return nil, nil
-		}
-		owner, name, _ := strings.Cut(repo, "/")
-		var found map[string]github.Review
-		if provider == "GitLab" {
-			found, err = a.gitlabClient.Reviews(ctx, dir, repo, []string{r.BaseRef})
-		} else {
-			found, err = a.githubClient.Reviews(ctx, dir, owner, name, []string{r.BaseRef})
-		}
-		if err != nil {
-			return nil, err
-		}
-		review := found[r.BaseRef]
-		if review.State != "Open" && review.State != "Draft" {
-			return nil, nil
-		}
-		return review, nil
 	case "hosted/link":
 		if w.ID == "" || r.Offset < -1 {
 			return nil, errors.New("Invalid review number")
@@ -164,11 +145,6 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 			rows[i].ProjectID, rows[i].Repo = p.ID, repo
 		}
 		return rows, err
-	case "hosted/create-issue":
-		if strings.TrimSpace(r.Title) == "" {
-			return nil, errors.New("Enter an issue title")
-		}
-		return create(ctx, dir, repo, r.Title, r.Text, "", "", false, r.IDs)
 	case "hosted/reviews":
 		workspaces, err := db.Workspaces(p.ID)
 		if err != nil {
@@ -271,7 +247,7 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 		if w.ID == "" || strings.HasPrefix(r.BaseRef, "-") {
 			return nil, errors.New("Choose a base branch")
 		}
-		base, e := git(w.Path, "rev-parse", "--verify", "--end-of-options", r.BaseRef+"^{commit}")
+		base, e := localBase(ctx, w.Path, r.BaseRef)
 		if e != nil {
 			return nil, e
 		}
@@ -299,8 +275,15 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 		if r.Provider != "" && (provider != r.Provider || r.Account.SiteID != account.ID) {
 			return nil, errors.New("Active account has changed")
 		}
-		if w.ID == "" || strings.TrimSpace(r.Title) == "" || r.BaseRef == "" {
+		review := r.NewReview
+		if review.Title = strings.TrimSpace(review.Title); review.Title == "" || review.Base == "" || review.Head == "" {
 			return nil, errors.New("Choose a branch and enter a title")
+		}
+		if review.Head == review.Base {
+			return nil, errors.New("Choose a base branch different from the head")
+		}
+		if w.ID == "" {
+			return create(ctx, repo, review)
 		}
 		done, err := a.beginGitWrite(w.Path)
 		if err != nil {
@@ -312,10 +295,10 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 		if err != nil {
 			return nil, err
 		}
-		if v.Branch == r.BaseRef {
-			return nil, errors.New("Choose a base branch different from the head")
+		if v.Branch != review.Head {
+			return nil, errors.New("The branch, HEAD or staged changes have changed. Refresh and review them again")
 		}
-		if _, err = gitWithContext(ctx, 15*time.Second, w.Path, "check-ref-format", "--branch", r.BaseRef); err != nil {
+		if _, err = gitWithContext(ctx, 15*time.Second, w.Path, "check-ref-format", "--branch", review.Base); err != nil {
 			return nil, errors.New("Invalid base branch")
 		}
 		if err = verifyGitAction(r.GitAction, v, false); err != nil {
@@ -324,7 +307,7 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 		if _, err = pushBranch(ctx, w.Path, v, "origin", v.Branch, r.ExpectedRemoteURLs); err != nil {
 			return nil, err
 		}
-		return create(ctx, w.Path, repo, r.Title, r.Text, r.BaseRef, v.Branch, r.Draft, nil)
+		return create(ctx, repo, review)
 	}
 	return nil, errors.New("Unknown integration operation")
 }

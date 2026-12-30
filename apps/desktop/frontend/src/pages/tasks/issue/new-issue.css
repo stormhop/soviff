@@ -1,0 +1,10 @@
+.issue-templates { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-panel); }
+.issue-templates > li + li { border-top: 1px solid var(--border); }
+.issue-template { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px; font-size: var(--text-ui); text-align: left; }
+.issue-template:is(:hover, :focus-visible) { background: var(--accent); outline: none; }
+.issue-template > svg { flex: none; width: 15px; height: 15px; color: var(--muted-foreground); }
+.issue-hint { color: var(--muted-foreground); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.issue-hint .task-issue-markdown { font-size: inherit; }
+.issue-note { overflow-wrap: anywhere; }
+.issue-option { min-width: 0; overflow-wrap: anywhere; }
+.issue-option :is(.task-issue-markdown, p) { display: inline; margin: 0; }

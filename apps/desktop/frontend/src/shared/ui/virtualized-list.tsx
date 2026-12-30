@@ -3,7 +3,7 @@ import { useVirtualizer, type Range, type VirtualItem } from "@tanstack/react-vi
 import { holdsPosition, measureVisible, withPinned } from "../lib/virtual-list";
 
 export type ListPosition = { scroll: number; sizes?: VirtualItem[] };
-export type ListHandle = { snapshot: () => ListPosition };
+export type ListHandle = { snapshot: () => ListPosition; reveal: (index: number, align: "start" | "center") => void };
 
 type Render<Row> = (row: Row, index: number) => ReactNode;
 
@@ -54,6 +54,7 @@ export function VirtualizedList<Row>({
   });
   list.shouldAdjustScrollPositionOnItemSizeChange = holdsPosition;
   useImperativeHandle(ref, () => ({
+    reveal: (index, align) => list.scrollToIndex(index, { align }),
     snapshot: () => ({ scroll: scrollElement?.scrollTop ?? 0, sizes: windowed ? list.takeSnapshot() : undefined }),
   }), [list, scrollElement, windowed]);
 

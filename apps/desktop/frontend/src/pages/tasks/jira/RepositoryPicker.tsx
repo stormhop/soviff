@@ -1,4 +1,4 @@
-import { type ReactElement, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Check, ChevronsUpDown, GitBranch, Search } from "lucide-react";
 import { useTranslate } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
@@ -16,11 +16,10 @@ function Name({ item }: { item: RepositoryChoice }) {
   );
 }
 
-export function RepositoryPicker({ items, value, onChange, trigger }: {
+export function RepositoryPicker({ items, value, onChange }: {
   items: readonly RepositoryChoice[];
   value: string;
   onChange: (id: string) => void;
-  trigger?: ReactElement;
 }) {
   const { msg } = useTranslate();
   const id = useId();
@@ -44,13 +43,13 @@ export function RepositoryPicker({ items, value, onChange, trigger }: {
       }}
     >
       <PopoverTrigger asChild>
-        {trigger ?? <Button type="button" variant="outline" className="w-full min-w-0 justify-start gap-2 font-normal" disabled={!items.length} aria-label={msg("Repository") + (selected ? ": " + selected.name : "")}>
+        <Button type="button" variant="outline" className="w-full min-w-0 justify-start gap-2 font-normal" disabled={!items.length} aria-label={msg("Repository") + (selected ? ": " + selected.name : "")}>
           {selected ? <Name item={selected} /> : <span className="text-muted-foreground">{msg("No repositories found")}</span>}
           <span className="flex-1" />
           <ChevronsUpDown className="size-3 shrink-0 opacity-50" />
-        </Button>}
+        </Button>
       </PopoverTrigger>
-      <PopoverContent align={trigger ? "end" : "start"} className={trigger ? "w-[380px] max-w-[94vw] p-0" : "w-(--radix-popover-trigger-width) p-0"}>
+      <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
         <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-2">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <Input

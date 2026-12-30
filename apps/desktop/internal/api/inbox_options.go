@@ -14,9 +14,10 @@ import (
 )
 
 type filterOption struct {
-	ID    int64  `json:"id,omitempty"`
-	Name  string `json:"name"`
-	Color string `json:"color,omitempty"`
+	ID     int64  `json:"id,omitempty"`
+	Number int64  `json:"number,omitempty"`
+	Name   string `json:"name"`
+	Color  string `json:"color,omitempty"`
 }
 
 func (a *API) inboxRepositories(s hostedAccounts, r Request) ([]string, map[string]string, error) {
@@ -60,6 +61,21 @@ func filterOptions(ctx context.Context, repos []string, lab bool, field, search 
 	if search != "" && lab {
 		params.Set("search", search)
 	}
+	if resource == "branches" {
+		options := []filterOption{}
+		for _, repo := range repos {
+			names, err := github.SearchBranches(ctx, repo, search)
+			if err != nil {
+				return nil, err
+			}
+			for _, name := range names {
+				if !slices.ContainsFunc(options, func(o filterOption) bool { return o.Name == name }) {
+					options = append(options, filterOption{Name: name})
+				}
+			}
+		}
+		return options, nil
+	}
 	results, failures := make([][]filterOption, len(repos)), make([]error, len(repos))
 	slots := make(chan struct{}, 8)
 	var wait sync.WaitGroup
@@ -75,7 +91,7 @@ func filterOptions(ctx context.Context, repos []string, lab bool, field, search 
 				raw, err = github.Run(ctx, "", "api", "repos/"+repo+"/"+resource+"?"+params.Encode())
 			}
 			var rows []struct {
-				ID                 int64
+				ID, Number         int64
 				Name, Title, Color string
 			}
 			if err == nil {
@@ -83,7 +99,7 @@ func filterOptions(ctx context.Context, repos []string, lab bool, field, search 
 			}
 			failures[i] = err
 			for _, row := range rows {
-				results[i] = append(results[i], filterOption{ID: row.ID, Name: row.Name + row.Title, Color: strings.TrimPrefix(row.Color, "#")})
+				results[i] = append(results[i], filterOption{ID: row.ID, Number: row.Number, Name: row.Name + row.Title, Color: strings.TrimPrefix(row.Color, "#")})
 			}
 		})
 	}

@@ -13,7 +13,8 @@ import { formatHostedError } from "../hosted-error";
 import type { Detail, Entry, ReviewRequest } from "../ReviewInbox";
 import { GitLabLabels } from "./GitLabBits";
 
-type Label = { name: string; color?: string; description?: string };
+export type LabelScope = Pick<ReviewRequest, "provider" | "account" | "spaceId" | "projectId"> & Partial<ReviewRequest>;
+export type Label = { name: string; color?: string; description?: string };
 type Page = { labels: Label[]; hasMore: boolean };
 type Props = { item: Task; request: ReviewRequest };
 type Changes = { add: string[]; remove: string[] };
@@ -33,12 +34,26 @@ function choices(initial: Label[], selected: Map<string, Label>, loaded: Label[]
   return [...found.values()];
 }
 
-function EditLabels({ item, request, close }: Props & { close: () => void }) {
-  const client = useQueryClient();
-  const [initial] = useState<Label[]>(() =>
-    (item.labels ?? []).map((name) => ({ name, color: item.labelColors?.[name] })),
-  );
-  const [selected, setSelected] = useState(() => new Map(initial.map((label) => [label.name, label])));
+export function useLabelCatalog(scope: LabelScope, query: string, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: ["review-inbox", "labels", scope, query],
+    queryFn: ({ signal, pageParam }) =>
+      api<Page>("hosted/inbox/labels", { ...scope, query, labelPage: pageParam }, signal),
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) => (last.hasMore ? pages.length + 1 : undefined),
+    enabled,
+    retry: false,
+    staleTime: 30_000,
+  });
+}
+
+export function LabelChoices({ scope, initial, selected, disabled, toggle }: {
+  scope: LabelScope;
+  initial: Label[];
+  selected: Map<string, Label>;
+  disabled?: boolean;
+  toggle: (label: Label) => void;
+}) {
   const [input, search] = useState("");
   const [query, submitSearch] = useState("");
   const body = useRef<HTMLDivElement>(null);
@@ -52,22 +67,107 @@ function EditLabels({ item, request, close }: Props & { close: () => void }) {
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0;
   }, [query]);
-  const catalog = useInfiniteQuery({
-    queryKey: ["review-inbox", "labels", request, query],
-    queryFn: ({ signal, pageParam }) =>
-      api<Page>("hosted/inbox/labels", { ...request, query, labelPage: pageParam }, signal),
-    initialPageParam: 1,
-    getNextPageParam: (last, pages) => (last.hasMore ? pages.length + 1 : undefined),
-    enabled: !waiting,
-    retry: false,
-    staleTime: 30_000,
-  });
+  const catalog = useLabelCatalog(scope, query, !waiting);
   const labels = choices(
     initial,
     selected,
     waiting ? [] : (catalog.data?.pages.flatMap((page) => page.labels) ?? []),
     text,
   );
+  return (
+    <>
+      <div className="relative m-2">
+        <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          autoFocus
+          density="compact"
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              body.current?.querySelector<HTMLButtonElement>('[role="checkbox"]')?.focus();
+            }
+          }}
+          className="w-full pr-7 pl-7"
+          placeholder={msg("Search labels")}
+          aria-label={msg("Search labels")}
+          value={input}
+          disabled={disabled}
+          onChange={(event) => search(event.target.value)}
+        />
+        {!!input && (
+          <Button
+            className="absolute top-1/2 right-1 -translate-y-1/2"
+            variant="ghost-muted"
+            size="icon-xs"
+            aria-label={msg("Clear search")}
+            disabled={disabled}
+            onClick={() => search("")}
+          >
+            <X />
+          </Button>
+        )}
+      </div>
+      <div className="gl-label-choices scrollbar-sleek" ref={body} aria-busy={catalog.isFetching || waiting}>
+        {labels.map((label) => (
+          <label key={label.name} className="gl-label-choice">
+            <Checkbox
+              disabled={disabled}
+              checked={selected.has(label.name)}
+              onCheckedChange={() => toggle(label)}
+              aria-label={label.name}
+            />
+            <span className="min-w-0">
+              <GitLabLabels
+                labels={[label.name]}
+                colors={label.color ? { [label.name]: label.color } : undefined}
+                all
+              />
+              {label.description && (
+                <span className="block truncate text-xs text-muted-foreground">{label.description}</span>
+              )}
+            </span>
+          </label>
+        ))}
+        {(catalog.isPending || waiting) && !labels.length && <SkeletonRows rows={3} icon />}
+        {!waiting && catalog.error && (
+          <div role="alert" className="grid gap-2 p-2 text-xs text-destructive">
+            {formatHostedError(scope.provider, catalog.error)}
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => void (catalog.isFetchNextPageError ? catalog.fetchNextPage() : catalog.refetch())}
+            >
+              {msg("Retry")}
+            </Button>
+          </div>
+        )}
+        {!labels.length && !waiting && catalog.isSuccess && (
+          <p className="p-3 text-center text-xs text-muted-foreground">
+            {text ? msg("No matching labels") : msg("No project labels")}
+          </p>
+        )}
+        {catalog.hasNextPage && !catalog.isFetchNextPageError && !waiting && (
+          <Button
+            className="w-full"
+            variant="ghost-muted"
+            size="xs"
+            disabled={catalog.isFetching || disabled}
+            onClick={() => void catalog.fetchNextPage()}
+          >
+            {msg("Load more labels")}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function EditLabels({ item, request, close }: Props & { close: () => void }) {
+  const client = useQueryClient();
+  const [initial] = useState<Label[]>(() =>
+    (item.labels ?? []).map((name) => ({ name, color: item.labelColors?.[name] })),
+  );
+  const [selected, setSelected] = useState(() => new Map(initial.map((label) => [label.name, label])));
   const mutationKey = writeKey(request);
   const save = useMutation({
     mutationKey,
@@ -127,88 +227,7 @@ function EditLabels({ item, request, close }: Props & { close: () => void }) {
           {msg("Clear selection")}
         </Button>
       </div>
-      <div className="relative m-2">
-        <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          autoFocus
-          density="compact"
-          onKeyDown={(event) => {
-            if (event.key === "ArrowDown" && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              body.current?.querySelector<HTMLButtonElement>('[role="checkbox"]')?.focus();
-            }
-          }}
-          className="w-full pr-7 pl-7"
-          placeholder={msg("Search labels")}
-          aria-label={msg("Search labels")}
-          value={input}
-          disabled={busy}
-          onChange={(event) => search(event.target.value)}
-        />
-        {!!input && (
-          <Button
-            className="absolute top-1/2 right-1 -translate-y-1/2"
-            variant="ghost-muted"
-            size="icon-xs"
-            aria-label={msg("Clear search")}
-            disabled={busy}
-            onClick={() => search("")}
-          >
-            <X />
-          </Button>
-        )}
-      </div>
-      <div className="gl-label-choices scrollbar-sleek" ref={body} aria-busy={catalog.isFetching || waiting}>
-        {labels.map((label) => (
-          <label key={label.name} className="gl-label-choice">
-            <Checkbox
-              disabled={busy}
-              checked={selected.has(label.name)}
-              onCheckedChange={() => toggle(label)}
-              aria-label={label.name}
-            />
-            <span className="min-w-0">
-              <GitLabLabels
-                labels={[label.name]}
-                colors={label.color ? { [label.name]: label.color } : undefined}
-                all
-              />
-              {label.description && (
-                <span className="block truncate text-xs text-muted-foreground">{label.description}</span>
-              )}
-            </span>
-          </label>
-        ))}
-        {(catalog.isPending || waiting) && !labels.length && <SkeletonRows rows={3} icon />}
-        {!waiting && catalog.error && (
-          <div role="alert" className="grid gap-2 p-2 text-xs text-destructive">
-            {formatHostedError(request.provider, catalog.error)}
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => void (catalog.isFetchNextPageError ? catalog.fetchNextPage() : catalog.refetch())}
-            >
-              {msg("Retry")}
-            </Button>
-          </div>
-        )}
-        {!labels.length && !waiting && catalog.isSuccess && (
-          <p className="p-3 text-center text-xs text-muted-foreground">
-            {text ? msg("No matching labels") : msg("No project labels")}
-          </p>
-        )}
-        {catalog.hasNextPage && !catalog.isFetchNextPageError && !waiting && (
-          <Button
-            className="w-full"
-            variant="ghost-muted"
-            size="xs"
-            disabled={catalog.isFetching || busy}
-            onClick={() => void catalog.fetchNextPage()}
-          >
-            {msg("Load more labels")}
-          </Button>
-        )}
-      </div>
+      <LabelChoices scope={request} initial={initial} selected={selected} disabled={busy} toggle={toggle} />
       {save.error && (
         <p role="alert" className="px-3 py-2 text-xs text-destructive">
           {formatHostedError(request.provider, save.error)}

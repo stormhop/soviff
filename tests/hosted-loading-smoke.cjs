@@ -57,7 +57,7 @@ async function smoke() {
       const op = route.request().url().split("/api/hosted/inbox")[1];
       const data = route.request().postDataJSON();
       const { provider } = data;
-      const isIssue = op === "/issues";
+      const isIssue = op.startsWith("/issue");
       const lab = provider === "GitLab";
       const state = data.issueFilter?.state || data.mergeRequestFilter?.state || "opened";
       const row = {
@@ -85,7 +85,9 @@ async function smoke() {
           "/77",
       };
       const json = (value) => route.fulfill({ json: value });
-      if (!op || isIssue) {
+      if (op === "/issue") return json(row);
+      if (op === "/issue/discussion") return json({ reactions: [], comments: [] });
+      if (!op || op === "/issues") {
         if (block) await block.wait;
         return json(empty ? [] : [row]);
       }
@@ -173,10 +175,13 @@ async function smoke() {
         if (kind === "review") {
           await main.locator(".gl-table-title").first().click();
           await main.locator(".gl-new-comment").waitFor();
-          assert.equal(await main.getByRole("button", { name: /^Refresh/ }).count(), 1);
+          await button("More actions", main.locator(".review-bar")).click();
+          assert.equal(await page.getByRole("menuitem", { name: "Refresh", exact: true }).count(), 1);
+          await page.keyboard.press("Escape");
+          await page.getByRole("menu").waitFor({ state: "detached" });
           assert.equal(await main.getByRole("button", { name: /workspace|Add project/i }).count(), 0);
           assert.doesNotMatch(await main.locator(".review-detail").innerText(), /[а-яё]/i);
-          await button("Chat", main.locator(".gl-breadcrumbs")).click();
+          await button("Chat", main.locator(".review-bar")).click();
           const modal = page.getByRole("dialog");
           await modal.getByLabel("Agent context").waitFor();
           assert.equal(
@@ -189,10 +194,12 @@ async function smoke() {
           await settled();
         } else {
           await main.locator(".gl-table-title").first().click();
-          const dialog = page.getByRole("dialog");
-          await button("Chat", dialog).waitFor();
-          assert.doesNotMatch(await dialog.innerText(), /[а-яё]/i);
-          await page.keyboard.press("Escape");
+          const issue = page.locator(".issue-detail");
+          await button("Chat", issue).waitFor();
+          assert.doesNotMatch(await issue.innerText(), /[а-яё]/i);
+          await button("Back", issue).click();
+          await issue.waitFor({ state: "detached" });
+          await main.locator(".gl-table-title").first().waitFor();
           empty = true;
           await button("Refresh", header).click();
           await main.locator("[data-task-empty]").waitFor();

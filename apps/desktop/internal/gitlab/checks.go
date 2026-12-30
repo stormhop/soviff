@@ -11,11 +11,20 @@ import (
 	"strings"
 )
 
+func (user participant) label() string {
+	if user.Name != "" {
+		return user.Name
+	}
+	return user.Username
+}
+
 type discussionNote struct {
 	ID                           int
 	Body                         string
 	Resolvable, Resolved, System bool
-	CreatedAt                    string `json:"created_at"`
+	CreatedAt                    string      `json:"created_at"`
+	ResolvedAt                   string      `json:"resolved_at"`
+	ResolvedBy                   participant `json:"resolved_by"`
 	Author                       participant
 	Position                     struct {
 		Path    string `json:"new_path"`
@@ -94,12 +103,16 @@ func discussions(ctx context.Context, dir, repo string, r *github.Review, all bo
 			var messages []string
 			var threadMessages []github.CommentMessage
 			var first *discussionNote
+			var resolvedBy, resolvedAt string
 			for _, n := range d.Notes {
 				if n.System {
 					continue
 				}
 				if first == nil {
 					first = &n
+				}
+				if by := n.ResolvedBy.label(); n.Resolved && by != "" && (resolvedBy == "" || n.ResolvedAt > resolvedAt) {
+					resolvedBy, resolvedAt = by, n.ResolvedAt
 				}
 				messages = append(messages, n.Author.Username+": "+n.Body)
 				message := github.CommentMessage{Author: n.Author.Username, Body: n.Body, CreatedAt: n.CreatedAt}
@@ -119,6 +132,9 @@ func discussions(ctx context.Context, dir, repo string, r *github.Review, all bo
 			if first.Position.Path == "" {
 				first.Position.Path = first.Position.OldPath
 			}
+			if !first.Resolved {
+				resolvedBy, resolvedAt = "", ""
+			}
 			line := first.Position.Line
 			if line == 0 && first.Position.OldLine > 0 {
 				line = -first.Position.OldLine
@@ -129,7 +145,7 @@ func discussions(ctx context.Context, dir, repo string, r *github.Review, all bo
 			} else if line < 0 {
 				location = "Old line " + strconv.Itoa(-line)
 			}
-			r.Comments = append(r.Comments, github.Comment{Individual: d.Individual || !first.Resolvable, Resolved: first.Resolved, ID: d.ID, CommentID: strconv.Itoa(first.ID), Path: first.Position.Path, Context: location, Text: strings.Join(messages, "\n"), Reactions: []string{}, Messages: threadMessages, Line: line})
+			r.Comments = append(r.Comments, github.Comment{Individual: d.Individual || !first.Resolvable, Resolved: first.Resolved, ResolvedBy: resolvedBy, ResolvedAt: resolvedAt, ID: d.ID, CommentID: strconv.Itoa(first.ID), Path: first.Position.Path, Context: location, Text: strings.Join(messages, "\n"), Reactions: []string{}, Messages: threadMessages, Line: line})
 		}
 		if len(discussions) < 100 {
 			return nil

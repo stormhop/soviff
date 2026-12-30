@@ -18,6 +18,36 @@ export const githubEmoji: Record<string, string> = {
 
 export type ItemReaction = { name: string; count: number; mine: boolean; users?: string[] };
 
+export function ReactionPicker({ faces, busy, onPick }: { faces: Record<string, string>; busy: boolean; onPick: (name: string) => void }) {
+  const [open, show] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={show}>
+      <PopoverTrigger asChild>
+        <Button size="icon-xs" variant="ghost-muted" aria-label={msg("Add reaction")} disabled={busy}>
+          <SmilePlus />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent tone="panel" align="start" className="gl-reaction-menu" aria-label={msg("Add reaction")}>
+        {Object.entries(faces).map(([name, face]) => (
+          <button
+            type="button"
+            key={name}
+            data-reaction={name}
+            aria-label={`:${name}:`}
+            disabled={busy}
+            onClick={() => {
+              show(false);
+              onPick(name);
+            }}
+          >
+            {face}
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function ReactionBar({
   values,
   faces,
@@ -31,27 +61,10 @@ export function ReactionBar({
   error?: string;
   onToggle: (name: string, mine: boolean) => void;
 }) {
-  const [open, show] = useState(false);
-  const toggle = (name: string) => {
-    show(false);
-    onToggle(name, !!values.find((item) => item.name === name)?.mine);
-  };
+  const toggle = (name: string) => onToggle(name, !!values.find((item) => item.name === name)?.mine);
   return (
     <div className="gl-reactions pull-reactions" role="group" aria-label={msg("Reactions")}>
-      <Popover open={open} onOpenChange={show}>
-        <PopoverTrigger asChild>
-          <Button size="icon-xs" variant="ghost-muted" aria-label={msg("Add reaction")} disabled={busy}>
-            <SmilePlus />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent tone="panel" align="start" className="gl-reaction-menu" aria-label={msg("Add reaction")}>
-          {Object.entries(faces).map(([name, face]) => (
-            <button type="button" key={name} data-reaction={name} onClick={() => toggle(name)} disabled={busy}>
-              {face}
-            </button>
-          ))}
-        </PopoverContent>
-      </Popover>
+      <ReactionPicker faces={faces} busy={busy} onPick={toggle} />
       {values.map(({ name, count, mine, users }) => (
         <Hint key={name} label={users?.join(", ")}>
           <button

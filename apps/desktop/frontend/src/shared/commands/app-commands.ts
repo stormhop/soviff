@@ -131,6 +131,14 @@ const APP_COMMANDS: CommandDefinition[] = [
       else return startNewThread();
     },
   },
+  {
+    id: "voice-input",
+    title: "Voice input",
+    group: "Actions",
+    shortcut: ["mod", "E"],
+    enabled: (ctx) => !ctx.dialogOpen && !!document.querySelector("[data-voice-input]"),
+    run: () => void window.dispatchEvent(new Event("soviff-voice-input")),
+  },
   ...([
     ["previous-workspace", "Select previous workspace", "ArrowUp", -1],
     ["next-workspace", "Select next workspace", "ArrowDown", 1],

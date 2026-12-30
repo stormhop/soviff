@@ -184,7 +184,8 @@ async function smoke() {
     await detail.locator(".review-tabs button").filter({ hasText: "Overview" }).click();
     card.merge = { status: "mergeable", allowed: true, checks: [], autoMerge: false };
     assert.equal(await detail.getByRole("button", { name: "Refresh review" }).count(), 0);
-    await page.locator(".section-header").getByRole("button", { name: "Refresh", exact: true }).click();
+    await detail.getByRole("button", { name: "More actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Refresh", exact: true }).click();
     await merge.click();
     const dialog = page.getByRole("dialog");
     await dialog.getByText(/1f2e3d4c/).waitFor();

@@ -1,4 +1,4 @@
-import { Download, TriangleAlert } from "lucide-react";
+import { Download, Sparkles, TriangleAlert } from "lucide-react";
 import { msg } from "../../../shared/i18n/english";
 import { relativeTime } from "../../../shared/lib/relative-time";
 import { Button } from "../../../shared/ui/button";
@@ -13,10 +13,12 @@ import { Hint } from "../../../shared/ui/Hint";
 import { browse } from "../data";
 import { PipelineStatus, runStatus } from "./GitLabBits";
 import { fileSize, type CardPipeline } from "./merge-card";
+import type { AgentMaterial } from "./ReviewAgent";
 import { reviewWords } from "./words";
 
-export function PipelineCard({ pipeline, status, show }: { pipeline: CardPipeline; status?: string; show: () => void }) {
+export function PipelineCard({ pipeline, status, show, ask }: { pipeline: CardPipeline; status?: string; show: () => void; ask: (material: AgentMaterial) => void }) {
   const words = reviewWords("GitLab");
+  const failed = runStatus(status || pipeline.status).tone === "failed";
   const age = pipeline.updatedAt && relativeTime(pipeline.updatedAt, Date.now(), "en");
   return (
     <div className="gl-summary-row gl-pipeline-card">
@@ -46,6 +48,20 @@ export function PipelineCard({ pipeline, status, show }: { pipeline: CardPipelin
             );
           })}
         </span>
+      )}
+      {failed && (
+        <Button
+          size="xs"
+          variant="ghost-muted"
+          onClick={() => ask({
+            label: words.runNumber(String(pipeline.id)),
+            context: [words.runNumber(String(pipeline.id)), pipeline.webUrl, pipeline.sha, ...pipeline.stages.map((stage) => stage.name + ": " + stage.status)].join("\n"),
+            prompt: msg("Find out why this pipeline failed and suggest a fix."),
+          })}
+        >
+          <Sparkles />
+          {msg("Fix with agent")}
+        </Button>
       )}
       {!!pipeline.artifacts.length && (
         <DropdownMenu>

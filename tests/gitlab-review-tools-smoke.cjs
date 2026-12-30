@@ -158,7 +158,7 @@ async function smoke() {
           reviewers: [],
           checks: [],
         });
-      if (op === "/pipelines") return json({ pipelines: [], hasMore: false });
+      if (op === "/pipelines") return json({ pipelines: [{ id: 5, sha, status: "success", ref: row.branch }], hasMore: false });
       if (op === "/commits")
         return json({
           commits: [
@@ -168,9 +168,8 @@ async function smoke() {
               date: row.updated,
               login: "alex",
               message: "Implement switching\n\nRestore keyboard focus and test activation.",
-              parents: [base],
             },
-            { sha: base, author: "Developer", date: row.updated, message: "Fix title", parents: [start] },
+            { sha: base, author: "Developer", date: row.updated, message: "Fix title" },
           ],
         });
       if (op === "/options")
@@ -179,7 +178,7 @@ async function smoke() {
             ? [{ name: "stable" }, { name: "main" }]
             : [{ id: 77, name: "Release 1" }],
         );
-      if (op === "/diff") return json(files);
+      if (op === "/diff") return json(data.commitSha ? [{ path: "src/focus.ts", old: "src/focus.ts", status: "modified", patch: "@@ -1 +1 @@\n-blur();\n+focus();" }] : files);
       if (op === "/file") return json("@@ -1 +1 @@\n-print(42)\n+print(21)");
       if (op === "/merge") {
         writes.push(data);
@@ -208,23 +207,42 @@ async function smoke() {
       return route.fulfill({ status: 404 });
     });
     const button = (name, root = page) => root.getByRole("button", { name, exact: true });
+    const chooseAction = async (name) => {
+      await page.locator(".review-bar").getByRole("button", { name: "More actions", exact: true }).click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    const actionCount = async (name) => {
+      await page.locator(".review-bar").getByRole("button", { name: "More actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Copy link", exact: true }).waitFor();
+      const count = await page.getByRole("menuitem", { name, exact: true }).count();
+      await page.keyboard.press("Escape");
+      await page.getByRole("menu").waitFor({ state: "detached" });
+      return count;
+    };
+    const written = async (draft) => {
+      for (let i = 0; i < 100 && writes.at(-1)?.mergeEdit?.draft !== draft; i++) await page.waitForTimeout(50);
+      assert.equal(writes.at(-1).mergeEdit.draft, draft);
+      await page.locator(".review-bar [aria-busy]").waitFor({ state: "detached" });
+    };
     const tab = (name) => page.locator(".review-tabs button").filter({ hasText: name }).click();
     const modal = page.getByRole("dialog");
     await page.goto(preview.url + "/#screen=tasks&source=GitLab");
     await page.locator(".gl-table-title").first().click();
-    await button("Mark as draft").click();
-    await button("Mark as ready").waitFor();
+    await chooseAction("Mark as draft");
+    await written(true);
+    assert.equal(await actionCount("Mark as ready"), 1);
     assert.equal(writes.at(-1).mergeEdit.draft, true);
     await shot("draft");
-    await button("Mark as ready").click();
-    await button("Mark as draft").waitFor();
+    await chooseAction("Mark as ready");
+    await written(false);
+    assert.equal(await actionCount("Mark as draft"), 1);
     assert.equal(writes.at(-1).mergeEdit.draft, false);
-    await button("Edit merge request").click();
-    await modal.getByLabel("Title", { exact: true }).fill("Make the switcher accessible");
+    await chooseAction("Edit merge request");
+    await modal.getByRole("textbox", { name: /^Title/ }).fill("Make the switcher accessible");
     await modal.getByLabel("Description", { exact: true }).fill("Updated summary");
-    await button("Target branch", modal).click();
+    await modal.getByRole("button", { name: /^Target branch: / }).click();
     await page.getByRole("option", { name: "stable", exact: true }).click();
-    await button("Milestone", modal).click();
+    await modal.getByRole("button", { name: /^Milestone: / }).click();
     await page.getByRole("option", { name: "Release 1" }).click();
     for (const name of [
       "Squash commits when merging",
@@ -232,6 +250,19 @@ async function smoke() {
       "Limit comments to project members",
     ])
       await modal.getByRole("checkbox", { name }).click();
+    await modal.getByRole("button", { name: "Merge after", exact: true }).click();
+    const calendar = page.getByRole("dialog", { name: "Merge after", exact: true });
+    await calendar.locator('[role="gridcell"] button:focus').waitFor();
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("Home");
+    const day = await page.evaluate(() => document.activeElement.getAttribute("aria-label"));
+    await page.keyboard.press("Enter");
+    const time = calendar.getByRole("textbox", { name: "Time" });
+    await time.fill("18:45");
+    await shot("calendar");
+    await time.press("Enter");
+    await calendar.waitFor({ state: "detached" });
+    const mergeAfter = new Date(day + " 18:45").toISOString();
     await shot("settings");
     await button("Save changes", modal).click();
     await modal.waitFor({ state: "detached" });
@@ -239,6 +270,7 @@ async function smoke() {
     assert.deepEqual(Object.keys(writes.at(-1).mergeEdit).sort(), [
       "description",
       "discussionLocked",
+      "mergeAfter",
       "milestoneId",
       "removeSourceBranch",
       "squash",
@@ -247,16 +279,25 @@ async function smoke() {
       "updated",
     ]);
     assert.equal(writes.at(-1).mergeEdit.milestoneId, 77);
+    assert.equal(writes.at(-1).mergeEdit.mergeAfter, mergeAfter);
     await tab("Commits");
     const commits = page.locator(".review-commits");
-    await commits.getByText("Implement switching").click();
-    await commits.getByText("Restore keyboard focus and test activation.").waitFor();
-    await commits.getByText("Fix title").click();
-    assert.equal(await commits.locator("details[open]").count(), 2);
+    await commits.getByRole("heading", { name: /^[A-Z][a-z]{2} \d{1,2}, \d{4}$/ }).waitFor();
+    assert.equal(await commits.getByText("Restore keyboard focus and test activation.").count(), 0);
+    await commits.getByRole("img", { name: "Passed" }).or(commits.getByLabel("Passed")).first().waitFor();
     await commits.locator(".gl-avatar img").evaluate((image) => image.decode());
     assert.ok(await commits.locator(".gl-avatar img").evaluate((image) => image.naturalWidth > 0));
     assert.deepEqual(await commits.locator(".gl-avatar").allTextContents(), ["", "DE"]);
     await shot("commits");
+    await commits.getByRole("button", { name: "Implement switching" }).click();
+    const commit = page.getByRole("region", { name: "Commit " + sha.slice(0, 8) });
+    await commit.getByText("Restore keyboard focus and test activation.").waitFor();
+    await commit.locator('[data-line="1"]').getByText("focus();").waitFor();
+    assert.equal(await commit.getByRole("button", { name: /Comment on line/ }).count(), 0);
+    await shot("commit");
+    await page.keyboard.press("Escape");
+    await commit.waitFor({ state: "detached" });
+    assert.ok(await commits.getByText("Fix title").isVisible(), "Escape returns to the commit list");
     const began = Date.now();
     await tab("Changes");
     const code = page.locator(".review-file .review-code");
@@ -264,9 +305,10 @@ async function smoke() {
     const ready = Date.now() - began;
     const heights = new Set();
     let maxRows = 0;
+    const show = (line) => code.evaluate((el, top) => (el.scrollTop = top), Math.max(0, 62 + (line - 1) * 20 - 100));
     for (const fraction of [0, 0.5, 1, 0.19, 0.87, 1]) {
       const line = fraction === 1 ? lines : Math.round(fraction * lines) + 1;
-      await code.evaluate((el, f) => (el.scrollTop = el.scrollHeight * f), fraction);
+      await show(line);
       await code
         .locator('[data-line="' + line + '"] .shiki-tok')
         .first()
@@ -280,14 +322,22 @@ async function smoke() {
     }
     assert.equal(heights.size, 1);
     assert.ok(maxRows < 100);
-    assert.equal(await code.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight), 0);
+    await code.locator(".review-file-sticky").getByText("records.ts").waitFor();
     await shot("large-end");
     await button("Comment on line " + lines).click();
     const comment = page.getByRole("textbox", { name: "Line comment" });
     await comment.fill("Last line comment");
-    await button("Next file").click();
+    const goFile = (path) => page.locator('.review-files [data-path="' + path + '"]').click();
+    const filter = page.getByRole("textbox", { name: "Filter files" });
+    await filter.fill("new.go");
+    await goFile("src/new.go");
     await code.locator('[data-kind="del"] .shiki-tok').first().waitFor();
-    await button("Previous file").click();
+    await filter.fill("");
+    await page.locator(".review-files > .scrollbar-sleek").evaluate((el) => (el.scrollTop = 0));
+    await goFile(large);
+    await button("Next file").click();
+    await code.locator(".review-file-header").getByText("src/lib/part-0.ts").first().waitFor();
+    await show(lines);
     assert.equal(await comment.inputValue(), "Last line comment");
     await button("Add comment").click();
     await comment.waitFor({ state: "hidden" });
@@ -298,7 +348,8 @@ async function smoke() {
       newPath: large,
       newLine: lines,
     });
-    await button("Next file").click();
+    await filter.fill("src/new.go");
+    await goFile("src/new.go");
     for (const [kind, position] of [
       ["del", { oldLine: 4 }],
       ["add", { newLine: 8 }],
@@ -308,6 +359,7 @@ async function smoke() {
       await line.hover();
       await line.getByRole("button").click();
       await comment.fill("Check " + kind);
+      await page.locator(".review-diff-toolbar").getByText("1 / 1", { exact: true }).waitFor();
       if (kind === "context") await shot("comment");
       await button("Add comment").click();
       await comment.waitFor({ state: "hidden" });
@@ -319,27 +371,52 @@ async function smoke() {
         ...position,
       });
     }
-    await button("Next file").click();
+    await filter.fill("collapsed.py");
+    await goFile("src/collapsed.py");
     await button("Load full diff").click();
     await code.locator(".shiki-tok").first().waitFor();
-    const tree = page.locator(".review-files .scrollbar-sleek");
-    await tree.evaluate((el) => (el.scrollTop = el.scrollHeight));
-    await tree.getByText("src/lib/part-1199.ts", { exact: true }).click();
-    await code.locator(".shiki-tok").first().waitFor();
+    await filter.fill("");
+    const tree = page.locator(".review-files > .scrollbar-sleek");
+    await tree.evaluate((el) => (el.scrollTop = 24 * 1190));
+    await goFile("src/lib/part-1199.ts");
+    await code.locator(".review-file-header").getByText("part-1199.ts").first().waitFor();
+    await button("Collapse src/lib/part-1199.ts").first().click();
+    await button("Expand src/lib/part-1199.ts").first().waitFor();
     await tab("Overview");
     await page.getByRole("button", { name: /records.ts:48107/ }).click();
     await code.locator('[data-target][data-line="48107"] .shiki-tok').first().waitFor();
-    assert.equal(await code.evaluate((el) => el.scrollLeft), 0);
-    await button("Show discussion").click();
-    await page.getByText("Look here", { exact: true }).first().waitFor();
+    await code.locator(".review-thread").getByText("Look here", { exact: true }).waitFor();
+    await shot("thread");
+    row.title = "18.0.x/APP-10410: a numeric field with a list of allowed values in an object makes the application login respond with an unexpected server error";
+    await chooseAction("Refresh");
+    await page.locator(".review-bar h2").getByText(row.title).waitFor();
+    const bars = () => page.locator(".review-detail").evaluate((root) => [".review-bar", ".review-bar h2", ".review-bar .gl-review-actions", ".review-tabs", ".review-tabs [data-slot=toggle-group-item]:last-child"].map((selector) => {
+      const { x, y, width, height } = root.querySelector(selector).getBoundingClientRect();
+      return [x, y, width, height].map(Math.round);
+    }));
+    for (const width of [1490, 1000]) {
+      await page.setViewportSize({ width, height: 920 });
+      await tab("Overview");
+      await page.waitForTimeout(150);
+      const steady = await bars();
+      assert.equal(steady[0][3], 44);
+      for (const name of ["Commits", "Pipelines", "Changes", "Overview"]) {
+        await tab(name);
+        await page.waitForTimeout(80);
+        assert.deepEqual(await bars(), steady, name + " moves the header at " + width);
+      }
+      await shot("header-" + width);
+    }
+    await page.setViewportSize({ width: 1490, height: 920 });
+    await tab("Overview");
     assert.equal(writes.length, 7);
     for (const event of ["close", "reopen"]) {
-      await button("Edit merge request").click();
+      await chooseAction("Edit merge request");
       await modal.getByRole("checkbox", { name: new RegExp(event + " this merge request", "i") }).click();
       await button("Save and " + event, modal).click();
       await modal.waitFor({ state: "detached" });
       assert.equal(writes.at(-1).mergeEdit.stateEvent, event);
-      assert.equal(await button("Mark as draft").count(), event === "close" ? 0 : 1);
+      assert.equal(await actionCount("Mark as draft"), event === "close" ? 0 : 1);
     }
     await button("Squash and merge").click();
     const remove = modal.getByRole("checkbox", { name: "Delete source branch when merged" });

@@ -6,17 +6,22 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../../../share
 import { Button } from "../../../shared/ui/button";
 import { Field } from "../../../shared/ui/field";
 import { Input } from "../../../shared/ui/input";
+import { RefreshButton } from "../../../shared/ui/refresh-icon";
 import { SelectField } from "../../../shared/ui/select";
 import { msg } from "../../../shared/i18n/use-translate";
 import { TaskDescription } from "../TaskDescription";
 import { jiraApi } from "./api";
-import { allowedValueOptions } from "./helpers";
+import { allowedValueOptions, loadJiraState, saveJiraState } from "./helpers";
+import { startingProject } from "./jira-scope";
+import { JiraProjectField } from "./JiraProjectField";
+import { errorText } from "./issue-data";
 import type { JiraCreateField, JiraProject } from "./types";
 
 interface JiraCreateIssueDialogProps {
   open: boolean;
+  siteId: string;
   projects: JiraProject[];
-  defaultProjectKey?: string;
+  wanted: string[];
   onClose: () => void;
   onCreated: (key?: string) => void;
 }
@@ -32,26 +37,37 @@ const STANDARD_FIELDS = new Set([
   "reporter",
 ]);
 
-function projectIdentity(project: JiraProject) {
-  return JSON.stringify([project.siteId, project.id]);
-}
-
 export function JiraCreateIssueDialog({
   open,
+  siteId,
   projects,
-  defaultProjectKey,
+  wanted,
   onClose,
   onCreated,
 }: JiraCreateIssueDialogProps) {
+  const creatable = useQuery({
+    queryKey: ["jira-create-projects", siteId],
+    enabled: open && !!siteId,
+    staleTime: 10 * 60_000,
+    gcTime: Infinity,
+    retry: false,
+    initialData: () => loadJiraState<string[] | undefined>("creatable", siteId, undefined),
+    initialDataUpdatedAt: 0,
+    queryFn: async ({ signal }) => {
+      const keys = await jiraApi.creatableProjects(siteId, signal);
+      saveJiraState("creatable", siteId, keys);
+      return keys;
+    },
+  });
+  const allowed = creatable.data;
+  const checking = creatable.isFetching && !allowed;
+  const wantedKeys = wanted.join();
   const defaultProject = useMemo(
-    () =>
-      projects.find((p) => p.key === defaultProjectKey) ??
-      projects[0] ??
-      null,
-    [projects, defaultProjectKey],
+    () => (checking ? null : startingProject(projects, allowed, wantedKeys.split(","))),
+    [projects, allowed, checking, wantedKeys],
   );
 
-  const [projectId, setProjectId] = useState(defaultProject ? projectIdentity(defaultProject) : "");
+  const [picked, setPicked] = useState<JiraProject | null>(null);
   const [issueTypeId, setIssueTypeId] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -63,25 +79,23 @@ export function JiraCreateIssueDialog({
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (open && defaultProject) {
-      setProjectId(projectIdentity(defaultProject));
+    if (open) {
+      setPicked(null);
       setIssueTypeId("");
       setCustomValues({});
       setPriorityId("");
       setAssigneeAccountId("");
       setError("");
     }
-  }, [open, defaultProject]);
+  }, [open]);
 
-  const selectedProject = useMemo(
-    () => projects.find((p) => projectIdentity(p) === projectId) ?? defaultProject,
-    [projects, projectId, defaultProject],
-  );
+  const selectedProject = picked ?? defaultProject;
 
   const issueTypesQuery = useQuery({
     queryKey: ["jira-issue-types", selectedProject?.siteId ?? "", selectedProject?.id ?? ""],
     enabled: open && Boolean(selectedProject?.id),
     staleTime: 60_000,
+    retry: false,
     queryFn: ({ signal }) =>
       jiraApi.listIssueTypes(selectedProject!.id, selectedProject?.siteId, signal),
   });
@@ -108,6 +122,7 @@ export function JiraCreateIssueDialog({
     ],
     enabled: open && Boolean(selectedProject?.id) && Boolean(issueTypeId),
     staleTime: 60_000,
+    retry: false,
     queryFn: ({ signal }) =>
       jiraApi.listCreateFields(selectedProject!.id, issueTypeId, selectedProject?.siteId, signal),
   });
@@ -189,10 +204,10 @@ export function JiraCreateIssueDialog({
         userFieldKeys: userFieldKeys.length > 0 ? userFieldKeys : undefined,
       });
       if (!res.ok) {
-        setError(res.error || msg("Failed to create issue"));
+        setError(res.error ? msg(res.error) : msg("Failed to create issue"));
         return;
       }
-      toast.success(res.key ? `${msg("Created")} ${res.key}` : msg("Issue created"));
+      toast.success(res.key ? msg("Issue {{key}} created", { key: res.key }) : msg("Issue created"));
       setTitle("");
       setDescription("");
       setLabelsInput("");
@@ -206,6 +221,8 @@ export function JiraCreateIssueDialog({
     }
   }
 
+  const meta = issueTypesQuery.error ? issueTypesQuery : createFieldsQuery;
+  const metaError = meta.error;
   const issueTypes = nonSubtaskTypes.length > 0 ? nonSubtaskTypes : (issueTypesQuery.data ?? []);
 
   return (
@@ -220,22 +237,21 @@ export function JiraCreateIssueDialog({
 
         <div className="grid grid-cols-1 gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <Field label={msg("Project")}>
-              <SelectField
-                className="w-full min-w-0"
-                aria-label={msg("Project")}
-                value={selectedProject ? projectIdentity(selectedProject) : ""}
-                onValueChange={(value) => {
-                  setProjectId(value);
-                  setPriorityId("");
-                  setAssigneeAccountId("");
-                  setError("");
-                  setIssueTypeId("");
-                  setCustomValues({});
-                }}
-                options={projects.map((p) => ({ value: projectIdentity(p), label: [p.key + " — " + p.name, p.siteName].filter(Boolean).join(" · ") }))}
-              />
-            </Field>
+            <JiraProjectField
+              projects={projects}
+              allowed={allowed}
+              checking={creatable.isFetching && !allowed}
+              value={selectedProject}
+              disabled={submitting}
+              onChange={(project) => {
+                setPicked(project);
+                setPriorityId("");
+                setAssigneeAccountId("");
+                setError("");
+                setIssueTypeId("");
+                setCustomValues({});
+              }}
+            />
 
             <Field label={msg("Issue type")}>
               <SelectField
@@ -247,10 +263,25 @@ export function JiraCreateIssueDialog({
                   setCustomValues({});
                 }}
                 disabled={issueTypesQuery.isLoading || issueTypes.length === 0}
-                placeholder={issueTypesQuery.isLoading ? msg("Loading…") : undefined}
+                placeholder={checking || issueTypesQuery.isLoading ? msg("Loading…") : msg("Unavailable")}
                 options={issueTypes.map((t) => ({ value: t.id, label: t.name }))}
               />
             </Field>
+            {metaError ? (
+              <div role="alert" className="col-span-2 flex items-start gap-2 text-xs text-destructive">
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{errorText(metaError)}</span>
+                <RefreshButton
+                  size="xs"
+                  variant="outline"
+                  pending={meta.isFetching}
+                  onRefresh={() => meta.refetch()}
+                >
+                  {msg("Retry")}
+                </RefreshButton>
+              </div>
+            ) : issueTypesQuery.isSuccess && issueTypes.length === 0 && (
+              <p role="status" className="col-span-2 text-xs text-muted-foreground">{msg("Jira returned no issue types for this project.")}</p>
+            )}
           </div>
 
           <Field label={msg("Title")} required>
@@ -337,7 +368,6 @@ export function JiraCreateIssueDialog({
             </div>
           )}
 
-          {(issueTypesQuery.error || createFieldsQuery.error) && <p role="alert" className="text-xs text-destructive">{String(issueTypesQuery.error || createFieldsQuery.error)}</p>}
           {error && (
             <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">
               {error}

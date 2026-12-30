@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -120,6 +122,44 @@ func (a HostedAccount) Request(ctx context.Context, method, path string, fields 
 	return raw, nil
 }
 
+func hostedErrorDetail(raw []byte) string {
+	var body struct{ Message, Error, Errors any }
+	if json.Unmarshal(raw, &body) != nil {
+		return ""
+	}
+	var parts []string
+	var collect func(name string, value any)
+	collect = func(name string, value any) {
+		switch v := value.(type) {
+		case string:
+			if v = strings.TrimSpace(v); v != "" {
+				parts = append(parts, strings.TrimSpace(name+" "+v))
+			}
+		case []any:
+			for _, item := range v {
+				collect(name, item)
+			}
+		case map[string]any:
+			if text, ok := v["message"].(string); ok && text != "" {
+				collect(name, text)
+				return
+			}
+			if field, ok := v["field"].(string); ok {
+				code, _ := v["code"].(string)
+				collect(field, code)
+				return
+			}
+			for _, key := range slices.Sorted(maps.Keys(v)) {
+				collect(key, v[key])
+			}
+		}
+	}
+	for _, value := range []any{body.Message, body.Error, body.Errors} {
+		collect("", value)
+	}
+	return strings.Join(parts, "; ")
+}
+
 func (a HostedAccount) do(req *http.Request, include bool) (*http.Response, error) {
 	client := http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	if a.HTTP != nil {
@@ -134,8 +174,15 @@ func (a HostedAccount) do(req *http.Request, include bool) (*http.Response, erro
 		return nil, errors.New("API rate limit reached")
 	}
 	if res.StatusCode/100 != 2 && !(include && res.StatusCode == http.StatusNotModified) {
+		text := fmt.Sprintf("%s (%s): %s", a.Provider, a.Host, res.Status)
+		if res.StatusCode == http.StatusBadRequest || res.StatusCode == http.StatusConflict || res.StatusCode == http.StatusUnprocessableEntity {
+			raw, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+			if detail := hostedErrorDetail(raw); detail != "" && a.Token != "" {
+				text += ". " + strings.ReplaceAll(detail, a.Token, "***")
+			}
+		}
 		res.Body.Close()
-		return nil, &HostedStatusError{StatusCode: res.StatusCode, text: fmt.Sprintf("%s (%s): %s", a.Provider, a.Host, res.Status)}
+		return nil, &HostedStatusError{StatusCode: res.StatusCode, text: text}
 	}
 	return res, nil
 }

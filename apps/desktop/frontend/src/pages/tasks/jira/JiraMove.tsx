@@ -11,7 +11,8 @@ import { jiraApi } from "./api";
 import { needsTransitionForm } from "./helpers";
 import { patchIssue, rankIssue, refreshIssue, refreshWorklogs, type JiraIssueTarget } from "./issue-data";
 import { JiraField, empty } from "./JiraFields";
-import { isoDate, parseDuration } from "./time";
+import { parseDuration } from "./time";
+import { isoDate } from "../../../shared/lib/calendar";
 import type { JiraIssue, JiraTransition } from "./types";
 
 type Pending = { issue: JiraIssue; choices: JiraTransition[] };

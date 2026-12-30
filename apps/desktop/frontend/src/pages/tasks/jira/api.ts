@@ -109,9 +109,6 @@ export const jiraApi = {
       statuses?: string[];
       currentSprint?: boolean;
       cursors: Record<string,string>;
-      boardId?: number;
-      sprintId?: number;
-      blocked?: boolean;
     },
     signal?: AbortSignal,
   ) => jiraCall<JiraIssue[] | {issues: JiraIssue[]; next: Record<string,string>}>("jira/issues", params, signal),
@@ -147,6 +144,9 @@ export const jiraApi = {
   listIssueTypes: (projectId: string, siteId?: string, signal?: AbortSignal) =>
     jiraCall<JiraIssueType[]>("jira/issue-types", { projectId, siteId: siteId ?? "" }, signal),
 
+  creatableProjects: (siteId: string, signal?: AbortSignal) =>
+    jiraCall<string[]>("jira/create-projects", { siteId }, signal),
+
   listCreateFields: (projectId: string, issueTypeId: string, siteId?: string, signal?: AbortSignal) =>
     jiraCall<JiraCreateField[]>(
       "jira/create-fields",
@@ -154,10 +154,10 @@ export const jiraApi = {
       signal,
     ),
 
-  getProjectStatusOrder: (projectKey: string, siteId?: string, signal?: AbortSignal, boardId?: number) =>
+  getProjectStatusOrder: (projectKey: string, siteId?: string, signal?: AbortSignal) =>
     jiraCall<JiraProjectStatusOrder>(
       "jira/status-order",
-      { projectKey, boardId, siteId: siteId ?? "" },
+      { projectKey, siteId: siteId ?? "" },
       signal,
     ),
 };

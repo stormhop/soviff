@@ -18,6 +18,16 @@ async function run() {
       status: { id: "active", name: "In progress", categoryKey: "indeterminate" },
       createdAt: "2026-12-01", updatedAt: "2026-12-01",
     };
+    const linked = (number, title, status, parent, type = { id: "sub", name: "Sub-task", subtask: true }) => ({
+      ...issue, key: "ATL-" + number, id: String(number), title, url: "https://jira.example.test/browse/ATL-" + number, labels: [],
+      issueType: type, status: { id: status, name: status, categoryKey: status === "Done" ? "done" : "indeterminate" }, parent: parent && { key: parent, title: "" },
+    });
+    const subtasks = [
+      linked(44, "Validate the cursor", "Code review", "ATL-42"),
+      linked(45, "Write API docs", "Done", "ATL-42"),
+      linked(47, "Cover empty pages", "Done", "ATL-46"),
+    ];
+    const listed = [issue, subtasks[0], linked(46, "Show result counts", "In progress", "", issue.issueType)];
     const comments = [];
     await connectSpaces(preview.url, { Jira: "test" });
     await page.route("**/api/integrations/jira/status", (route) => route.fulfill({
@@ -39,8 +49,11 @@ async function run() {
         comments.push({ id: "reply", body: route.request().postDataJSON().jira.body, user: { displayName: "Storm" }, createdAt: issue.updatedAt });
         return route.fulfill({ json: { ok: true } });
       }
+      const query = method === "issues" ? JSON.stringify(route.request().postDataJSON()) : "";
+      if (query.includes("parent in (")) return route.fulfill({ json: { issues: subtasks, next: {} } });
+      if (query.includes("nothing-nested")) return route.fulfill({ json: [subtasks[0]] });
       const responses = {
-        projects: [project], issues: [issue], issue, comments, worklogs: { worklogs: [], hoursPerDay: 8 },
+        projects: [project], issues: listed, issue, comments, worklogs: { worklogs: [], hoursPerDay: 8 },
         users: Array.from({ length: 15 }, (_, i) => ({ accountId: "user-" + i, displayName: "User " + i })),
         transitions: [{
           id: "review", name: "Send for review", to: { id: "review", name: "Review" },
@@ -105,6 +118,30 @@ async function run() {
     await page.getByText("List", { exact: true }).click();
     const row = page.getByRole("button").filter({ has: page.getByRole("heading", { name: issue.title }) }).first();
     await row.getByRole("img", { name: "Working", exact: true }).waitFor();
+    const rows = () => page.locator("[data-issue-key]").evaluateAll((items) => items.map((item) => item.dataset.issueKey + ":" + item.dataset.depth));
+    const until = async (expected) => {
+      await page.waitForFunction((want) => [...document.querySelectorAll("[data-issue-key]")].map((item) => item.dataset.issueKey + ":" + item.dataset.depth).join() === want, expected.join());
+      assert.deepEqual(await rows(), expected);
+    };
+    await until(["ATL-42:0", "ATL-44:1", "ATL-45:1", "ATL-46:0"]);
+    await page.getByRole("button", { name: "Show subtasks of ATL-46", exact: true }).click();
+    await until(["ATL-42:0", "ATL-44:1", "ATL-45:1", "ATL-46:0", "ATL-47:1"]);
+    for (const [name, width] of [["wide", 1440], ["narrow", 760]]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (process.env.REVIEW_SCREENSHOTS) {
+        await require("node:fs/promises").mkdir(process.env.REVIEW_SCREENSHOTS, { recursive: true });
+        await page.screenshot({ path: require("node:path").join(process.env.REVIEW_SCREENSHOTS, "jira-tree-" + name + ".png"), animations: "disabled" });
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("button", { name: "Hide subtasks of ATL-42", exact: true }).press("Enter");
+    await until(["ATL-42:0", "ATL-46:0", "ATL-47:1"]);
+    assert.equal(await panel.count(), 0, "expanding must not open the issue");
+    await page.getByLabel("Search Jira issues").fill("nothing-nested");
+    await until(["ATL-44:0"]);
+    assert.equal(await page.locator("[data-issue-key] button[aria-expanded][aria-label*='subtasks']").count(), 0);
+    await page.getByLabel("Search Jira issues").fill("");
+    await until(["ATL-42:0", "ATL-46:0", "ATL-47:1"]);
     await row.click();
     const assertGutter = async (container) => {
       const geometry = await container.evaluate((el) => {

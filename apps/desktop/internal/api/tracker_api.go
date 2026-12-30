@@ -41,22 +41,6 @@ func trackerRoute(ctx context.Context, route string, r Request) (any, error) {
 			rows[i].ProjectID = provider
 		}
 		return rows, err
-	case "hosted/options":
-		return j.Options(ctx, r.EntityID, r.ID)
-	case "hosted/create-issue":
-		fields := r.TrackerFields
-		if fields == nil {
-			return nil, errors.New("Choose the required issue fields")
-		}
-		fields["summary"] = r.Title
-		if r.Text != "" {
-			if account.AuthType == "server" {
-				fields["description"] = r.Text
-			} else {
-				fields["description"] = map[string]any{"type": "doc", "version": 1, "content": []any{map[string]any{"type": "paragraph", "content": []any{map[string]string{"type": "text", "text": r.Text}}}}}
-			}
-		}
-		return j.Create(ctx, fields)
 	}
 	return nil, errors.New("Unknown task operation")
 }

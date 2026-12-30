@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, MessagesSquare } from "lucide-react";
 import { msg } from "../../../shared/i18n/english";
 import { SelectField } from "../../../shared/ui/select";
@@ -11,6 +11,8 @@ import { TaskIconButton } from "../TaskMarkdown";
 import { PullEventRow } from "./PullConversation";
 import type { PullEvent } from "./review-actions";
 import type { DiscussionTarget } from "./review-links";
+
+const batch = 15;
 
 type Activity = "all" | "open" | "resolved" | "comments";
 
@@ -65,6 +67,11 @@ export function ReviewActivity({
   ];
   if (events?.length) timeline.sort((a, b) => a.at.localeCompare(b.at));
   if (latest) timeline.reverse();
+  const [ready, setReady] = useState(batch);
+  const rest = timeline.length > ready;
+  useEffect(() => {
+    if (rest) startTransition(() => setReady((count) => count + batch));
+  }, [rest, ready]);
   const visible = comments.filter((thread) => inActivity(thread, mode));
   function next(direction: number) {
     const open = Array.from(list.current?.querySelectorAll<HTMLElement>("[data-open-thread]:not([hidden])") ?? []);
@@ -78,7 +85,7 @@ export function ReviewActivity({
     anchor.current = target;
   }
   return (
-    <div className="gl-activity" ref={list}>
+    <div className="gl-activity" data-provider={request.provider} ref={list}>
       <div className="gl-activity-bar">
         <h3>
           {msg("Activity")}
@@ -119,7 +126,7 @@ export function ReviewActivity({
       {!visible.length && mode !== "all" && (
         <p className="py-4 text-xs text-muted-foreground">{msg("No matching discussions")}</p>
       )}
-      {timeline.map((entry, i) => {
+      {timeline.slice(0, ready).map((entry, i) => {
         if ("event" in entry)
           return mode === "all" && <PullEventRow key={"event-" + i} event={entry.event} commits={commits} />;
         const { thread } = entry;
@@ -139,7 +146,7 @@ export function ReviewActivity({
           />
         );
       })}
-      {children}
+      {!rest && children}
       <ReviewComment request={request} url={task.url} />
     </div>
   );

@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import tailwindcss from "@tailwindcss/vite";
+import { speechAssets } from "./scripts/speech-assets.ts";
 import { slowHasSelectors } from "./scripts/slow-has-selectors.ts";
 
 const chunkBudget = 500_000;
@@ -102,7 +103,7 @@ function monacoDiff() {
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), pdfSelectionLifetime(), monacoDiff(), checkChunkBudget(), checkHasSelectors()],
+  plugins: [speechAssets(), tailwindcss(), pdfSelectionLifetime(), monacoDiff(), checkChunkBudget(), checkHasSelectors()],
   optimizeDeps: {
     rolldownOptions: { plugins: [monacoDiff()] },
     entries: [
@@ -166,7 +167,7 @@ export default defineConfig({
       output: {
         strictExecutionOrder: true,
         codeSplitting: {
-          maxSize: 900_000,
+          maxSize: 860_000,
           includeDependenciesRecursively: false,
           groups: [
             { name: "workspace-sidebar", priority: 1, test: /[\\/]widgets[\\/]sidebar[\\/]/ },

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/stormhop/soviff/apps/desktop/internal/github"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"net/url"
@@ -252,30 +251,4 @@ func Comments(ctx context.Context, dir, repo, kind string, n int) (any, error) {
 		out = append(out, map[string]any{"id": v.ID, "body": v.Body, "created_at": v.Created, "user": map[string]string{"login": v.Author.Username}})
 	}
 	return out, nil
-}
-func Create(ctx context.Context, dir, repo, title, body, base, head string, draft bool, labels []string) (string, error) {
-	resource := "issues"
-	args := []string{"-f", "title=" + title, "-f", "description=" + body}
-	if head != "" {
-		resource = "merge_requests"
-		if draft {
-			args[1] = "title=Draft: " + title
-		}
-		args = append(args, "-f", "source_branch="+head, "-f", "target_branch="+base)
-	}
-	if len(labels) > 0 {
-		args = append(args, "-f", "labels="+strings.Join(labels, ","))
-	}
-	data, err := run(ctx, dir, append([]string{"api", "-X", "POST", endpoint(repo) + resource}, args...)...)
-	if err != nil {
-		return "", err
-	}
-	var i item
-	if err = json.Unmarshal(data, &i); err != nil {
-		return "", err
-	}
-	if i.URL == "" {
-		return "", fmt.Errorf("GitLab returned no item URL")
-	}
-	return i.URL, nil
 }

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-export function useEscapeBack(onBack?: () => void) {
+export function useEscapeBack(onBack?: () => void, first = false) {
   useEffect(() => {
     if (!onBack) return;
     function close(e: KeyboardEvent) {
@@ -15,9 +15,10 @@ export function useEscapeBack(onBack?: () => void) {
         e.target.closest("input, textarea, [contenteditable=true], .task-agent-panel")
       )
         return;
+      if (first) e.preventDefault();
       onBack?.();
     }
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [onBack]);
+    window.addEventListener("keydown", close, first);
+    return () => window.removeEventListener("keydown", close, first);
+  }, [onBack, first]);
 }

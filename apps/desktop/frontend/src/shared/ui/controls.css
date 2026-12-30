@@ -146,11 +146,15 @@
   background: color-mix(in srgb, var(--callout-important) 12%, transparent);
 }
 .hk-window .attach-chip {
-  @apply inline-flex items-center gap-1.5 h-6 bg-accent text-muted-foreground;
-  padding: 0 4px 0 8px;
+  @apply inline-flex max-w-full min-h-6 items-center gap-1.5 px-2 py-1 bg-accent text-muted-foreground;
   border-radius: var(--radius-md);
   box-shadow: inset 0 0 0 1px var(--border);
   font-size: var(--text-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.hk-window .attach-chip > svg {
+  flex-shrink: 0;
 }
 .hk-window .attach-chip .ib {
   @apply w-4.5 h-4.5;

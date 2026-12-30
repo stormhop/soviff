@@ -214,15 +214,15 @@ async function smoke() {
     assert.ok(images.some((i) => i.user === "bob" && i.path === "" && !i.repo && i.jiraSiteId === "server:demo"));
     const tabs = '.gl-state-tabs [data-slot="toggle-group-item"]';
     const initial = await rects(tabs);
-    const heading = el(".gl-titlebar h2");
+    const heading = el(".gl-state-tabs");
     assert.ok(
       await heading.evaluate((n) => {
         const style = getComputedStyle(n);
-        return style.whiteSpace === "nowrap" && n.offsetHeight <= Math.ceil(parseFloat(style.lineHeight));
+        return n.offsetHeight === 36 && n.scrollWidth <= n.clientWidth + 1 && style.display === "flex";
       }),
-      "The queue heading occupies a single line",
+      "The queue toolbar occupies a single line",
     );
-    const columns = await rects(".gl-table-header [role=columnheader]");
+    const columns = await rects(".gl-toolbar, .gl-search, .gl-titlebar");
     const contentWidth = (selector) =>
       el(selector)
         .first()
@@ -240,7 +240,7 @@ async function smoke() {
     assert.deepEqual(await rects(tabs), initial);
     await stableScroll(".gl-scroll");
     assert.equal(await contentWidth(".gl-scroll"), queueWidth);
-    assert.deepEqual(await rects(".gl-table-header [role=columnheader]"), columns);
+    assert.deepEqual(await rects(".gl-toolbar, .gl-search, .gl-titlebar"), columns);
     const queue = el(".gl-scroll");
     await queue.evaluate((n) => {
       n.scrollTop = Math.floor(n.scrollHeight * 0.57);

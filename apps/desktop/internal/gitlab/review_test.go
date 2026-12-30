@@ -20,6 +20,8 @@ func TestInboxApprovalsCheckRevisionPermissionsAndPreserveParticipants(t *testin
 			fmt.Fprintf(w, `{"iid":12,"title":"Fix the table","description":"Example","state":"opened","source_branch":"feat","target_branch":"main","sha":%q,"author":{"username":"alice","name":"Alice","avatar_url":"/uploads/user/avatar/1/avatar.jpg"},"assignees":[{"username":"alice","name":"Alice"}],"reviewers":[{"username":"sam","avatar_url":"/uploads/user/avatar/2/avatar.png"}],"head_pipeline":{"id":21,"status":"failed"},"web_url":"https://%s/team/service/-/merge_requests/12"}`, sha, r.Host)
 		case "GET " + base + "/discussions":
 			fmt.Fprint(w, `[{"id":"one","individual_note":true,"notes":[{"id":42,"body":"Please review","author":{"username":"alice"}}]}]`)
+		case "POST /api/graphql":
+			fmt.Fprint(w, `{"errors":[{"message":"Unavailable"}]}`)
 		case "GET " + base + "/approvals":
 			if forbid.Load() {
 				http.Error(w, "Forbidden", http.StatusForbidden)

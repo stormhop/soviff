@@ -131,30 +131,6 @@ async function smoke() {
     });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.addInitScript(() => {
-      class DeterministicSpeechRecognition {
-        start() {
-          window.__lastSpeechRecognition = this;
-          this.onstart?.();
-        }
-        stop() {
-          this.onend?.();
-        }
-        abort() {
-          this.onend?.();
-        }
-        emit(transcript) {
-          this.onresult?.({
-            resultIndex: 0,
-            results: [{ 0: { transcript }, length: 1, isFinal: true }],
-          });
-        }
-        fail(error) {
-          this.onerror?.({ error });
-        }
-      }
-      window.SpeechRecognition = DeterministicSpeechRecognition;
-    });
     await page.goto(
       preview.url + "/#screen=workspaces&ws=" + w.id + "&tab=chat:" + thread.id
     );
@@ -210,44 +186,21 @@ async function smoke() {
     await railFilter.press("Enter");
     await page.locator("[data-native-chat-scroll]").getByText("Inspect release item 1899", { exact: true }).waitFor();
     const composer = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
-    const dictationRequests = [];
-    page.on("request", request => {
-      if (request.url().endsWith("/api/thread/send")) dictationRequests.push(request);
-    });
-    await composer.fill("hello world");
-    await composer.evaluate(element => {
-      const text = element.querySelector("p")?.firstChild;
-      const range = document.createRange();
-      range.setStart(text, 5);
-      range.collapse(true);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-    });
-    await page.getByRole("button", { name: "Start dictation" }).click();
-    await page.evaluate(() => window.__lastSpeechRecognition.emit("from voice"));
-    assert.equal(await composer.innerText(), "hello from voice world");
-    assert.equal(await page.getByRole("button", { name: "Stop dictation" }).getAttribute("aria-pressed"), "true");
-    assert.equal(dictationRequests.length, 0);
-    await page.getByRole("button", { name: "Stop dictation" }).click();
-    await composer.fill("");
-    await page.getByRole("button", { name: "Start dictation" }).click();
-    await page.evaluate(() => window.__lastSpeechRecognition.fail("not-allowed"));
-    await page.getByText("Microphone access was denied.", { exact: false }).waitFor();
     await page.evaluate(() => {
-      window.SpeechRecognition = undefined;
-      window.webkitSpeechRecognition = undefined;
-      Object.defineProperty(navigator, "platform", { configurable: true, value: "Linux x86_64" });
-      Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Linux browser" });
+      MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
     });
+    const microphone = page.getByRole("button", { name: "Voice input", exact: true });
+    await composer.fill("hello world");
+    await microphone.click();
+    await page.getByText("Microphone access was denied.", { exact: false }).waitFor();
+    assert.equal(await composer.innerText(), "hello world");
+    await page.evaluate(() => { window.AudioWorkletNode = undefined; });
     await composer.fill("unsupported speech");
-    const unavailableDictation = page.getByRole("button", { name: "Start dictation" });
-    await unavailableDictation.waitFor();
-    assert.equal(await unavailableDictation.isDisabled(), true);
-    const unavailable = "Dictation is unavailable in this browser";
-    assert.equal(await unavailableDictation.getAttribute("aria-description"), unavailable);
+    await page.waitForFunction(() => document.querySelector("[data-voice-input]:disabled"));
+    const unavailable = "Voice input is unavailable on this computer";
+    assert.equal(await microphone.getAttribute("aria-description"), unavailable);
     await page.mouse.move(8, 8);
-    await unavailableDictation.locator("..").hover();
+    await microphone.locator("..").hover();
     await page.locator('[data-slot="tooltip-content"]').filter({ hasText: unavailable }).waitFor({ timeout: 3500 });
     await composer.fill("");
     await composer.fill("@release");

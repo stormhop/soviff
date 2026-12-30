@@ -28,7 +28,7 @@ import type { AttachedWorkspaceInfo } from "./use-task-workspaces";
 
 function IssueActions({ item, workspace }: { item: Task; workspace: AttachedWorkspaceInfo | null }) {
   return (
-    <div className="flex items-center justify-end gap-1" onClick={(event) => event.stopPropagation()}>
+    <div className="issue-row-actions" onClick={(event) => event.stopPropagation()}>
       <IssueChat task={item} workspace={workspace} />
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
@@ -90,17 +90,8 @@ export function IssueList({
   const item = rows.find((row) => row.url === selected) ?? rows[0];
   const open = (row: Task) => (split ? select(row.url) : show(row));
   return (
-    <div className={split ? "review-split issue-split" : "gl-list"}>
+    <div className={split ? "review-split issue-split" : "gl-list"} data-provider={provider}>
       <div className={split ? "issue-queue" : "gl-table"}>
-        {!split && (
-          <div className="gl-table-row gl-table-header scrollbar-sleek">
-            <span>{msg("Status")}</span>
-            <span>{msg("Title")}</span>
-            <span>{msg("Assignee")}</span>
-            <span>{msg("Updated")}</span>
-            <span />
-          </div>
-        )}
         <RailPageScroll
           ref={setViewport}
           data-task-list-scroll={provider.toLowerCase()}
@@ -113,7 +104,7 @@ export function IssueList({
           )}
           {loading && !rows.length && <SkeletonRows rows={8} detail trailing className="p-3" />}
           {!!rows.length && (
-            <TaskRows list={list} position={restore} rows={rows} viewport={viewport} rowHeight={67} className="issue-rows">
+            <TaskRows list={list} position={restore} rows={rows} viewport={viewport} rowHeight={55} className="issue-rows">
               {(row) => {
                 const workspace = attached(row);
                 return (
@@ -131,7 +122,7 @@ export function IssueList({
                     }}
                   >
                     <span className="flex items-center gap-2">
-                      <IssueState state={row.state} />
+                      <IssueState state={row.state} compact={!split} />
                       {split && (
                         <time className="ml-auto text-xs text-muted-foreground">
                           {formatRelativeDate(row.updated, "en")}
@@ -141,11 +132,6 @@ export function IssueList({
                     <div className="min-w-0">
                       <div className="gl-table-title">{row.title}</div>
                       <div className="gl-subline">
-                        {!split && (
-                          <span className="@min-[600px]/rail-page:hidden">
-                            <IssueState state={row.state} />
-                          </span>
-                        )}
                         <span className="gl-path">
                           {row.repo || repoNameById[row.projectId]} {row.id}
                         </span>
@@ -164,19 +150,16 @@ export function IssueList({
                           </span>
                         )}
                         {row.branch && <code className="truncate">{row.branch}</code>}
-                        {!split && (
-                          <time className="@min-[780px]/rail-page:hidden">{formatRelativeDate(row.updated, "en")}</time>
-                        )}
                       </div>
                     </div>
                     {!split && (
-                      <>
-                        <GitLabPeople item={row} users={row.assignees} />
-                        <time className="text-xs text-muted-foreground" dateTime={row.updated}>
-                          {formatRelativeDate(row.updated, "en")}
-                        </time>
-                        <IssueActions item={row} workspace={workspace} />
-                      </>
+                      <div className="gl-table-results">
+                        <div className="flex items-center justify-end gap-2">
+                          <IssueActions item={row} workspace={workspace} />
+                          {!!row.assignees?.length && <GitLabPeople item={row} users={row.assignees} />}
+                        </div>
+                        <time dateTime={row.updated}>{formatRelativeDate(row.updated, "en")}</time>
+                      </div>
                     )}
                   </div>
                 );

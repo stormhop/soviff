@@ -2,7 +2,7 @@ import { useListTransition } from "../TaskResults";
 import { Input } from "../../../shared/ui/input";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Check, Columns3, ListFilter, Loader2, Star, Trash2, X } from "lucide-react";
+import { Bookmark, Check, Columns3, Loader2, Star, Trash2, X } from "lucide-react";
 import { Button } from "../../../shared/ui/button";
 import { RefreshButton } from "../../../shared/ui/refresh-icon";
 import {
@@ -12,6 +12,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
+import { SkeletonRows } from "../../../shared/ui/skeleton";
 import { SelectField } from "../../../shared/ui/select";
 import { Switch } from "../../../shared/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../shared/ui/popover";
@@ -25,7 +26,10 @@ import {
   groupIssuesForBoard,
   JIRA_LIST_COLUMNS,
   issueMatchesWorkspace,
+  jiraIssueKind,
   jiraListGridStyle,
+  nestJiraIssues,
+  type JiraIssueNode,
   loadJiraListColumnIds,
   loadSavedJiraPresets,
   saveJiraListColumnIds,
@@ -41,7 +45,7 @@ import {
   RailPageSearchInput,
   RailPageToolbar,
 } from "../../rail-page/RailPage";
-import { JiraIssueList, JiraIssueSortHeader } from "./JiraIssueList";
+import { JiraIssueList, JiraIssueSortHeader, JiraSortMenu } from "./JiraIssueList";
 import { BusyIcon, JiraBoardSkeleton, JiraProgress } from "./JiraLoading";
 import { TaskEmpty } from "../TaskEmpty";
 import { errorText, type JiraIssueTarget, type useIssueChats } from "./issue-data";
@@ -58,6 +62,28 @@ const JIRA_TABS: readonly { id: JiraTabFilter; label: string }[] = [
   { id: "done", label: "Done" },
   { id: "has-workspace", label: "Has workspace" },
 ];
+
+const SUBTASK_PARENTS = 100;
+const SUBTASK_PAGES = 5;
+
+async function loadSubtasks(siteId: string, parents: string[], signal: AbortSignal) {
+  const found: JiraIssue[] = [];
+  for (let start = 0; start < parents.length; start += SUBTASK_PARENTS) {
+    const query = `jql: parent in (${parents.slice(start, start + SUBTASK_PARENTS).join(", ")}) ORDER BY created ASC`;
+    let cursors: Record<string, string> = {};
+    for (let page = 0; page < SUBTASK_PAGES; page++) {
+      const result = await jiraApi.listIssues({ cursors, siteId, filter: "all", query }, signal);
+      if (Array.isArray(result)) {
+        found.push(...result);
+        break;
+      }
+      found.push(...result.issues);
+      cursors = result.next;
+      if (!Object.keys(cursors).length) break;
+    }
+  }
+  return found;
+}
 
 interface JiraTasksViewProps {
   headerScope?: React.ReactNode;
@@ -179,6 +205,29 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
     return sortJiraIssues(filtered, sortColumn, sortDirection);
   }, [loadedIssues, tab, workspaces, sortColumn, sortDirection]);
 
+  const parents = useMemo(
+    () => loadedIssues.filter((issue) => !issue.issueType.subtask && jiraIssueKind(issue.issueType.name) !== "epic").map((issue) => issue.key).sort(),
+    [loadedIssues],
+  );
+  const narrowed = !!favouriteFilterId || !!debouncedQuery || selectedStatuses.length > 0 || currentSprint || tab === "has-workspace";
+  const subtasksQuery = useQuery<JiraIssue[]>({
+    queryKey: ["jira-subtasks", siteId, projectKey, parents],
+    enabled: view === "list" && !narrowed && !!siteId && parents.length > 0 && !issuesQuery.isPlaceholderData,
+    staleTime: 15_000,
+    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === siteId && previousQuery.queryKey[2] === projectKey ? previous : undefined,
+    queryFn: ({ signal }) => loadSubtasks(siteId, parents, signal),
+  });
+  const subtasks = useMemo(
+    () => (narrowed ? [] : sortJiraIssues(subtasksQuery.data ?? [], sortColumn, sortDirection)),
+    [narrowed, subtasksQuery.data, sortColumn, sortDirection],
+  );
+  const tree = useMemo(() => nestJiraIssues(issues, subtasks), [issues, subtasks]);
+  const keyIndent = useMemo(() => {
+    const depth = (nodes: JiraIssueNode[]): number => Math.max(0, ...nodes.map((node) => (node.children.length ? 1 + depth(node.children) : 0)));
+    const levels = depth(tree);
+    return levels ? 22 + levels * 14 : 0;
+  }, [tree]);
+
   const visibleColumnDefs = useMemo(
     () => JIRA_LIST_COLUMNS.filter((c) => visibleColumns.has(c.id)),
     [visibleColumns],
@@ -194,7 +243,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
   }, [loadedIssues, selectedStatuses]);
 
   const columns = useMemo(() => groupIssuesForBoard(issues, statusOrderQuery.data), [issues, statusOrderQuery.data]);
-  const refresh = () => Promise.all([issuesQuery.refetch(), ...(statusOrderQuery.isEnabled ? [statusOrderQuery.refetch()] : [])]);
+  const refresh = () => Promise.all([issuesQuery.refetch(), ...(subtasksQuery.isEnabled ? [subtasksQuery.refetch()] : []), ...(statusOrderQuery.isEnabled ? [statusOrderQuery.refetch()] : [])]);
 
   function handleToggleColumn(id: JiraListColumnId) {
     setVisibleColumns((prev) => {
@@ -317,7 +366,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                     <TooltipTrigger asChild>
                       <PopoverTrigger asChild>
                         <Button
-                          variant={favouriteFilterId ? "secondary" : "outline"}
+                          variant={favouriteFilterId ? "secondary" : "ghost-muted"}
                           size="toolbar"
                           aria-label={
                             activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")
@@ -330,9 +379,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                               favouriteFilterId && "fill-current text-status-warning-text",
                             )}
                           />
-                          <span className="truncate @max-[54rem]/rail-page:hidden">
-                            {activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")}
-                          </span>
+                          {activeFavouriteFilter && <span className="truncate @max-[54rem]/rail-page:hidden">{activeFavouriteFilter.name}</span>}
                         </Button>
                       </PopoverTrigger>
                     </TooltipTrigger>
@@ -392,7 +439,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                     <TooltipTrigger asChild>
                       <PopoverTrigger asChild>
                         <Button
-                          variant="outline"
+                          variant="ghost-muted"
                           size="toolbar"
                           aria-label={
                             savedPresets.length > 0
@@ -400,8 +447,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                               : msg("Saved filters")
                           }
                         >
-                          <ListFilter className="size-3.5 shrink-0" />
-                          <span className="@max-[54rem]/rail-page:hidden">{msg("Saved filters")}</span>
+                          <Bookmark className="size-3.5 shrink-0" />
                           {savedPresets.length > 0 ? (
                             <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-1 text-3xs font-semibold tabular-nums text-foreground">
                               {savedPresets.length}
@@ -513,8 +559,18 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                   </Popover>
                 ) : null}
 
+                {view === "list" && (
+                  <JiraSortMenu
+                    columns={visibleColumnDefs}
+                    sortColumn={sortColumn}
+                    sortDirection={sortDirection}
+                    onSort={(column, direction) => {
+                      setSortColumn(column);
+                      setSortDirection(direction);
+                    }}
+                  />
+                )}
                 <div className="flex shrink-0 items-center gap-2 text-2xs text-muted-foreground tabular-nums">
-                  <span className="@max-[40rem]/rail-page:hidden">{msg("Showing {{count}}", { count: issues.length })}</span>
                   {view === "list" ? (
                     <DropdownMenu>
                       <Tooltip>
@@ -549,7 +605,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
 
           <RailPageBody className="jira-body">
             <div
-              style={jiraListGridStyle(visibleColumnDefs)}
+              style={jiraListGridStyle(visibleColumnDefs, keyIndent)}
               className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
               aria-busy={busy || undefined}
             >
@@ -584,14 +640,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                 ) : null}
 
                 {(issuesQuery.isLoading || issuesQuery.isPlaceholderData) && issues.length === 0 ? view === "board" ? <JiraBoardSkeleton /> : (
-                  <div className="loading-cue divide-y divide-border/50">
-                    {Array.from({ length: 6 }).map((_, i) => (
-                      <div key={i} className="px-(--rail-page-gutter) py-3">
-                        <div className="h-4 w-4/5 animate-pulse rounded bg-muted/70" />
-                        <div className="mt-2 h-3 w-3/5 animate-pulse rounded bg-muted/60" />
-                      </div>
-                    ))}
-                  </div>
+                  <SkeletonRows rows={10} icon trailing className="divide-y divide-border/50" rowClassName="h-[34px] px-(--rail-page-gutter) py-0" />
                 ) : !issuesQuery.isLoading &&
                   issues.length === 0 &&
                   !issuesQuery.error &&
@@ -627,11 +676,10 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                 ) : (
                   <JiraIssueList
                     viewport={issueViewport}
-                    issues={issues}
+                    tree={tree}
                     visibleColumns={visibleColumns}
                     sortColumn={sortColumn}
                     sortDirection={sortDirection}
-                    onToggleSort={handleToggleSort}
                     selectedIssue={selected}
                     onSelectIssue={actions.select}
                     onStartChat={actions.chat}

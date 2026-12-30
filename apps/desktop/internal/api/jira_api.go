@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 
@@ -74,28 +73,27 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 		return a.jiraChatTime(r)
 	}
 	var body struct {
-		Scope                   jira.BoardScope    `json:"scope"`
-		Worklog                 jira.WorklogChange `json:"worklog"`
-		Name                    string             `json:"name"`
-		From                    string             `json:"from"`
-		To                      string             `json:"to"`
-		Cursors                 map[string]string  `json:"cursors"`
-		Blocked                 bool
-		BoardID, SprintID, Rank int
-		Before, After           string
-		SiteID                  string               `json:"siteId"`
-		ProjectKey              string               `json:"projectKey"`
-		ProjectID               string               `json:"projectId"`
-		IssueTypeID             string               `json:"issueTypeId"`
-		Key                     string               `json:"key"`
-		Filter                  string               `json:"filter"`
-		FilterID                string               `json:"filterId"`
-		Query                   string               `json:"query"`
-		Statuses                []string             `json:"statuses"`
-		CurrentSprint           bool                 `json:"currentSprint"`
-		Body                    string               `json:"body"`
-		Create                  jira.CreateIssueArgs `json:"create"`
-		Update                  jira.IssueUpdate     `json:"update"`
+		Scope         jira.BoardScope    `json:"scope"`
+		Worklog       jira.WorklogChange `json:"worklog"`
+		Name          string             `json:"name"`
+		From          string             `json:"from"`
+		To            string             `json:"to"`
+		Cursors       map[string]string  `json:"cursors"`
+		BoardID, Rank int
+		Before, After string
+		SiteID        string               `json:"siteId"`
+		ProjectKey    string               `json:"projectKey"`
+		ProjectID     string               `json:"projectId"`
+		IssueTypeID   string               `json:"issueTypeId"`
+		Key           string               `json:"key"`
+		Filter        string               `json:"filter"`
+		FilterID      string               `json:"filterId"`
+		Query         string               `json:"query"`
+		Statuses      []string             `json:"statuses"`
+		CurrentSprint bool                 `json:"currentSprint"`
+		Body          string               `json:"body"`
+		Create        jira.CreateIssueArgs `json:"create"`
+		Update        jira.IssueUpdate     `json:"update"`
 	}
 	if len(r.Jira) > 0 {
 		if err := json.Unmarshal(r.Jira, &body); err != nil {
@@ -178,10 +176,6 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 		entries, err := jiraClientsForSite(ctx, body.SiteID)
 		if err != nil {
 			return nil, err
-		}
-		if body.BoardID > 0 && len(entries) == 1 {
-			entry := entries[0]
-			return entry.client.BoardIssues(ctx, body.BoardID, body.SprintID, body.Blocked, body.Filter, body.Query, body.Statuses, body.CurrentSprint, body.FilterID, entry.account.ID, entry.account.DisplayName)
 		}
 		all := []jira.Issue{}
 		next := map[string]string{}
@@ -296,6 +290,13 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 		}
 		return entries[0].client.ListIssueTypes(ctx, projectRef)
 
+	case "jira/create-projects":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		return entries[0].client.CreatableProjects(ctx)
+
 	case "jira/create-fields":
 		entries, err := jiraClientsForSite(ctx, body.SiteID)
 		if err != nil {
@@ -311,9 +312,6 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 		entries, err := jiraClientsForSite(ctx, body.SiteID)
 		if err != nil {
 			return nil, err
-		}
-		if body.BoardID > 0 {
-			return entries[0].client.BoardOrder(ctx, strconv.Itoa(body.BoardID)), nil
 		}
 		return entries[0].client.GetProjectStatusOrder(ctx, body.ProjectKey), nil
 	}

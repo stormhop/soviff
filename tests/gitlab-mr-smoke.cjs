@@ -78,7 +78,6 @@ async function run() {
       return route.continue();
     });
     const drafts = [];
-    await mock("hosted/base", (route) => route.fulfill({ json: null }));
     await mock("hosted/create-pr", (route, body) => {
       drafts.push(body);
       return route.fulfill({ json: "" });
@@ -123,10 +122,13 @@ async function run() {
     });
     const comments = [
       note("one", "sam", "Please test the missing value.\n\n```suggestion:-0+0\nreturn state ?? null;\n```", { path: "src/state.ts", context: "Line 10", line: 10 }),
-      note("done", "sam", "<!-- bot:finding:1 --> **[low] Resolved before** in `a.ts`", { resolved: true }),
+      note("done", "sam", "<!-- bot:finding:1 --> **[low] Resolved before** in `a.ts`\n\n<details><summary>Description</summary>\n\nThe branch is never reached.\n\n</details>", { resolved: true, resolvedBy: "Alex Rowan", resolvedAt: new Date(Date.now() - 3_900_000).toISOString() }),
       note("plain", "alex", "Regular note", { individual: true }),
     ];
     comments[0].messages[0].suggestions = [{ id: 91, line: 10, from: "return state;\n", to: "return state ?? null;\n", applied: false, canApply: true }];
+    Object.assign(comments[1].messages[0], { id: "501", url: uri + "/-/merge_requests/42#note_501", name: "Sam Lee", role: "Developer", awards: [], createdAt: new Date(Date.now() - 7_500_000).toISOString() });
+    comments[1].messages.push({ id: "502", author: "alex", name: "Alex Rowan", body: "Fixed in the last commit.", awards: [], createdAt: new Date(Date.now() - 3_900_000).toISOString() });
+    const reactions = [];
     const pipelines = [
       { id: 71, ref: "pagination", sha: "a".repeat(40), status: "failed", canRetry: true },
       { id: 70, ref: "pagination", sha: "b".repeat(40), status: "success", canRetry: false },
@@ -166,7 +168,9 @@ async function run() {
           },
         ]);
       }
-      if (op === "/options") return json([{ name: "main" }, { name: "api" }, { name: "tests" }]);
+      if (op === "/review/form") return json({ defaultBranch: "main", templates: [], triage: true, squash: "default_off" });
+      if (op === "/review/compare") return json({ commits: [{ sha: "c".repeat(40), message: "Validate state" }], total: 1, files: 2 });
+      if (op === "/options") return json([{ name: "main" }, { name: "stable" }, { name: "api" }, { name: "tests" }]);
       if (op === "/detail")
         return json({
           item: row,
@@ -178,6 +182,11 @@ async function run() {
           checks: [],
           approval: { allowed: true, approved, sha: "a".repeat(40), reauthenticate: false },
         });
+      if (op === "/reaction") {
+        reactions.push(body);
+        comments[1].messages[0].awards = [{ name: body.id, count: 1, mine: true, users: ["Alex Rowan"] }];
+        return json(comments[1].messages[0].awards);
+      }
       if (op === "/approval") {
         approvals.push(body);
         approved = body.action === "approve";
@@ -265,12 +274,14 @@ async function run() {
     assert.equal(await q(".ws-nav [aria-current=page]").getAttribute("aria-label"), "GitLab");
     await screenshot("merge-requests");
     await button("New merge request").click();
-    assert.equal(await page.getByRole("option", { name: /Harbor|Beacon/ }).count(), 0);
-    await page.getByRole("option", { name: /Atlas.*pagination/ }).click();
-    await q('[role="dialog"]').getByText("Create MR", { exact: true }).waitFor();
-    await dialog.getByLabel("Title", { exact: true }).fill("APP-4120 · Validate state");
-    await dialog.getByLabel("Base", { exact: true }).fill("stable");
-    await page.waitForFunction(() => document.querySelector("[role=dialog] input[readonly]")?.value);
+    await dialog.getByRole("heading", { name: "New merge request" }).waitFor();
+    assert.equal(await dialog.getByText(/Harbor|Beacon/).count(), 0);
+    await dialog.getByRole("button", { name: /^Source branch: / }).click();
+    await page.getByRole("option", { name: "pagination", exact: true }).click();
+    await dialog.getByRole("button", { name: /^Target branch: / }).click();
+    await page.getByRole("option", { name: "stable", exact: true }).click();
+    await dialog.getByText("1 commit", { exact: true }).waitFor();
+    await dialog.getByRole("textbox", { name: /^Title/ }).fill("APP-4120 · Validate state");
     await screenshot("create-mr");
     assert.equal(drafts.length, 0);
     await button("Cancel", dialog).click();
@@ -352,10 +363,35 @@ async function run() {
     assert.equal(await q(".review-thread:visible").count(), 1);
     await choose("Filter activity", "Resolved threads");
     await q(".review-thread:visible").getByText("[low] Resolved before in a.ts").waitFor();
-    assert.doesNotMatch(await q(".review-thread:visible").innerText(), /<!--|\*\*/);
-    await button("Expand discussion", q(".review-thread:visible")).click();
-    await q(".review-thread:visible strong").filter({ hasText: "[low] Resolved before" }).waitFor();
-    await button("Reopen thread").click();
+    const done = q('[data-thread="done"]');
+    assert.doesNotMatch(await done.innerText(), /<!--|\*\*/);
+    assert.match(await done.innerText(), /Sam Lee\s*@sam\s*2 hours ago/);
+    await done.getByText("Resolved 1 hour ago by Alex Rowan").waitFor();
+    await done.getByText("Developer", { exact: true }).waitFor();
+    await done.locator("strong").filter({ hasText: "[low] Resolved before" }).waitFor();
+    assert.equal(await done.getByText("The branch is never reached.").isVisible(), false);
+    await done.getByText("Description", { exact: true }).click();
+    assert.ok(await done.getByText("The branch is never reached.").isVisible(), "details expand inside a resolved thread");
+    assert.equal(await done.getByText("Fixed in the last commit.").count(), 0, "replies stay folded");
+    await button("Add reaction", done).click();
+    await page.locator('.gl-reaction-menu [data-reaction="rocket"]').click();
+    await done.locator('.gl-reaction[data-reaction="rocket"][aria-pressed="true"]').waitFor();
+    assert.deepEqual([reactions[0].entityId, reactions[0].action, reactions[0].id], ["501", "add", "rocket"]);
+    await button("Comment actions", done).click();
+    await page.getByRole("menuitem", { name: "Ask agent" }).waitFor();
+    await page.getByRole("menuitem", { name: "Copy link" }).waitFor();
+    await page.keyboard.press("Escape");
+    await done.scrollIntoViewIfNeeded();
+    await screenshot("thread-resolved");
+    await done.getByRole("button", { name: /1 reply.*Last reply by Alex Rowan 1 hour ago/ }).click();
+    await done.getByText("Fixed in the last commit.").waitFor();
+    await screenshot("thread-replies");
+    await page.setViewportSize({ width: 760, height: 900 });
+    await done.scrollIntoViewIfNeeded();
+    assert.ok(await done.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), "a thread fits a narrow window");
+    await screenshot("thread-narrow");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await button("Reopen thread", done).first().click();
     await page.waitForFunction(() => !document.querySelector('[data-thread="done"][data-resolved]'));
     assert.equal(messages.at(-1).action, "reopen");
     await choose("Filter activity", "All discussions");
@@ -373,10 +409,10 @@ async function run() {
     await button("Send", line).click();
     await line.locator(".review-message").nth(1).waitFor();
     assert.equal(messages.at(-1).action, "reply");
-    await button("Resolve thread", line).click();
-    await line.locator('[aria-label="Expand discussion"]').waitFor();
+    await button("Resolve thread", line).first().click();
+    await line.getByRole("button", { name: /1 reply/ }).waitFor();
     assert.equal(messages.at(-1).action, "resolve");
-    await button("Expand discussion", line).click();
+    assert.equal(await line.locator(".review-message").count(), 1);
     assert.equal(await q(".review-tabs [data-slot=toggle-group-item]").count(), 4);
     assert.ok(await q(".review-tabs").getByText("Changes", { exact: true }).isVisible());
     const editor = q(".gl-new-comment");
@@ -488,7 +524,7 @@ async function run() {
     assert.equal(calledSend, 0);
     assert.equal((await post("thread/get", { id })).thread.workspaceId, "pagination");
     await screenshot("pipeline-chat");
-    await button("Chat", q(".gl-breadcrumbs")).click();
+    await button("Chat", q(".review-bar")).click();
     await choose("Target chat", /!42.*Handle missing state/, dialog);
     assert.ok(await dialog.getByRole("combobox", { name: "Agent" }).isDisabled());
     await dialog.getByLabel("What to do").fill("Keep my existing draft.");

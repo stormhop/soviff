@@ -118,17 +118,17 @@ export function saveJiraListColumnIds(ids: ReadonlySet<JiraListColumnId>) {
   }
 }
 
-export function loadSavedProjectKey(site=""): string {
+export function loadSavedProjectKey(store: string): string {
   try {
-    return localStorage.getItem(PROJECT_STORAGE_KEY+(site?":"+site:"")) ?? "";
+    return localStorage.getItem(PROJECT_STORAGE_KEY + ":" + store) ?? "";
   } catch {
     return "";
   }
 }
 
-export function saveSelectedProjectKey(key: string,site="") {
+export function saveSelectedProjectKey(key: string, store: string) {
   try {
-    localStorage.setItem(PROJECT_STORAGE_KEY+(site?":"+site:""), key);
+    localStorage.setItem(PROJECT_STORAGE_KEY + ":" + store, key);
   } catch {
     return;
   }
@@ -481,12 +481,13 @@ export function jiraListColumnVisibility(column: JiraListColumnId): string | und
 
 const ACTION_WIDTH = 104;
 
-export function jiraListGridStyle(columns: readonly JiraListColumn[]): CSSProperties & Record<string, string> {
+export function jiraListGridStyle(columns: readonly JiraListColumn[], keyIndent = 0): CSSProperties & Record<string, string> {
   const style: Record<string, string> = {};
   (["md", "lg", "xl"] as const).forEach((size, tier) => {
     const shown = columns.filter(({ widths }) => widths[tier] > 0);
-    const tracks = shown.map(({ id, widths }) => (id === "title" ? "minmax(180px,1fr)" : `${widths[tier]}px`));
-    const widths = shown.map((column) => column.widths[tier] + 12);
+    const width = ({ id, widths }: JiraListColumn) => widths[tier] + (id === "key" ? keyIndent : 0);
+    const tracks = shown.map((column) => (column.id === "title" ? "minmax(180px,1fr)" : `${width(column)}px`));
+    const widths = shown.map((column) => width(column) + 12);
     style[`--jira-cols-${size}`] = [...tracks, `${ACTION_WIDTH}px`].join(" ");
     style[`--jira-min-${size}`] = `${widths.reduce((sum, width) => sum + width, ACTION_WIDTH + 24)}px`;
   });
@@ -539,6 +540,49 @@ export function groupJiraIssuesByStatus(
   });
   return statusDirection === "desc" ? sorted.reverse() : sorted;
 }
+
+export type JiraIssueNode = { issue: JiraIssue; children: JiraIssueNode[]; matched: boolean };
+
+const treeKey = (issue: Pick<JiraIssue, "siteId">, key: string) => `${issue.siteId ?? ""}:${key}`;
+
+export function nestJiraIssues(issues: readonly JiraIssue[], subtasks: readonly JiraIssue[] = []): JiraIssueNode[] {
+  const nodes = new Map<string, JiraIssueNode>();
+  for (const issue of issues) nodes.set(treeKey(issue, issue.key), { issue, children: [], matched: true });
+  for (const issue of subtasks) {
+    const key = treeKey(issue, issue.key);
+    if (!nodes.has(key) && issue.parent && nodes.has(treeKey(issue, issue.parent.key))) nodes.set(key, { issue, children: [], matched: false });
+  }
+  const parentOf = (node: JiraIssueNode) => node.issue.parent && nodes.get(treeKey(node.issue, node.issue.parent.key));
+  const roots: JiraIssueNode[] = [];
+  for (const node of nodes.values()) {
+    const seen = new Set([node]);
+    let ancestor = parentOf(node);
+    while (ancestor && !seen.has(ancestor)) {
+      seen.add(ancestor);
+      ancestor = parentOf(ancestor);
+    }
+    const parent = ancestor ? undefined : parentOf(node);
+    (parent?.children ?? roots).push(node);
+  }
+  return roots;
+}
+
+export type JiraIssueRow = { issue: JiraIssue; depth: number; open?: boolean };
+
+const matchedCount = (node: JiraIssueNode): number =>
+  node.children.reduce((sum, child) => sum + matchedCount(child), node.matched ? 1 : 0);
+
+export function jiraIssueRows(nodes: readonly JiraIssueNode[], toggled: ReadonlyMap<string, boolean>, depth = 0): JiraIssueRow[] {
+  return nodes.flatMap((node) => {
+    if (!node.children.length) return [{ issue: node.issue, depth }];
+    const open = toggled.get(jiraIssueId(node.issue)) ?? node.children.some((child) => matchedCount(child) > 0);
+    return [{ issue: node.issue, depth, open }, ...(open ? jiraIssueRows(node.children, toggled, depth + 1) : [])];
+  });
+}
+
+export const countJiraIssues = (nodes: readonly JiraIssueNode[]) => nodes.reduce((sum, node) => sum + matchedCount(node), 0);
+
+export const jiraIssueId = (issue: JiraIssue) => `${issue.siteId ?? "site"}:${issue.id || issue.key}`;
 
 export function findIssueWorkspaces<W extends IssueWorkspace>(issue: Pick<JiraIssue, "key" | "url">, workspaces: readonly W[]): W[] {
   return workspaces.filter(workspaceForIssue(issue));

@@ -449,6 +449,31 @@ func changeAward(ctx context.Context, path, action, name string) ([]award, strin
 	return awards, me, err
 }
 
+func userIDs(ctx context.Context, usernames []string) ([]int64, error) {
+	ids := []int64{}
+	for _, username := range usernames {
+		username = strings.TrimPrefix(strings.TrimSpace(username), "@")
+		raw, err := Run(ctx, "api", "users?"+url.Values{"username": {username}}.Encode())
+		if err != nil {
+			return nil, err
+		}
+		var found []struct {
+			ID       int64  `json:"id"`
+			Username string `json:"username"`
+		}
+		if err := json.Unmarshal(raw, &found); err != nil {
+			return nil, err
+		}
+		if username == "" || len(found) != 1 || !strings.EqualFold(found[0].Username, username) || found[0].ID < 1 {
+			return nil, errors.New("GitLab user not found: " + username)
+		}
+		if !slices.Contains(ids, found[0].ID) {
+			ids = append(ids, found[0].ID)
+		}
+	}
+	return ids, nil
+}
+
 func ChangePeople(ctx context.Context, repo string, iid int, role string, usernames []string) (github.Task, error) {
 	if role != "assignee" && role != "reviewer" || len(usernames) > 50 {
 		return github.Task{}, errors.New("Choose people for this merge request")
@@ -462,28 +487,15 @@ func ChangePeople(ctx context.Context, repo string, iid int, role string, userna
 	if _, err := loadMergeRequest(ctx, "", repo, iid, host); err != nil {
 		return github.Task{}, err
 	}
-	ids := []string{}
-	for _, username := range usernames {
-		username = strings.TrimPrefix(strings.TrimSpace(username), "@")
-		raw, err := Run(ctx, "api", "users?"+url.Values{"username": {username}}.Encode())
-		if err != nil {
-			return github.Task{}, err
-		}
-		var found []struct {
-			ID       int64  `json:"id"`
-			Username string `json:"username"`
-		}
-		if err := json.Unmarshal(raw, &found); err != nil {
-			return github.Task{}, err
-		}
-		if username == "" || len(found) != 1 || !strings.EqualFold(found[0].Username, username) || found[0].ID < 1 {
-			return github.Task{}, errors.New("GitLab user not found: " + username)
-		}
-		if id := strconv.FormatInt(found[0].ID, 10); !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
+	ids, err := userIDs(ctx, usernames)
+	if err != nil {
+		return github.Task{}, err
 	}
-	value := strings.Join(ids, ",")
+	names := make([]string, len(ids))
+	for i, id := range ids {
+		names[i] = strconv.FormatInt(id, 10)
+	}
+	value := strings.Join(names, ",")
 	if value == "" {
 		value = "0"
 	}

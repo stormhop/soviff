@@ -1,5 +1,5 @@
 import { SkeletonRows, SkeletonText } from "../../../shared/ui/skeleton";
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Clock, Copy, ExternalLink, MessageSquare, Pencil, X } from "lucide-react";
 import type { Thread } from "../../../entities/session/model/types";
@@ -21,6 +21,7 @@ import { JiraStatusMenu } from "./JiraStatusMenu";
 import { IssueDescription } from "./JiraDescription";
 import { JiraFields } from "./JiraFields";
 import type { JiraLinkedWorkspace } from "./JiraWorkspaceLinks";
+import { daysSince } from "./helpers";
 import { formatDay, formatDuration, formatWeekday } from "./time";
 import type { WorkEntry } from "./JiraWorkDialog";
 import type { JiraIssue } from "./types";
@@ -39,6 +40,7 @@ export function JiraIssuePanel({ target, initial, chats, reviews, move, actions,
 }) {
   const [tab, setTab] = useState<Tab>("issue");
   const [editing, setEditing] = useState(false);
+  const [empty, showEmpty] = useState(false);
   const { issue, detail, comments, pendingField, mutate } = useJiraIssue(target, initial);
   const worklogs = useQuery({
     queryKey: ["jira-issue-worklogs", target.siteId ?? "", target.key],
@@ -57,6 +59,14 @@ export function JiraIssuePanel({ target, initial, chats, reviews, move, actions,
         {detail.error && <div className="px-4"><RefreshButton variant="outline" size="xs" onRefresh={() => detail.refetch()}>{msg("Retry")}</RefreshButton></div>}
       </aside>
     );
+  const optional: [string, ReactNode][] = [
+    [msg("Epic"), issue.epic && <EpicChip epic={issue.epic} />],
+    [msg("Components"), issue.components?.join(", ")],
+    [msg("Labels"), issue.labels.length > 0 && issue.labels.map((label) => <span key={label} className="jira-label">{label}</span>)],
+    [msg("Version"), issue.fixVersions?.join(", ")],
+  ];
+  const missing = optional.filter(([, value]) => !value).length;
+  const days = daysSince(issue.statusSince ?? initial?.statusSince);
   return (
     <aside aria-label={msg("Jira issue")} className="jira-panel">
       <header>
@@ -116,16 +126,19 @@ export function JiraIssuePanel({ target, initial, chats, reviews, move, actions,
                     </button>
                   </PriorityPicker>
                 </dd>
-                <dt>{msg("Epic")}</dt><dd>{issue.epic ? <EpicChip epic={issue.epic} /> : <NotSet />}</dd>
+                {optional.map(([label, value]) => (value || empty) && <Fragment key={label}><dt>{label}</dt><dd>{value || <NotSet />}</dd></Fragment>)}
                 {issue.parent && <><dt>{msg("Parent")}</dt><dd>{issue.parent.key} · {issue.parent.title}</dd></>}
-                <dt>{msg("Components")}</dt><dd>{issue.components?.join(", ") || <NotSet />}</dd>
-                <dt>{msg("Labels")}</dt><dd>{issue.labels.length ? issue.labels.map((label) => <span key={label} className="jira-label">{label}</span>) : <NotSet />}</dd>
-                <dt>{msg("Version")}</dt><dd>{issue.fixVersions?.join(", ") || <NotSet />}</dd>
                 {issue.sprint && <><dt>{msg("Sprint")}</dt><dd>{issue.sprint}</dd></>}
                 {issue.storyPoints != null && <><dt>{msg("Story points")}</dt><dd>{issue.storyPoints}</dd></>}
+                {days > 0 && <><dt>{msg("Status")}</dt><dd>{msg("{{count}} days in this status", { count: days, defaultValue_one: "{{count}} day in this status" })}</dd></>}
                 {issue.reporter && <><dt>{msg("Reporter")}</dt><dd>{issue.reporter.displayName}</dd></>}
                 {reviews.length > 0 && <><dt>{msg("Linked reviews")}</dt><dd className="flex flex-wrap gap-1">{reviews.map((workspace) => <LinkedReview key={workspace.id} workspace={workspace} />)}</dd></>}
               </dl>
+              {missing > 0 && (
+                <button type="button" className="jira-empty-fields" aria-expanded={empty} onClick={() => showEmpty(!empty)}>
+                  <ChevronDown />{msg("Empty fields")} {missing}
+                </button>
+              )}
             </section>
           </>
         )}

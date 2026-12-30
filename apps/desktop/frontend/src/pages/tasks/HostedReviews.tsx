@@ -10,7 +10,7 @@ import { source } from "./data";
 
 const CreateReview = lazy(() => import("./CreateReview"));
 
-type ReviewDraft = { id: string; kind: "MR" | "PR" };
+type ReviewDraft = { workspaceId: string; projectIds: string[]; provider: "GitHub" | "GitLab" };
 const useHosted = create(() => ({ create: null as ReviewDraft | null }));
 export function resetHostedReviews() {
   useHosted.setState({ create: null });
@@ -49,7 +49,7 @@ export function HostedReviews() {
       {[...projects].map(([project, ids]) => (
         <Watch key={project} project={project} keys={ids.sort().join(",")} focused={focused} />
       ))}
-      {creating && <Suspense fallback={null}><EnglishUI value><CreateReview key={creating.id} {...creating} close={resetHostedReviews} /></EnglishUI></Suspense>}
+      {creating && <Suspense fallback={null}><EnglishUI value><CreateReview key={creating.workspaceId} {...creating} close={resetHostedReviews} /></EnglishUI></Suspense>}
     </>
   );
 }
@@ -82,9 +82,9 @@ export function useHostedConnection(id: string) {
     staleTime: 60000,
   });
   if (!w || w.kind === "folder" || !data) return;
-  const kind = data === "GitLab" ? "MR" : "PR";
+  const provider = data === "GitLab" ? "GitLab" : "GitHub";
   return {
-    createLabel: kind === "MR" ? "Create MR" : "Create PR",
-    create: () => useHosted.setState({ create: { id, kind } }),
+    createLabel: provider === "GitLab" ? "Create MR" : "Create PR",
+    create: () => useHosted.setState({ create: { workspaceId: id, projectIds: [w.projectId], provider } }),
   };
 }

@@ -24,6 +24,8 @@ type approvalState struct {
 	Reauthenticate bool `json:"require_reauthentication_to_approve"`
 }
 
+const reviewNotePages = 10
+
 func approvalStatus(ctx context.Context, repo string, iid int) (*approvalState, error) {
 	data, err := Run(ctx, "api", endpoint(repo)+"merge_requests/"+strconv.Itoa(iid)+"/approvals")
 	if err != nil {
@@ -60,9 +62,19 @@ func InboxReview(ctx context.Context, repo string, iid int) (ReviewDetail, error
 		return nil
 	})
 	group.Go(func() error { return InboxDiscussions(ctx, repo, &review) })
+	var notes map[string]noteDetail
+	var me string
+	group.Go(func() error {
+		var err error
+		if notes, me, err = noteDetails(ctx, repo, "mergeRequest", iid, reviewNotePages, true); err != nil && ctx.Err() == nil {
+			notes, me, _ = noteDetails(ctx, repo, "mergeRequest", iid, reviewNotePages, false)
+		}
+		return nil
+	})
 	if err := group.Wait(); err != nil {
 		return ReviewDetail{}, err
 	}
+	addNoteDetails(review.Comments, mr.URL, notes, me)
 	item := mr.task(repo, "!", "MR")
 	item.HeadSHA = mr.SHA
 	item.Fork = mr.TargetProjectID > 0 && mr.SourceProjectID != mr.TargetProjectID

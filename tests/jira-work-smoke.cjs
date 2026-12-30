@@ -29,7 +29,7 @@ async function run() {
       .filter({ hasText: message }).getByRole("button", { name: "Undo", exact: true }).click();
     await page.goto(preview.url + "/#screen=tasks");
 
-    await page.getByRole("button", { name: "Atlas Kanban", exact: true }).click();
+    await page.getByRole("option", { name: "Atlas Kanban", exact: true }).click();
     const card = (key) => page.locator(`.jira-card[data-issue="${key}"]`);
     await card("APP-9001").waitFor();
     assert.deepEqual(await page.locator(".jira-lane").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())), ["Atlas App 10 issues", "Operations 1 issue"]);
@@ -239,8 +239,20 @@ async function run() {
     assert.match(await picker.inputValue(), /^APP-3424 · /);
     await work.getByLabel("Description").fill("Modelling");
     await work.getByRole("checkbox", { name: "Period" }).click();
-    await work.getByLabel("From", { exact: true }).fill(iso(0));
-    await work.getByLabel("To", { exact: true }).fill(iso(7));
+    const long = (value) => new Date(value + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    const short = (value) => new Date(value + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const pickDate = async (name, value) => {
+      await work.getByRole("button", { name: new RegExp("^" + name + ": ") }).click();
+      const calendar = page.getByRole("dialog", { name, exact: true });
+      const target = calendar.getByRole("button", { name: long(value), exact: true });
+      for (let step = 0; step < 3 && !(await target.count()); step++) await calendar.getByRole("button", { name: "Next month" }).click();
+      if (name === "To") await shot("work-calendar");
+      await target.click();
+      await calendar.waitFor({ state: "detached" });
+      await work.getByRole("button", { name: name + ": " + short(value), exact: true }).waitFor();
+    };
+    await pickDate("From", iso(0));
+    await pickDate("To", iso(7));
     await work.getByLabel("Time spent", { exact: true }).fill("2h");
     await work.getByText("Work days: 6, total 12h. Weekends are skipped.").waitFor();
     await shot("work-period");
@@ -263,7 +275,7 @@ async function run() {
     await picker.fill("OPS-139");
     await work.getByRole("option", { name: /OPS-139/ }).click();
     assert.match(await picker.inputValue(), /^OPS-139/);
-    assert.equal(await work.getByLabel("Date", { exact: true }).inputValue(), iso(4));
+    await work.getByRole("button", { name: "Date: " + short(iso(4)), exact: true }).waitFor();
     await fetch(jira + "/fail?next=1");
     await work.getByLabel("Time spent", { exact: true }).fill("1");
     await work.getByRole("button", { name: "Log time", exact: true }).click();
