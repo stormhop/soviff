@@ -1,4 +1,4 @@
-import { ChevronDown, Check, Plus } from "lucide-react";
+import { ChevronDown, Check, ExternalLink, Plus } from "lucide-react";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Space } from "../../../../entities/session/model/generated";
@@ -87,6 +87,9 @@ function ServiceRow({ space, service, compact }: { space: Space; service: Servic
                 <DropdownMenuSeparator />
                 {!cli && <DropdownMenuItem onSelect={() => openSpaceDialog({ kind: "token", spaceId: space.id, service })}>{msg("Update token…")}</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={connect}><Plus />{msg("Another account…")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void api("terminal/open-link", { text: "https://" + connection.host }).catch(reportError)}>
+                  <ExternalLink />{msg("Open {{provider}}", { provider: service })}
+                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => openSpaceDialog({ kind: "disconnect", spaceId: space.id, service })}>
                   <span className="text-destructive">{msg("Disconnect from the space…")}</span>
                 </DropdownMenuItem>

@@ -89,7 +89,6 @@ import {
   workspaceSettings,
 } from "../../../entities/space/model/spaces";
 import { openSpaceDialog } from "../../../features/spaces/space-dialogs";
-import { SpaceDialogs } from "../../../features/spaces/SpaceDialogs";
 import { AddProjectMenu } from "./AddProjectMenu";
 import { ProjectGroupDialog } from "./ProjectGroupDialog";
 import { WorkspaceFilters, slotsDefault } from "./WorkspaceFilters";
@@ -1476,7 +1475,6 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
       {catalog[details] && (
         <EditWorkspaceDetails key={details} workspace={catalog[details]} close={() => setDetails("")} />
       )}
-      <SpaceDialogs />
     </aside>
   );
 });

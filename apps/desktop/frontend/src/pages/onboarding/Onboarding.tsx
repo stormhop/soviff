@@ -1,7 +1,7 @@
 import { SettingsStatus } from "../settings/ui/SettingsItem";
 import { RefreshButton } from "@/components/ui/refresh-icon";
 import { msg } from "../../shared/i18n/use-translate";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BellRing,
@@ -61,18 +61,24 @@ import {
 } from "../../shared/ui/select";
 import "./onboarding.css";
 
+const FoundServers = lazy(() => import("../settings/ui/FoundServers").then((m) => ({ default: m.FoundServers })));
+
 const steps = [
   "Theme",
   "Agents and permissions",
   "Notifications",
   "Integrations",
+  "MCP servers",
   "First project",
 ];
+const mcpStep = 4;
+const lastStep = steps.length - 1;
 const headings = [
   "How should Soviff look?",
   "Which agents do you use?",
   "Notify you when an agent needs you?",
   "Connect code hosting and tasks",
+  "Bring your MCP servers",
   "Add your first project",
 ];
 const descriptions = [
@@ -80,6 +86,7 @@ const descriptions = [
   "Soviff works with local CLIs. Choose your default agent and the permissions it gets in a new chat.",
   "Get a desktop notification when a chat needs your input or finishes.",
   "Work with pull requests, CI checks, review comments and issues in Soviff. You can connect these tools later.",
+  "Soviff looks for servers in the agents and editors you already use.",
   "A project can be a Git repository or a regular folder. Open one to start working locally.",
 ];
 const initial = { step: 0, done: false, completed: [] as number[] };
@@ -110,7 +117,7 @@ export function OnboardingChecklist({ reset = false }: { reset?: boolean }) {
   return (
     <div className="ob-options">
       {steps.map((label, i) => {
-        const done = i === 4 ? hasProject : progress.completed.includes(i);
+        const done = i === lastStep ? hasProject : progress.completed.includes(i);
         return (
           <button key={msg(label)} onClick={() => void openOnboardingWizard(i)}>
             <span>{msg(label)}</span>
@@ -427,6 +434,7 @@ export function OnboardingPage() {
   const queries = useQueryClient();
   const loaded = useSettingsStore((s) => s.loaded);
   const notificationsEnabled = useSettingsStore((s) => s.settings.notificationsEnabled);
+  const mcpServers = useSettingsStore((s) => s.settings.mcpServers);
   const count = useProjectIds().length;
   const projectsLoaded = useProjectsStore((s) => s.loaded);
   const [skip, setSkip] = useState(false),
@@ -437,7 +445,7 @@ export function OnboardingPage() {
   const [notificationTestMessage, setNotificationTestMessage] = useState("");
   const space = useActiveSpace();
   const state = progress ?? initial;
-  const step = Math.max(0, Math.min(4, state.step));
+  const step = Math.max(0, Math.min(lastStep, state.step));
   const settingsOpen = useRouterStore((s) => s.route.screen === "settings");
   const wizard = !settingsOpen && !state.done && (!!progress || (projectsLoaded && !count));
   const notificationPermission = useQuery({
@@ -468,7 +476,8 @@ export function OnboardingPage() {
   function stepComplete() {
     if (step === 2)
       return (notificationsEnabled && notificationPermission.data === "enabled") || state.completed.includes(2);
-    if (step === 3) return !!space && Object.keys(space.accounts ?? {}).length > 0;
+    if (step === 3) return !!space && Object.values(space.accounts ?? {}).some(Boolean);
+    if (step === mcpStep) return mcpServers.length > 0;
     return true;
   }
   async function login(provider: string) {
@@ -551,10 +560,10 @@ export function OnboardingPage() {
                 event.key === "Enter" &&
                 !event.repeat &&
                 !busy &&
-                (step < 4 || count > 0)
+                (step < lastStep || count > 0)
               ) {
                 event.preventDefault();
-                void move(Math.min(step + 1, 4), stepComplete(), step === 4);
+                void move(Math.min(step + 1, lastStep), stepComplete(), step === lastStep);
               }
             }}
           >
@@ -635,14 +644,20 @@ export function OnboardingPage() {
                     {notificationTestMessage && <p role="status">{notificationTestMessage}</p>}
                   </div>
                 ) : step === 3 ? (
-                  <div className="ob-card-grid ob-integrations">
+                  <div className="@container ob-integrations">
                     {space && <SpaceServices space={space} compact />}
+                  </div>
+                ) : step === mcpStep ? (
+                  <div className="ob-mcp">
+                    <Suspense fallback={<p className="text-sm text-muted-foreground">{msg("Looking for servers…")}</p>}>
+                      <FoundServers servers={mcpServers} onImported={() => notify("")} />
+                    </Suspense>
                   </div>
                 ) : (
                   <AdmissionOptions cards
                     choose={(m) =>
                       showAdmission(m, async (project) => {
-                        if (await move(4, true, true))
+                        if (await move(lastStep, true, true))
                           await activateProject(project);
                       })
                     }
@@ -651,15 +666,16 @@ export function OnboardingPage() {
                 {message && <p role="status">{message}</p>}
               </div>
               <OnboardingFooter
-                onSkipStep={step === 2 || step === 3 ? () => void move(step + 1) : undefined}
+                onSkipStep={step >= 2 && step < lastStep ? () => void move(step + 1) : undefined}
                 stepIndex={step}
+                stepCount={steps.length}
                 onBack={() => void move(step - 1)}
-                showPrimary={step < 4 || count > 0}
+                showPrimary={step < lastStep || count > 0}
                 primaryBusy={busy}
-                primaryLabel={step < 4 ? msg("Continue") : msg("Finish setup")}
+                primaryLabel={step < lastStep ? msg("Continue") : msg("Finish setup")}
                 shortcutModifierLabel={formatKeys(["mod"])}
                 onPrimary={() =>
-                  void move(Math.min(4, step + 1), stepComplete(), step === 4)
+                  void move(Math.min(lastStep, step + 1), stepComplete(), step === lastStep)
                 }
               />
             </div>

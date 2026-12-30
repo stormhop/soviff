@@ -132,7 +132,10 @@ async function smoke() {
     await dialog.getByRole("radio", { name: /gitlab\.study\.test/ }).click();
     await shot("connect");
     await connect.click();
-    await page.getByRole("button", { name: "Change the GitLab account" }).waitFor();
+    await page.getByRole("button", { name: "Change the GitLab account" }).click();
+    await page.getByRole("menuitem", { name: "Open GitLab", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("menu").waitFor({ state: "detached" });
     assert.deepEqual((await saved("Study")).accounts, { GitLab: "lab-study" });
     assert.deepEqual((await saved("Work")).accounts, { GitLab: "lab-work" });
     await page.getByRole("combobox", { name: "Agent permissions" }).click();

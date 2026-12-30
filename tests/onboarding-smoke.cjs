@@ -98,6 +98,8 @@ async function smoke() {
       }
       await page.emulateMedia({ colorScheme: "dark" });
     }
+    await fs.mkdir(path.join(home, ".cursor"), { recursive: true });
+    await fs.writeFile(path.join(home, ".cursor", "mcp.json"), JSON.stringify({ mcpServers: { docs: { command: "docs-server" }, issues: { url: "https://mcp.example.test" } } }));
     const root = path.join(preview.dir, "sample");
     execFileSync("git", ["init", "-q", root]);
     await fs.mkdir(path.join(root, "src"));
@@ -120,6 +122,8 @@ async function smoke() {
     await btn("Notifications").click();
     await btn("Skip").click();
     await heading("Connect code hosting and tasks");
+    await btn("Later").click();
+    await heading("Bring your MCP servers");
     await btn("Later").click();
     await heading("Add your first project");
     assert.deepEqual((await post("settings/get")).onboarding.completed, []);
@@ -315,6 +319,27 @@ async function smoke() {
     assert.ok((await post("settings/get")).onboarding.completed.includes(2));
     await btn("Connect Jira").waitFor();
     await shoot("integrations");
+    for (const service of ["Jira", "GitLab", "GitHub"]) {
+      await btn("Connect " + service).click();
+      const connect = page.getByRole("dialog", { name: "Connect " + service });
+      await connect.waitFor();
+      if (service === "Jira") {
+        await shoot("connect");
+        await connect.getByRole("textbox").first().fill("https://jira.example.test");
+      }
+      await connect.getByRole("button", { name: "Cancel", exact: true }).click();
+      await connect.waitFor({ state: "hidden" });
+      await heading("Connect code hosting and tasks");
+    }
+    await btn("Continue").click();
+    await heading("Bring your MCP servers");
+    await page.locator('[data-found-server="docs"]').waitFor();
+    await shoot("mcp");
+    await btn("Add docs").click();
+    await page.locator('[data-found-server="docs"]').getByText("Added", { exact: true }).waitFor();
+    await btn("Add issues").click();
+    await page.locator('[data-found-server="issues"]').getByText("Added", { exact: true }).waitFor();
+    assert.deepEqual((await post("settings/get")).mcpServers.map((server) => server.name).sort(), ["docs", "issues"]);
     await btn("Continue").click();
     await heading("Add your first project");
     await shoot("first-project");
@@ -432,7 +457,7 @@ async function smoke() {
     await shoot("checklist");
     const settings = await post("settings/get");
     assert.equal(settings.onboarding.done, true);
-    for (const step of [0, 1, 2, 4])
+    for (const step of [0, 1, 2, 4, 5])
       assert.ok(settings.onboarding.completed.includes(step));
     assert.deepEqual(errors, []);
     console.log(

@@ -98,7 +98,7 @@
 .ob-sidebar [aria-current] .ob-number { border-color: var(--primary); color: var(--primary); background: var(--card); }
 .ob-later { color: var(--muted-foreground); margin-top: auto; font-size: var(--text-settings-detail); }
 .ob-later button { font-weight: 500; margin-right: 5px; }
-.ob-later button:hover { text-decoration: underline; }
+.ob-later button:hover { color: var(--foreground); }
 .ob-main { display: flex; flex-direction: column; min-height: 0; padding: 56px clamp(24px, 4.5vw, 64px) 28px; }
 .ob-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: none; padding: 2px; margin: -2px; }
 .ob-scroll > * { max-width: 860px; }
@@ -159,13 +159,12 @@
 @media (max-width: 950px) {
   .ob-sidebar { padding-inline: 16px; }
   .ob-permissions [role=radiogroup], .ob-projects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ob-integrations { grid-template-columns: 1fr; }
 }
 @media (max-width: 680px) {
   .ob-wizard { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .ob-sidebar { padding: 28px 16px 10px; }
   .ob-sidebar h2, .ob-sidebar p, .ob-later span { display: none; }
-  .ob-sidebar nav { grid-template-columns: repeat(5, 1fr); margin: 0; }
+  .ob-sidebar nav { grid-template-columns: repeat(6, 1fr); margin: 0; }
   .ob-sidebar nav button { justify-content: center; padding-inline: 0; }
   .ob-sidebar nav button span + span { display: none; }
   .ob-main { padding: 16px; }

@@ -85,7 +85,7 @@ export function AccountForm({ service, form, change, invalid }: {
         {jira && !server && (
           <p>
             {msg("Create a token in")}{" "}
-            <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noreferrer" className="text-primary hover:underline">{msg("Atlassian account settings")}</a>.
+            <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noreferrer" className="text-primary hover:text-primary/80">{msg("Atlassian account settings")}</a>.
           </p>
         )}
         <p>

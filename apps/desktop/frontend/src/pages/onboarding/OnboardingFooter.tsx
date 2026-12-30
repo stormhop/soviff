@@ -3,8 +3,9 @@ import { msg } from "../../shared/i18n/use-translate";
 import { Button } from "../../shared/ui/button";
 import { ButtonKeyHint } from "../../shared/ui/ButtonKeyHint";
 
-export function OnboardingFooter({ stepIndex, onBack, onSkipStep, showPrimary, primaryBusy, primaryLabel, shortcutModifierLabel, onPrimary }: {
+export function OnboardingFooter({ stepIndex, stepCount, onBack, onSkipStep, showPrimary, primaryBusy, primaryLabel, shortcutModifierLabel, onPrimary }: {
   stepIndex: number;
+  stepCount: number;
   onBack: () => void;
   onSkipStep?: () => void;
   showPrimary: boolean;
@@ -21,7 +22,7 @@ export function OnboardingFooter({ stepIndex, onBack, onSkipStep, showPrimary, p
           {msg("Back")}
         </Button>
       )}
-      <small>{msg("Step {{step}} of 5", { step: stepIndex + 1 })}</small>
+      <small>{msg("Step {{step}} of {{count}}", { step: stepIndex + 1, count: stepCount })}</small>
       {onSkipStep && <button disabled={primaryBusy} onClick={onSkipStep}>{stepIndex === 2 ? msg("Skip") : msg("Later")}</button>}
       {showPrimary && (
         <Button size="sm" aria-busy={primaryBusy} disabled={primaryBusy} onClick={onPrimary}>

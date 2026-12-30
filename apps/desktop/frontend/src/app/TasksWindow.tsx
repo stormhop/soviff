@@ -2,6 +2,7 @@ import { SkeletonPage } from "../shared/ui/skeleton";
 import { lazy, Suspense, useEffect } from "react";
 import { ProjectAdmission } from "../pages/onboarding/ProjectAdmission";
 import { NewWorkspaceDialogs } from "../features/new-workspace/NewWorkspaceDialogs";
+import { SpaceDialogHost } from "../features/spaces/SpaceDialogHost";
 import { useWorkspaceStore } from "../entities/ui-layout/model/ui-layout-store";
 import { HostedReviews } from "../pages/tasks/HostedReviews";
 import { SettingsOverlay } from "../pages/settings/ui/SettingsOverlay";
@@ -27,6 +28,7 @@ export function TasksWindow() {
       <SettingsOverlay />
       <ProjectAdmission />
       <NewWorkspaceDialogs />
+      <SpaceDialogHost />
       <HostedReviews />
       <ToastStack
         items={toast ? [{ id: "main-toast", text: toast }] : []}

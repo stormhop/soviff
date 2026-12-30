@@ -7,6 +7,7 @@ import {useActivityNavigation} from "../pages/activity/use-activity-navigation";
 import { useServicePreview } from "../pages/activity/open-service-event";
 import { CleanupDialogs } from "../features/workspace-cleanup/CleanupDialog";
 import { HostedReviews } from "../pages/tasks/HostedReviews";
+import { SpaceDialogHost } from "../features/spaces/SpaceDialogHost";
 import { NewWorkspaceDialogs } from "../features/new-workspace/NewWorkspaceDialogs";
 import { SettingsOverlay } from "../pages/settings/ui/SettingsOverlay";
 import { UpdateBanner, useAppUpdateInit } from "../features/app-update/UpdateBanner";
@@ -74,7 +75,7 @@ function AppRoot() {
         <>
           <SettingsOverlay />
           <CommandPalette />
-          <ProjectAdmission/><CleanupDialogs /><NewWorkspaceDialogs /><HostedReviews/>
+          <ProjectAdmission/><CleanupDialogs /><NewWorkspaceDialogs /><SpaceDialogHost /><HostedReviews/>
           {event && <Suspense fallback={null}><ServiceEventDialog key={event.id} event={event} /></Suspense>}
           <UpdateBanner />
           <WhatsNewDialog />
