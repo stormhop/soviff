@@ -541,7 +541,7 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (result
 	}
 	var w model.Workspace
 	switch route {
-	case "fs/chat-image":
+	case "fs/chat-image", "fs/chat-visualization":
 		w, err = a.Harness.chatFileWorkspace(r.WorkspaceID, r.ThreadID)
 	case "sessions/search", "sessions/agents":
 		if r.Action != "all" && !(route == "sessions/search" && r.Action == "projectless") {
@@ -559,6 +559,9 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (result
 	}
 	if route == "fs/chat-image" {
 		return a.chatImage(w, r)
+	}
+	if route == "fs/chat-visualization" {
+		return a.chatVisualization(w, r)
 	}
 	if strings.HasPrefix(route, "diff/") {
 		return a.editorDiff(ctx, w, route, r)

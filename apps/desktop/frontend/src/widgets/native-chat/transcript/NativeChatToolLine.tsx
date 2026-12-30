@@ -41,7 +41,7 @@ function ToolOutputBlock({ output, label, forceFull }: { output: string; label?:
       {truncated ? (
         <button
           type="button"
-          className="text-xs text-chat-link hover:underline"
+          className="text-xs text-chat-link hover:opacity-80"
           onClick={() => setFull(true)}
         >
           {msg("Show full output (")}
@@ -148,7 +148,7 @@ export function NativeChatToolLine({
           <span
             role="link"
             tabIndex={0}
-            className="min-w-0 truncate font-mono text-xs text-chat-foreground-strong transition-colors hover:underline"
+            className="min-w-0 truncate font-mono text-xs text-chat-foreground-strong transition-colors hover:text-chat-link"
             onClick={(event) => {
               event.stopPropagation();
               onOpenPath(item.path!);
@@ -168,7 +168,7 @@ export function NativeChatToolLine({
             href={item.url}
             target="_blank"
             rel="noreferrer"
-            className="flex min-w-0 items-center gap-1 truncate text-chat-foreground transition-colors hover:underline group-hover/tool-line:text-chat-foreground-strong"
+            className="flex min-w-0 items-center gap-1 truncate text-chat-foreground transition-colors hover:text-chat-link group-hover/tool-line:text-chat-foreground-strong"
             onClick={(event) => event.stopPropagation()}
           >
             <span className="truncate">{target}</span>

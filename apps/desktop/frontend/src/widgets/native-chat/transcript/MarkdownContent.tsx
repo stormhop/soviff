@@ -3,6 +3,7 @@ import type { MemorySource } from "../../../entities/session/model/types";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import { ImageLink, MarkdownImage, VideoLink } from "../images/ChatGallery";
+import { ChatVisualization } from "./ChatVisualization";
 import { ChatLink } from "./ChatLink";
 import { Checkbox } from "@/components/ui/checkbox";
 import { createContext, Fragment, isValidElement, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -11,7 +12,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
-import { providerMarkdown } from "./lib/provider-markdown";
+import { providerMarkdown, visualizationPath } from "./lib/provider-markdown";
 import { chatMarkdown, messageText, prepareChatMarkdown, type MarkdownPart } from "./lib/chat-markdown";
 import { splitMarkdown } from "./lib/markdown-chunks";
 import { wrapItemParagraphs, wrapItemText } from "./lib/item-text";
@@ -241,6 +242,8 @@ const MARKDOWN_COMPONENTS = {
   img: function ChatMarkdownImage({ src, alt, node }) {
     const offset = node?.position?.start.offset ?? 0;
     const source = useSource(offset);
+    const visualization = typeof src === "string" ? visualizationPath(src) : undefined;
+    if (visualization) return <ChatVisualization itemId={source.id} path={visualization} title={alt} />;
     return typeof src === "string" ? (
       <MarkdownImage itemId={source.id} src={src} alt={alt} index={offset - source.offset} />
     ) : null;
@@ -260,6 +263,7 @@ const MARKDOWN_COMPONENTS = {
 } as Components;
 
 function markdownUrl(url: string, key: string) {
+  if (key === "src" && visualizationPath(url)) return url;
   return (key === "href" || key === "src") && (/^file:\/\/\//i.test(url) || lineLink.test(url) || isWindowsAbsolute(url))
     ? url
     : defaultUrlTransform(url);

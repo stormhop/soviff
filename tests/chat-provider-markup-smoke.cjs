@@ -52,7 +52,10 @@ async function smoke() {
     await fs.writeFile(htmlPath, "<h1>Flows</h1>");
     await fs.writeFile(path.join(repo, "preview.HTM"), "<h1>Preview</h1>");
     execFileSync("go", ["build", "-o", binary, "./cmd/fakeagent"], { cwd: "apps/desktop" });
-    const responseText = `### Материалы\n\nPDF-альбом с кликабельным оглавлением и пояснениями к каждому экрану.\n\n:codex-file-citation{path="${pdfPath}" purpose="output"}\n\n[Открыть интерактивный прототип](<${htmlPath}>) · [HTM](./preview.HTM?mode=test#demo) · [XHTML](page.xhtml)\n\n[README](README.md:2)\n\n[Code](file://${path.join(repo, "README.md")}#L2-L3)\n\n<oai-mem-citation>\n<citation_entries>\nMEMORY.md:10-14|note=[Project conventions]\n</citation_entries>\n<rollout_ids>\ninternal-id\n</rollout_ids>\n</oai-mem-citation>`;
+    const chartPath = path.join(externalDir, "wait chart.html");
+    await fs.writeFile(chartPath, `<div id="wait-chart" class="card" style="height:220px"><button class="btn">Ожидание</button><output></output></div><script>document.querySelector("#wait-chart button").onclick = () => { let access = "isolated"; try { access = parent.document.title; } catch {} document.querySelector("output").textContent = access; }</script>`);
+    const marker = `\uE200visualize\uE202${JSON.stringify({ path: chartPath, mode: "wide" })}\uE201`;
+    const responseText = `### Материалы\n\n${marker}\n\nPDF-альбом с кликабельным оглавлением и пояснениями к каждому экрану.\n\n:codex-file-citation{path="${pdfPath}" purpose="output"}\n\n[Открыть интерактивный прототип](<${htmlPath}>) · [HTM](./preview.HTM?mode=test#demo) · [XHTML](page.xhtml)\n\n[README](README.md:2)\n\n[Code](file://${path.join(repo, "README.md")}#L2-L3)\n\n<oai-mem-citation>\n<citation_entries>\nMEMORY.md:10-14|note=[Project conventions]\n</citation_entries>\n<rollout_ids>\ninternal-id\n</rollout_ids>\n</oai-mem-citation>`;
     const split = responseText.indexOf("Kurlo Flows.pdf");
     await fs.writeFile(scenario, [responseText.slice(0, split), responseText.slice(split)]
       .map(text => JSON.stringify({ op: "text_delta", text })).join("\n") + "\n");
@@ -77,6 +80,13 @@ async function smoke() {
       assert.doesNotMatch(await answer.innerText(), /codex-file-citation|purpose=|oai-mem|internal-id/);
     };
     await check();
+    const chart = answer.locator("iframe[data-chat-visualization]");
+    const chartButton = answer.frameLocator("iframe[data-chat-visualization]").getByRole("button", { name: "Ожидание" });
+    await chartButton.click();
+    await answer.frameLocator("iframe[data-chat-visualization]").getByText("isolated", { exact: true }).waitFor();
+    await page.waitForFunction(() => document.querySelector("iframe[data-chat-visualization]").clientHeight === 220);
+    assert.equal(await chart.getAttribute("sandbox"), "allow-scripts");
+    assert.doesNotMatch(await answer.innerText(), /visualize|wait chart/);
     await shot("provider-markup-dark");
     const menu = page.getByRole("menu", { name: "Действия со ссылкой" });
     const prototype = answer.getByRole("button", { name: "Открыть интерактивный прототип" });

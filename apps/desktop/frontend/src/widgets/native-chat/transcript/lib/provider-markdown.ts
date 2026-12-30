@@ -7,6 +7,8 @@ import { SKIP, visit } from "unist-util-visit";
 
 const parser = unified().use(remarkParse).use(remarkMath);
 const directive = /:{1,2}(codex-file-citation|browser-complete)\{((?:[ \t]*[\w-]+[ \t]*=[ \t]*"(?:[^"\\\r\n]|\\.)*")+[ \t]*)\}/g;
+const visualization = /\uE200visualize\uE202(\{[^\uE200-\uE202\r\n]*\})\uE201/g;
+export const visualizationScheme = "soviff-visualization:";
 const memory = /^<oai-mem-citation>\s*<citation_entries>([^<]*)<\/citation_entries>\s*<rollout_ids>[^<]*<\/rollout_ids>\s*<\/oai-mem-citation>[ \t]*\r?$/gm;
 
 function literal(value: string) {
@@ -37,17 +39,42 @@ function renderDirective(name: string, attrs: string) {
   }
 }
 
+function renderVisualization(json: string) {
+  try {
+    const { path, title } = JSON.parse(json);
+    if (typeof path !== "string" || !path || /[\x00-\x1f]/.test(path)) return;
+    const label = typeof title === "string" ? title.replace(/\s+/g, " ").trim() : "";
+    return `![${literal(label)}](<${visualizationScheme}${encodeURIComponent(path)}>)`;
+  } catch {
+    return;
+  }
+}
+
+export function visualizationPath(url: string) {
+  if (!url.startsWith(visualizationScheme)) return;
+  try {
+    return decodeURIComponent(url.slice(visualizationScheme.length));
+  } catch {
+    return;
+  }
+}
+
+export function withoutVisualizations(text: string) {
+  return text.replace(visualization, "").trim();
+}
+
 export function providerMarkdown(text: string, streaming = false) {
   const sources: MemorySource[] = [];
   if (streaming) {
     text = text.replace(/:{1,2}(?:codex-file-citation|browser-complete)\{[^}\r\n]*$/, "");
+    text = text.replace(/\uE200(?:v[^\uE201\r\n]*)?$/, "");
     const marker = text.lastIndexOf("<oai-mem-citation>");
     if (marker >= 0 && !text.includes("</oai-mem-citation>", marker)) text = text.slice(0, marker);
   }
-  if (!text.includes(":codex-file-citation{") && !text.includes(":browser-complete{") && !text.includes("<oai-mem-citation>")) {
+  if (!text.includes(":codex-file-citation{") && !text.includes(":browser-complete{") && !text.includes("<oai-mem-citation>") && !text.includes("\uE200visualize")) {
     return { text, sources };
   }
-  const matches = [...text.matchAll(directive), ...text.matchAll(memory)].sort((a, b) => a.index - b.index);
+  const matches = [...text.matchAll(directive), ...text.matchAll(memory), ...text.matchAll(visualization)].sort((a, b) => a.index - b.index);
   if (!matches.length) return { text, sources };
 
   let index = 0;
@@ -68,6 +95,9 @@ export function providerMarkdown(text: string, streaming = false) {
         if (entries.some(entry => !entry)) continue;
         for (const entry of entries) sources.push({ location: entry![1], note: entry![2] });
         replacement = "";
+      } else if (node.type === "text" && match[0].startsWith("\uE200")) {
+        replacement = renderVisualization(match[1]);
+        if (!replacement) continue;
       } else if (node.type === "text" && match[2] && text[match.index - 1] !== ":") {
         replacement = renderDirective(match[1], match[2]);
         if (!replacement) continue;

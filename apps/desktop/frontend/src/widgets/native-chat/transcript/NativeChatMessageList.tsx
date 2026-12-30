@@ -70,7 +70,7 @@ import { ChatGallery, ChatThumbnail } from "../images/ChatGallery";
 import type { AddNotes } from "../images/ChatImageViewer";
 import { attachmentImage, responseImage } from "../images/chat-images";
 import { MarkdownContent } from "./MarkdownContent";
-import { providerMarkdown } from "./lib/provider-markdown";
+import { providerMarkdown, withoutVisualizations } from "./lib/provider-markdown";
 import {
   continuesTable,
   messageText,
@@ -1396,7 +1396,7 @@ const MessageBlock = memo(function MessageBlock({
         {block.filePath && (
           <button
             type="button"
-            className="mb-1.5 font-mono text-xs text-chat-link hover:underline"
+            className="mb-1.5 font-mono text-xs text-chat-link hover:opacity-80"
             onClick={() => onOpenFile(block.filePath!)}
           >
             {block.filePath}
@@ -1511,7 +1511,7 @@ const MessageBlock = memo(function MessageBlock({
     ];
     return parts
       .filter(Boolean)
-      .map((part) => providerMarkdown(part).text)
+      .map((part) => providerMarkdown(withoutVisualizations(part)).text)
       .join("\n\n");
   };
   const hasText = !!block.earlier || !!response()?.text;

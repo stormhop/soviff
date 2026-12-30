@@ -1054,7 +1054,7 @@ export function NativeChatTranscriptViewport({
                 {hasEarlier && (
                   <button
                     type="button"
-                    className="self-center text-xs text-chat-link hover:underline"
+                    className="self-center text-xs text-chat-link hover:opacity-80"
                     onClick={() => {
                       follow.current = false;
                       holdAnchor();
@@ -1088,7 +1088,7 @@ export function NativeChatTranscriptViewport({
                       {i === gapIndex && (
                         <button
                           type="button"
-                          className="text-chat-link hover:underline"
+                          className="text-chat-link hover:opacity-80"
                           onClick={fillGap}
                         >
                           {msg("Load more")}
@@ -1146,7 +1146,7 @@ export function NativeChatTranscriptViewport({
           {msg("Could not load messages")}
           <button
             type="button"
-            className="text-chat-link hover:underline"
+            className="text-chat-link hover:opacity-80"
             onClick={() =>
               earlierFailed
                 ? retryHistory.current()
