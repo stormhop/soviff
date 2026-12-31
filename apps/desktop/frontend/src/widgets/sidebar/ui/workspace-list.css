@@ -311,14 +311,33 @@
 .ws-kind[data-worktree] { color: var(--agent-working-text); background: color-mix(in srgb, var(--agent-working) 11%, var(--card)); }
 .ws-meta { font-family: var(--font-mono); color: var(--tertiary-foreground); padding-left: 13px; font-size: var(--text-2xs); }
 .ws-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--input); }
-.ws-dot[data-state="working"] { background: var(--status-warning); }
-.ws-dot[data-state="needs"], .ws-dot[data-state="blocked"] { background: var(--agent-question); }
 .ws-dot[data-state="failed"] { background: var(--destructive); }
-.ws-dot[data-state="unread"] { background: transparent; border: 2px solid var(--status-success); }
-@media (prefers-reduced-motion: no-preference) {
-  .ws-dot[data-state="working"] { animation: ws-pulse 1.4s ease-in-out infinite; }
+.ws-dot[data-state="unread"] { background: var(--status-success); }
+.ws-dot[data-state="working"] {
+  width: 11px;
+  height: 11px;
+  border: 2px solid color-mix(in srgb, var(--status-warning) 32%, transparent);
+  border-bottom-color: var(--status-warning);
+  background: transparent;
+  animation: var(--agent-spinner-animation);
 }
-@keyframes ws-pulse { 50% { opacity: .35; } }
+.ws-dot:is([data-state="needs"], [data-state="blocked"]) {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: var(--agent-question);
+}
+.ws-dot:is([data-state="needs"], [data-state="blocked"])::before {
+  content: "?";
+  font: 600 var(--text-3xs)/1 var(--font-sans);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-dot[data-state="working"] { animation: none; }
+}
+.ws-status-slot { display: grid; flex: none; place-items: center; width: 14px; height: 14px; }
 .ws-wake-actions { display: flex; align-items: center; gap: 6px; margin: 5px 0 0 13px; font-size: var(--text-xs); }
 .ws-wake, .ws-permission button {
   height: 22px;
@@ -512,29 +531,13 @@
 }
 .space-tile .ws-space-badge { right: -4px; bottom: -4px; background: var(--popover); box-shadow: 0 0 0 2px var(--popover); }
 .ws-space-status { display: grid; flex: none; place-items: center; width: 12px; height: 12px; }
-.ws-space-status .ws-dot[data-state="working"] {
-  width: 11px;
-  height: 11px;
-  border: 2px solid color-mix(in srgb, var(--status-warning) 32%, transparent);
-  border-bottom-color: var(--status-warning);
-  background: transparent;
-  animation: var(--agent-spinner-animation);
-}
 .ws-space-status .ws-dot:is([data-state="failed"], [data-state="unread"]) { width: 8px; height: 8px; }
-.ws-space-status .ws-dot[data-state="unread"] { border: 0; background: var(--status-success); }
 .ws-space-status .ws-dot:is([data-state="needs"], [data-state="blocked"]) {
-  display: grid;
-  place-items: center;
   width: 12px;
   height: 12px;
+  border: 0;
+  background: var(--agent-question);
   color: var(--workspace-side);
-}
-.ws-space-status .ws-dot:is([data-state="needs"], [data-state="blocked"])::before {
-  content: "?";
-  font: 600 var(--text-3xs)/1 var(--font-sans);
-}
-@media (prefers-reduced-motion: reduce) {
-  .ws-space-status .ws-dot[data-state="working"] { animation: none; }
 }
 .ws-space-card header { display: flex; justify-content: space-between; gap: 12px; padding: 4px 8px 6px; }
 .ws-space-card strong { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
@@ -890,36 +893,7 @@
 .ws-chat-close:hover { background: color-mix(in srgb, var(--workspace-ink) 12%, transparent); }
 .ws-chat-row:is(:hover, :focus-within) .ws-chat-close { opacity: 1; pointer-events: auto; }
 .ws-chat-row:is(:hover, :focus-within) .ws-chat-trailing { visibility: hidden; }
-.ws-sidebar[data-view="sessions"] .ws-dot[data-state="working"] {
-  width: 11px;
-  height: 11px;
-  border: 2px solid color-mix(in srgb, var(--status-warning) 32%, transparent);
-  border-bottom-color: var(--status-warning);
-  background: transparent;
-  animation: var(--agent-spinner-animation);
-}
 .ws-branch-heading > .ws-dot[data-state="working"] { margin-inline: 1px; }
-.ws-session .ws-dot[data-state="unread"] {
-  width: 6px;
-  height: 6px;
-  background: var(--status-success);
-}
-.ws-session .ws-dot:is([data-state="needs"], [data-state="blocked"]) {
-  width: 14px;
-  height: 14px;
-  display: grid;
-  place-items: center;
-  color: var(--agent-question);
-  border: 1px solid currentColor;
-  background: transparent;
-}
-.ws-session .ws-dot:is([data-state="needs"], [data-state="blocked"])::before {
-  content: "?";
-  font: 600 var(--text-3xs)/1 var(--font-sans);
-}
-@media (prefers-reduced-motion: reduce) {
-  .ws-sidebar[data-view="sessions"] .ws-dot[data-state="working"] { animation: none; }
-}
 .activity-actions, .activity-actions form {
   display: flex;
   align-items: center;

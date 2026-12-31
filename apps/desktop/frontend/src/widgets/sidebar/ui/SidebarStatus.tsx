@@ -26,6 +26,21 @@ export function topChatState(threads: readonly Pick<Thread, "status" | "needsDec
   return top;
 }
 
+type Signal = Pick<Thread, "status" | "needsDecision" | "unread">;
+
+const ongoing = ["needs", "blocked", "working"];
+
+export function chatSignal(thread: Signal, listed = true, asks = false) {
+  const state = asks ? "needs" : sidebarState(chatStatus(thread), thread.unread);
+  if (ongoing.includes(state)) return state;
+  return listed && thread.unread ? state : "idle";
+}
+
+export const strongerState = (a: string, b: string) => (statusPriority(b) > statusPriority(a) ? b : a);
+
+export const groupState = (threads: readonly Signal[]) =>
+  threads.reduce((top, thread) => strongerState(top, chatSignal(thread)), "idle");
+
 export function SidebarStatus({ state = "idle" }: { state?: string }) {
   const labels: Record<string, string> = {
     idle: "Idle", working: "Working", needs: "Needs attention", blocked: "Blocked", failed: "Failed", unread: "Unread",

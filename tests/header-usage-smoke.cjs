@@ -120,10 +120,9 @@ async function smoke() {
       const search = await page.locator(".ws-search").boundingBox();
       assert.equal(search.y, 96);
       assert.equal(search.height, 28);
-      const history = await nav.locator(".projectless").boundingBox();
-      assert.equal(history.y, 194);
-      assert.equal(history.height, 37);
-      assert.equal(projects.y, history.y + history.height);
+      const lists = await nav.locator(".ws-lists").boundingBox();
+      assert.equal(lists.height, 32);
+      assert.equal(projects.y, lists.y + lists.height);
       assert.equal(projects.height, 36);
       for (const [name, selector] of [
         ["Jira", ".tasks-page"],

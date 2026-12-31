@@ -229,7 +229,7 @@ func (s *Store) ReorderProjects(ids []string) error {
 		order[id] = i
 	}
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
-		projects, err := readRecords[model.Project](tx, "SELECT data FROM projects WHERE hidden_at IS NULL")
+		projects, err := readRecords[model.Project](tx, "SELECT data FROM projects WHERE hidden_at IS NULL AND json_type(data,'$.task') IS NULL")
 		if err != nil {
 			return nil, err
 		}

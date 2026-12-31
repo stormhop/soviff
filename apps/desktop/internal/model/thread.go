@@ -359,6 +359,8 @@ type QueuedMessage struct {
 }
 
 type Checkpoint struct {
+	WorkspaceID string `json:"workspaceId,omitempty"`
+
 	Head      string    `json:"head,omitempty"`
 	Branch    string    `json:"branch,omitempty"`
 	IndexTree string    `json:"indexTree,omitempty"`

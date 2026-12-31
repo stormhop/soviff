@@ -159,7 +159,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   const prefix = mention?.[1] || "";
   const mentionQuery = useQuery({
     queryKey: ["project-files", workspaceId, repo, prefix],
-    enabled: Boolean(repo && mention),
+    enabled: Boolean(repo && mention && !props.createLabel),
     queryFn: ({ signal }) =>
       api<string[]>("project/files", { repo, workspaceId, path: prefix }, signal),
     placeholderData: (previous, previousQuery) =>
@@ -902,7 +902,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
               }}
             >
               <NativeChatPromptEditor
-                placeholder={!repo ? msg("Ask a question or attach a file") : props.hasMessages === false ? msg("Describe a task or add a file with @") : undefined}
+                placeholder={props.createLabel ? msg("What to do in all repositories") : !repo ? msg("Ask a question or attach a file") : props.hasMessages === false ? msg("Describe a task or add a file with @") : undefined}
                 value={value.slice(legacyPlanPrefix.length)}
                 inputRef={taRef}
                 liveTextRef={liveText}
@@ -948,7 +948,16 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                         </NativeChatComposerPrimaryButton>
                       </Hint>
                     )}
-                    <Hint label={msg(action)}>
+                    {props.createLabel ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={attaching || missingAttachment || !props.createReady || disabled || props.needsSignIn}
+                        onClick={() => (hasContent ? submit() : props.onSend(""))}
+                      >
+                        {props.createLabel}
+                      </Button>
+                    ) : <Hint label={msg(action)}>
                       <NativeChatComposerPrimaryButton
                         variant={showPrimaryStop ? "secondary" : "default"}
                         aria-label={msg(action)}
@@ -973,7 +982,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                           }
                         />
                       </NativeChatComposerPrimaryButton>
-                    </Hint>
+                    </Hint>}
                   </div>
                 }
               />

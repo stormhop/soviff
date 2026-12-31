@@ -155,7 +155,7 @@ func (h *Harness) beginBackgroundTurn(threadID, reason string) (string, error) {
 			_ = sess.Interrupt()
 		}
 	}
-	h.activeWorkspaces[threadID] = h.chatDirectory(snap.Thread)
+	h.occupyCheckoutsLocked(snap.Thread)
 	h.syncAwakeLocked()
 	h.wg.Add(1)
 	return turnID, nil
@@ -183,7 +183,7 @@ func (h *Harness) endBackgroundTurn(threadID, turnID string, runErr error) {
 	if snapErr != nil {
 		h.mu.Lock()
 		delete(h.active, threadID)
-		delete(h.activeWorkspaces, threadID)
+		h.releaseCheckoutsLocked(threadID)
 		h.syncAwakeLocked()
 		h.mu.Unlock()
 		return

@@ -17,6 +17,7 @@ import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { type Project, type Workspace } from "../../../entities/workspace/model/generated-workspace";
 import { useActiveSpace } from "../../../entities/space/model/spaces";
+import { taskOf } from "../../../entities/work-task/model/work-tasks";
 import { openNewWorkspace } from "../../../shared/commands/new-workspace";
 import { msg } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
@@ -33,6 +34,7 @@ import "./home-controls.css";
 export function canStartChat(workspace: Workspace, project: Project | undefined) {
   return (
     !!project &&
+    !taskOf(workspace) &&
     !project.hiddenAt &&
     !project.pathUnavailable &&
     !workspace.isArchived &&
@@ -165,7 +167,7 @@ export function HomeActions({ workspaceId, onPrompt }: { workspaceId: string; on
         (item) => item.projectId === workspace.projectId && item.isMain && !item.isArchived,
       ),
   );
-  if (!workspace || !project) return null;
+  if (!workspace || !project || project.task) return null;
   const actions =
     workspace.kind === "folder" || project.kind !== "git"
       ? [

@@ -29,6 +29,9 @@ import { useSettingsStore } from "../entities/settings/model/settings-store";
 import { useActiveSpace } from "../entities/space/model/spaces";
 import { canStartChat } from "../pages/welcome/ui/HomeControls";
 import { WelcomeHome } from "../pages/welcome/ui/WelcomeHome";
+import { useHomeTask } from "../features/work-task/home-mode";
+import { useTask } from "../entities/work-task/model/work-tasks";
+import { TaskStrip } from "../widgets/work-task/TaskStrip";
 import { useTaskChatColumn } from "../widgets/native-chat/view/TaskChatColumn";
 
 const setupAgent = (id?: string) => openSettingsScreen("agents", id);
@@ -103,7 +106,9 @@ const WorkspacePane = memo(function WorkspacePane({ workspace, repo, providers }
       providers={providers}
     />
   ), [id, path, repo, providers]);
-  return <WorkspaceTabs workspaceId={id} path={path} agents={providers} renderChat={renderChat} />;
+  const task = useTask(id);
+  const tabs = <WorkspaceTabs key={id} nested={!!task} workspaceId={id} path={path} agents={providers} renderChat={renderChat} />;
+  return task ? <div className="task-pane"><TaskStrip task={task} workspace={workspace} />{tabs}</div> : tabs;
 });
 
 function WorkspaceViews({ workspace, providers }: { workspace: Workspace; providers: Provider[] }) {
@@ -165,6 +170,7 @@ export function useWorkspaceColumns() {
   ));
 
   const space = useActiveSpace();
+  const homeTask = useHomeTask(s => s.mode === "task");
   const lastWorkspace = useRef<string | undefined>(undefined);
   const workspace = useWorkspacesStore(({ byId }) => {
     if (route.screen === "projectless") return undefined;
@@ -241,6 +247,8 @@ export function useWorkspaceColumns() {
 
     ),
   });
+
+  if ((workspace && projects[workspace.projectId]?.task) || (home && homeTask)) return { columns, workspace };
 
   columns.push({id:"right-sidebar",kind:"dock",minWidth:220,maxWidth:2000,width:dockWidth,onResize:setDockWidth,body:initializing ? null : <WorkspaceDock key={workspace?.id} ws={workspace?.id??""} repo={workspace?.path??""} base={workspace?.baseRef??""}/>,open:dockOpen});
 

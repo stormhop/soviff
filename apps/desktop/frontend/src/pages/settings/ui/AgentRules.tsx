@@ -86,7 +86,7 @@ export function AgentRules() {
           onValueChange={setProject}
           options={[
             { value: "", label: msg("All projects") },
-            ...Object.values(projects).map((item) => ({ value: item.path, label: item.displayName })),
+            ...Object.values(projects).filter((item) => !item.task).map((item) => ({ value: item.path, label: item.displayName })),
           ]}
         />
         <Button type="submit" size="sm" variant="outline" disabled={!value || invalid || duplicate || busy}>

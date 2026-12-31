@@ -82,6 +82,7 @@ async function smoke() {
       });
     });
     await page.goto(preview.url);
+    await page.locator('[data-sidebar-list="chats"]').click();
     const section = page.locator(".projectless");
     const button = (parent, name) => parent.getByRole("button", { name, exact: true });
     const switcher = page.locator(".ws-space-switcher");
@@ -98,6 +99,7 @@ async function smoke() {
     assert.equal(await switcher.evaluate((node) => getComputedStyle(node).backgroundColor), idle);
     let captured = false;
     const start = async (agent = "Test Agent") => {
+      await page.locator('[data-sidebar-list="chats"]').click();
       await button(section, "Новый чат без проекта").click();
       if (!captured) {
         await page.getByRole("menuitem", { name: "Work Agent", exact: true }).waitFor();
@@ -269,11 +271,11 @@ async function smoke() {
     await page.waitForURL("**/#screen=projectless&thread=" + first.id);
     const again = await send("Следующий шаг");
     assert.equal(first.id, again.id);
-    await button(section, "Без проекта").click();
-    assert.equal(await section.locator(".projectless-row").count(), 0);
+    await page.locator('[data-sidebar-list="projects"]').click();
+    assert.equal(await section.count(), 0);
     await page.reload();
     await page.getByText("Следующий шаг", { exact: true }).first().waitFor();
-    await button(section, "Без проекта").click();
+    await section.locator(".projectless-row").nth(1).waitFor();
     assert.equal(await section.locator(".projectless-row").count(), 2);
     const rows = await section.locator(".projectless-row").evaluateAll((nodes) =>
       nodes.map((node) => node.getBoundingClientRect()));
@@ -353,6 +355,8 @@ async function smoke() {
     assert.equal(await fs.readFile(path.join(root, "release.md"), "utf8"), "plan");
     const copied = (await threads()).find((t) => t.title === "План релиза" && t.workspaceId === ws.id);
     assert.ok(copied && copied.id !== first.id);
+    await page.locator('[data-sidebar-list="projects"][aria-pressed="true"]').waitFor();
+    await page.locator('[data-sidebar-list="chats"]').click();
     await section.getByText("План релиза").click();
     await settings({ spaces: spaces.slice(0, 1), themeMode: "dark" });
     await page.evaluate(() => localStorage.setItem("hk-sidebar-w", "220"));

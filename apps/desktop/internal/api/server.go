@@ -81,7 +81,15 @@ func (a *API) rememberProject(repo string, navigation int64) error {
 	return nil
 }
 
+const maxWatchedRepositories = 32
+
 type Request struct {
+	Members      []taskMember `json:"members"`
+	BranchAction string       `json:"branchAction"`
+	taskFolder   string
+	taskLabel    string
+	Refresh      bool `json:"refresh"`
+
 	Projectless   bool     `json:"projectless"`
 	TrustScratch  bool     `json:"trustScratch"`
 	SpaceID       string   `json:"spaceId"`
@@ -315,7 +323,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = 384 << 20
 	} else if route == "fs/chat-save" {
 		limit = 96 << 20
-	} else if route == "thread/send" || route == "queue/update" {
+	} else if route == "thread/send" || route == "queue/update" || route == "task/create" {
 		limit = 20 << 20
 	}
 	var activityPage store.ActivityPageRequest
@@ -506,7 +514,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			err = errors.New("Event stream is closed")
 			break
 		}
-		if len(req.Repos) > 8 {
+		if len(req.Repos) > maxWatchedRepositories {
 			err = errors.New("Too many watched repositories")
 			break
 		}
@@ -520,7 +528,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			err = r.Context().Err()
 		}
 	case "events/recheck":
-		if len(req.Repos) > 8 {
+		if len(req.Repos) > maxWatchedRepositories {
 			err = errors.New("Too many watched repositories")
 			break
 		}
@@ -533,6 +541,10 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result = true
 	case "workspace/setup/log", "workspace/create", "workspace/create/preview", "workspace/create/cancel", "workspace/setup/retry", "project/hooks/trust", "project/hooks/get", "project/branches":
 		result, err = a.Harness.creationRoute(route, req)
+	case "task/preview", "task/branches", "task/status", "task/create", "task/add", "task/detach", "task/delete", "task/restore", "task/start", "task/repositories", "task/connect":
+		result, err = a.taskRoute(r.Context(), route, req)
+	case "workspace/local/preview", "workspace/local/open", "workspace/local/return":
+		result, err = a.localCheckoutRoute(route, req)
 	case "workspace/merge/preview", "workspace/merge":
 		if a.Harness == nil || a.Harness.db == nil {
 			err = errors.New("Workspace store unavailable")

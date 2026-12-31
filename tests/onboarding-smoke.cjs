@@ -148,6 +148,7 @@ async function smoke() {
       .click();
     await heading("Soviff");
     await page.getByText("Start a chat or add a project.", { exact: true }).waitFor();
+    await page.locator('[data-sidebar-list="chats"]').click();
     await page.locator(".projectless").getByRole("button", { name: "New chat without a project" }).waitFor();
     assert.equal(
       await page.getByRole("link", { name: "Star on GitHub" }).getAttribute("href"),

@@ -116,6 +116,17 @@ func (a *API) agentSessions(ctx context.Context, w model.Workspace, scope, query
 			}
 		}
 	}
+	var taskScope map[string]bool
+	if scope == "task" {
+		if taskScope, err = db.TaskScope(w.ID); err != nil {
+			return nil, err
+		}
+		for _, x := range allWorkspaces {
+			if taskScope[x.ID] {
+				rootPaths = append(rootPaths, x.Path)
+			}
+		}
+	}
 	type sessionPath struct {
 		id   string
 		path string
@@ -176,6 +187,9 @@ func (a *API) agentSessions(ctx context.Context, w model.Workspace, scope, query
 			}
 		}
 		if s.WorkspaceID != "" && scope == "workspace" && s.WorkspaceID != w.ID {
+			continue
+		}
+		if s.WorkspaceID != "" && scope == "task" && !taskScope[s.WorkspaceID] {
 			continue
 		}
 		if s.WorkspaceID != "" && scope == "project" && workspaceByID[s.WorkspaceID].ProjectID != w.ProjectID {

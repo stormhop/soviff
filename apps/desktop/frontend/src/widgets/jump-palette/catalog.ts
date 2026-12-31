@@ -1,3 +1,4 @@
+import { taskFolder } from "../../entities/work-task/model/work-tasks";
 import { msg } from "../../shared/i18n/use-translate";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
@@ -52,7 +53,7 @@ export function catalog() {
       workspace: w.id,
       current: route.screen === "workspaces" && route.workspaceId === w.id,
     };
-    const detail = p.displayName + " / " + w.displayName;
+    const detail = p.task ? p.displayName : p.displayName + " / " + w.displayName;
     const review =
       w.linkedItems?.filter((x) =>
         /review|pull|merge|^(pr|mr)$/i.test(x.type),
@@ -61,7 +62,7 @@ export function catalog() {
       (r) => (r.provider.toLowerCase() === "gitlab" ? "!" : "#") + r.number,
     );
     if(w.review) reviews.push((w.review.provider==="GitLab"?"!":"#")+w.review.number);
-    targets.push({
+    if (!p.task) targets.push({
       ...info,
       id: "ws:" + w.id,
       title: w.displayName,
@@ -78,6 +79,7 @@ export function catalog() {
       ),
     });
     for (const t of tabs[w.id] ?? []) {
+      if (t.contentType === "task-overview") continue;
       const chat =
         t.contentType === "agent-session" ? threads[t.entityId] : undefined;
       if (chat?.archived) continue;
@@ -122,7 +124,7 @@ export function catalog() {
       section: "Chats",
       title: chatDisplayTitle(chat.title),
       empty: isUntouchedChat(chat),
-      detail: projectless ? msg("Without a project") : p.displayName + " / " + w.displayName,
+      detail: projectless ? msg("Without a project") : p.task ? p.displayName : p.displayName + " / " + w.displayName,
       extra: [w?.branch, chat.provider].join(" "),
       time: Date.parse(chat.updatedAt),
       status: chat.status,
@@ -133,6 +135,20 @@ export function catalog() {
     spaceOrder({ outside: outside(a.id) }, { outside: outside(b.id) }));
   for (const p of ordered) {
     if (p.hiddenAt) continue;
+    const folder = p.task && taskFolder(p.id, workspaces);
+    if (p.task) {
+      if (folder) targets.push({
+        id: "project:" + p.id,
+        project: p.id,
+        space: outside(p.id) ? projectSpaceName(p.id) : undefined,
+        outside: outside(p.id),
+        workspace: folder.id,
+        title: p.displayName,
+        detail: msg("Task"),
+        section: "Projects & Groups",
+      });
+      continue;
+    }
     const w =
       targets.find(
         (t) =>

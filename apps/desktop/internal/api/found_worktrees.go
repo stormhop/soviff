@@ -182,7 +182,7 @@ func (h *Harness) hideWorkspaces(ctx context.Context, ids []string) error {
 		if _, busy := h.gitWrites.Load(w.Path); busy {
 			reason = "Wait for Git to finish before hiding this workspace"
 		}
-		for _, path := range h.activeWorkspaces {
+		for _, path := range h.occupiedCheckouts() {
 			if path == w.Path {
 				reason = "Stop the running agent before hiding this workspace"
 			}

@@ -18,6 +18,7 @@ import { Hint } from "../../../shared/ui/Hint";
 import { projectWorkspaces, recentWorkspace, WorkspaceChoices } from "../../sidebar/ui/WorkspaceChoices";
 import { useActiveSpace } from "../../../entities/space/model/spaces";
 import { openWorkspace } from "../../sidebar/ui/WorkspaceMenu";
+import { useHomeTask } from "../../../features/work-task/home-mode";
 import { TabBarActions } from "./ShellChrome";
 
 function ProjectPicker({ project }: { project: Project }) {
@@ -82,13 +83,14 @@ function HomeChanges({ workspace }: { workspace: Workspace }) {
 
 export function WorkspaceHeader({ workspace }: { workspace?: Workspace }) {
   const home = useRouterStore(s => s.route.screen === "welcome");
+  const task = useHomeTask(s => home && s.mode === "task");
   return (
     <>
       <div className="workspace-header justify-end">
         {home && workspace && <span className="mr-auto flex items-center gap-2 px-2 text-ui font-medium"><House size={14} />{msg("Home")}</span>}
-        {home && workspace && <HomeChanges workspace={workspace} />}
+        {home && !task && workspace && <HomeChanges workspace={workspace} />}
       </div>
-      <TabBarActions dock={home && !!workspace} />
+      <TabBarActions dock={home && !task && !!workspace} />
     </>
   );
 }

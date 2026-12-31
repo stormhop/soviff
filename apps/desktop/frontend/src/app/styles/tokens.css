@@ -618,8 +618,8 @@
   --inbox-dot: var(--hue-blue);
   --inbox-accent: var(--hue-blue);
   --inbox-solid: var(--hue-blue);
-  --inbox-green: var(--hue-green);
   --inbox-amber: var(--hue-amber);
+  --inbox-green: var(--hue-green);
   --inbox-red: var(--hue-red);
   --inbox-violet: var(--hue-purple);
   --inbox-on-solid: var(--primary-foreground);

@@ -28,6 +28,18 @@ func (r PermissionRule) appliesTo(provider string, projects []string) bool {
 	})
 }
 
+func (r PermissionRule) InFolder(folder string) PermissionRule {
+	pattern := strings.TrimPrefix(strings.TrimSpace(filepath.ToSlash(r.Pattern)), "./")
+	if r.Tool == "Bash" || strings.HasPrefix(pattern, "/") {
+		return r
+	}
+	if !strings.Contains(strings.TrimSuffix(pattern, "/"), "/") {
+		pattern = "**/" + pattern
+	}
+	r.Pattern = strings.TrimSuffix(filepath.ToSlash(folder), "/") + "/" + pattern
+	return r
+}
+
 func (p PermissionSettings) UserRules(provider string, projects ...string) []PermissionRule {
 	var rules []PermissionRule
 	for _, rule := range p.Rules {

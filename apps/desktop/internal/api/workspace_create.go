@@ -138,6 +138,7 @@ func (h *Harness) creationRoute(route string, r Request) (any, error) {
 			return nil, errors.New("No failed setup to retry")
 		}
 		if !w.SetupPrepared {
+			h.discardPartialWorktree(p, w)
 			return true, h.launchPreparation(p, w, true)
 		}
 	}
@@ -145,6 +146,25 @@ func (h *Harness) creationRoute(route string, r Request) (any, error) {
 }
 
 func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.Workspace, error) {
+	if r.ParentID != "" {
+		h.removalMu.Lock()
+		defer h.removalMu.Unlock()
+	}
+	w, err := h.planWorkspace(p, r)
+	if err != nil {
+		return w, err
+	}
+	if preview {
+		w.BaseRef, err = workspaces.WorktreeBase(p, w, func(args ...string) (string, error) {
+			out, err := git(p.Path, args...)
+			return strings.TrimSpace(out), err
+		})
+		return w, err
+	}
+	return w, h.launchPreparation(p, w, false)
+}
+
+func (h *Harness) planWorkspace(p model.Project, r Request) (model.Workspace, error) {
 	var w model.Workspace
 	if p.Kind != "git" || p.HiddenAt != nil {
 		return w, errors.New("Select a Git project")
@@ -166,8 +186,6 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 		return w, errors.New("Paste is too large for the note field")
 	}
 	if r.ParentID != "" {
-		h.removalMu.Lock()
-		defer h.removalMu.Unlock()
 		parent, err := h.db.Workspace(r.ParentID)
 		if err != nil || parent.ProjectID != p.ID || parent.IsArchived {
 			return w, errors.New("Invalid parent workspace")
@@ -252,6 +270,9 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 	if parent == "" {
 		parent = filepath.Join(h.store.Dir, "worktrees", filepath.Base(p.Path))
 	}
+	if r.taskFolder != "" {
+		parent, slug = r.taskFolder, r.taskLabel
+	}
 	parent, err = resolveProspectivePath(parent)
 	if err != nil {
 		return w, err
@@ -332,14 +353,7 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 			return w, err
 		}
 	}
-	if preview {
-		w.BaseRef, err = workspaces.WorktreeBase(p, w, func(args ...string) (string, error) {
-			out, err := git(p.Path, args...)
-			return strings.TrimSpace(out), err
-		})
-		return w, err
-	}
-	return w, h.launchPreparation(p, w, false)
+	return w, nil
 }
 func (h *Harness) launchPreparation(p model.Project, w model.Workspace, retry bool) error {
 	h.mu.Lock()
@@ -398,6 +412,7 @@ func (h *Harness) prepareWorkspace(ctx context.Context, p model.Project, w model
 				if w.CreationSource == gitLabWorktree {
 					err = prepareGitLabWorktree(ctx, p.Path, w)
 				}
+				refreshTaskBase(ctx, p.Path, w)
 				if err == nil {
 					head, err = workspaces.AddWorktree(ctx, p, w, gitWithContext)
 				}
@@ -595,6 +610,9 @@ func (h *Harness) setupWorkspace(p model.Project, w model.Workspace, r Request) 
 
 func (h *Harness) startWorkspaceChat(p model.Project, w model.Workspace) error {
 	var err error
+	if w.TaskID != "" {
+		h.memberReady(w.ID)
+	}
 	if w.CreatedWithAgent == "" {
 		return nil
 	}

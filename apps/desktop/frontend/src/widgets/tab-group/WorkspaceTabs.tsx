@@ -17,6 +17,9 @@ import { dirtyTabPaths, useDirty, parkWorkspaceEditors } from "../editor/buffers
 import { confirmAction } from "../../shared/ui/confirm-dialog";
 import { SelectionQuote } from "../../widgets/native-chat/composer/SelectionQuote";
 import { GitGraph } from "../right-sidebar/GitGraph";
+import { isTaskFolder, memberUsable } from "../../entities/work-task/model/work-tasks";
+import { useProjectsStore } from "../../entities/project/model/projects-store";
+import { TaskOverview } from "../work-task/TaskOverview";
 import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -28,6 +31,7 @@ import {
 import { toggleNavigationPalette } from "../../shared/commands/navigation-palette";
 import { syncWorkspaceTab, confirmClosingPinnedTabs, watchLastTab } from "./tab-navigation";
 import { SplitPaneLanding } from "./SplitPaneLanding";
+import { openDefaultChat } from "./default-chat";
 import { transition, type Action, type Tab } from "../../entities/workspace-layout/model/layout";
 import {
   apply,
@@ -73,6 +77,7 @@ export type ChatPaneActions = {
   forkTerminal: () => Promise<void>;
 };
 type Props = {
+  nested?: boolean;
   workspaceId: string;
   path: string;
   agents: Provider[];
@@ -101,6 +106,7 @@ const ChatTab = memo(function ChatTab({ group, linkedWorkspaceId, renderChat, fo
 });
 
 export function WorkspaceTabs({
+  nested = false,
   workspaceId: ws,
   path,
   agents,
@@ -159,6 +165,29 @@ export function WorkspaceTabs({
     return () => window.removeEventListener("pty.title", onTitle);
   }, [ws]);
   const loaded = !!layout;
+  const overview = useProjectsStore((s) => isTaskFolder(workspace, s.byId));
+  const missingOverview = overview && !!layout && !layout.tabs.some((tab) => tab.contentType === "task-overview");
+  useEffect(() => {
+    if (!missingOverview) return;
+    const current = currentLayout(ws);
+    if (!current) return;
+    apply(ws, {
+      type: "open",
+      background: current.tabs.length > 0,
+      tab: { ...makeTab(ws, current.activeGroupId, "task-overview", ws, "Overview"), id: "task-overview", isPinned: true },
+    });
+  }, [ws, missingOverview]);
+  const [chatFailed, setChatFailed] = useState(false);
+  const startsChat = nested && !overview && layout?.tabs.length === 0 && !!workspace && memberUsable(workspace) && !chatFailed;
+  useEffect(() => {
+    if (!startsChat) return;
+    const { route } = useRouterStore.getState();
+    if (route.screen !== "workspaces" || (route.workspaceId && route.workspaceId !== ws)) return;
+    openDefaultChat(ws, { reuse: true }).catch((e) => {
+      setChatFailed(true);
+      useWorkspaceStore.getState().setToast(String(e));
+    });
+  }, [ws, startsChat]);
   useEffect(() => {
     if (
       !loaded ||
@@ -402,8 +431,10 @@ export function WorkspaceTabs({
       toast(String(e));
     }
   }
-  async function close(ids: string[]) {
+  async function close(targets: string[]) {
     if (!layout) return;
+    const ids = targets.filter((id) => tabsById.get(id)?.contentType !== "task-overview");
+    if (!ids.length) return;
     const dirty = useDirty.getState();
     const closingPaths = layout.tabs.filter(t => ids.includes(t.id)).flatMap(t => dirtyTabPaths(t, dirty));
     const remainingPaths = new Set(layout.tabs.filter(t => !ids.includes(t.id)).flatMap(t => dirtyTabPaths(t, dirty)));
@@ -493,7 +524,7 @@ export function WorkspaceTabs({
         dispatch({ type: "collapse", group });
         break;
       case "close-pane":
-        if (g.tabOrder.length) close(g.tabOrder);
+        if (g.tabOrder.some((id) => tabsById.get(id)?.contentType !== "task-overview")) close(g.tabOrder);
         else dispatch({ type: "collapse", group });
         break;
       case "prepare": {
@@ -889,9 +920,9 @@ export function WorkspaceTabs({
                 }}
               >
                 <TabBar
-                  top={top}
-                  leading={topLeft && workspace ? <WorkspaceLead workspace={workspace} /> : undefined}
-                  trailing={topRight ? <TabBarActions /> : undefined}
+                  top={top && !nested}
+                  leading={topLeft && workspace && !nested ? <WorkspaceLead workspace={workspace} /> : undefined}
+                  trailing={topRight && !nested ? <TabBarActions /> : undefined}
                   agents={agents}
                   groups={layout.groups}
                   group={g}
@@ -957,6 +988,8 @@ export function WorkspaceTabs({
                           </Suspense>
                         ) : tab.contentType === "git-graph" ? (
                           <GitGraph workspaceId={ws} />
+                        ) : tab.contentType === "task-overview" ? (
+                          <TaskOverview workspaceId={ws} agents={agents} />
                         ) : (
                           <div className="workspace-placeholder">
                             <Icon size={28} />
@@ -967,7 +1000,7 @@ export function WorkspaceTabs({
                     );
                   })}
                   {!t && workspace?.pathUnavailable && <UnavailableFolder projectId={workspace.projectId} path={workspace.path} />}
-                  {!t && !creatingDefaultChat && !workspace?.pathUnavailable && (
+                  {!t && !creatingDefaultChat && !startsChat && !workspace?.pathUnavailable && (
                     <SplitPaneLanding
                       path={path}
                       agent={workspaceSettings(ws).provider}

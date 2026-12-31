@@ -11,5 +11,5 @@ func (r RemovalPreview) NothingToLose() bool {
 
 func (r RemovalPreview) Eligible(days int, now time.Time) bool {
 	w := r.Workspace
-	return days > 0 && r.NothingToLose() && r.Queued == 0 && len(r.Children) == 0 && w.Kind == "worktree" && !w.IsMain && !w.IsPinned && w.Review != nil && strings.EqualFold(w.Review.State, "merged") && !w.LastActivityAt.IsZero() && !w.LastActivityAt.AddDate(0, 0, days).After(now)
+	return days > 0 && r.NothingToLose() && r.Queued == 0 && len(r.Children) == 0 && w.Kind == "worktree" && w.TaskID == "" && !w.IsMain && !w.IsPinned && w.Review != nil && strings.EqualFold(w.Review.State, "merged") && !w.LastActivityAt.IsZero() && !w.LastActivityAt.AddDate(0, 0, days).After(now)
 }

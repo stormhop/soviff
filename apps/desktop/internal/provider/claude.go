@@ -229,6 +229,9 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 	if s.cfg.ScratchDir != "" {
 		args = append(args, "--add-dir", s.cfg.ScratchDir)
 	}
+	for _, folder := range s.cfg.outsideFolders() {
+		args = append(args, "--add-dir", folder)
+	}
 	if config != "" {
 		args = append(args, "--mcp-config", config)
 	}
@@ -931,6 +934,11 @@ func claudeToolRules(cfg SessionConfig) ([]string, []string) {
 	disallowed := append([]string(nil), cfg.Permissions.DisallowedTools...)
 	for _, rule := range cfg.Permissions.UserRules(cfg.ProviderID, cfg.ProjectRoot, cfg.Workspace) {
 		disallowed = append(disallowed, claudeDenyRules(rule)...)
+	}
+	for _, folder := range cfg.Folders {
+		for _, rule := range cfg.Permissions.UserRules(cfg.ProviderID, folder.Project, folder.Path) {
+			disallowed = append(disallowed, claudeDenyRules(rule.InFolder(folder.Path))...)
+		}
 	}
 	for _, rule := range cfg.Permissions.Rules {
 		if rule.Source == model.UserRule {

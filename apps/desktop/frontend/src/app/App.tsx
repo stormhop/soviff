@@ -5,6 +5,7 @@ import {useProjectsStore} from "../entities/project/model/projects-store";
 import {ProjectAdmission} from "../pages/onboarding/ProjectAdmission";
 import {useActivityNavigation} from "../pages/activity/use-activity-navigation";
 import { useServicePreview } from "../pages/activity/open-service-event";
+import { TaskDialogs } from "../features/work-task/TaskDialogs";
 import { CleanupDialogs } from "../features/workspace-cleanup/CleanupDialog";
 import { HostedReviews } from "../pages/tasks/HostedReviews";
 import { SpaceDialogHost } from "../features/spaces/SpaceDialogHost";
@@ -75,7 +76,7 @@ function AppRoot() {
         <>
           <SettingsOverlay />
           <CommandPalette />
-          <ProjectAdmission/><CleanupDialogs /><NewWorkspaceDialogs /><SpaceDialogHost /><HostedReviews/>
+          <ProjectAdmission/><CleanupDialogs /><TaskDialogs /><NewWorkspaceDialogs /><SpaceDialogHost /><HostedReviews/>
           {event && <Suspense fallback={null}><ServiceEventDialog key={event.id} event={event} /></Suspense>}
           <UpdateBanner />
           <WhatsNewDialog />

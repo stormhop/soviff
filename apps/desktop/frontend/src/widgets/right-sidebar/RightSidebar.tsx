@@ -1,3 +1,4 @@
+import { useTask } from "../../entities/work-task/model/work-tasks";
 import { msg } from "../../shared/i18n/use-translate";
 import { useHostedConnection } from "../../pages/tasks/HostedReviews";
 import { Hint } from "../../shared/ui/Hint";
@@ -14,6 +15,7 @@ import {
   ContextMenuTrigger,
 } from "../../shared/ui/context-menu";
 import { DockActions, DockBeside } from "../app-shell/ui/ShellChrome";
+import { WorktreeBar } from "../work-task/WorktreeBar";
 import { Explorer } from "./Explorer";
 import { SourceControl } from "./SourceControl";
 import { SkeletonRows } from "../../shared/ui/skeleton";
@@ -68,6 +70,7 @@ export function RightSidebar({
   const gitState = useGitStateQuery(repo, gitWorkspace && !workspace.pathUnavailable && !creating && !creationError);
   const visible = gitWorkspace ? order : order.filter((p) => p !== "Source Control");
   const panel = visible.includes(chosen) ? chosen : "Explorer";
+  const inTask = !!useTask(ws);
   const connection = useHostedConnection(workspace?.pathUnavailable ? "" : ws);
   const [reveal, setReveal] = useState<{ path: string }>();
   function choose(p: Panel) {
@@ -193,6 +196,7 @@ export function RightSidebar({
           <DockActions />
         </div>
       )}
+      {workspace && <WorktreeBar workspace={workspace} />}
       <div className="rs-panels">
         {ws && panel === "History" ? (
           <Suspense fallback={<SkeletonRows rows={9} icon detail trailing className="px-3" />}>
@@ -217,7 +221,7 @@ export function RightSidebar({
               <div className="rs-git">
                 <SourceControl
                   key={ws}
-                  createReview={connection?.create}
+                  createReview={inTask ? undefined : connection?.create}
                   createLabel={connection?.createLabel}
                   ws={ws}
                   repo={repo}

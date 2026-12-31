@@ -50,6 +50,7 @@ import { openSidebarTab } from "../right-sidebar/tabs";
 import { WorkspaceKind } from "../sidebar/ui/WorkspaceKind";
 import { openWorkspace } from "../sidebar/ui/WorkspaceMenu";
 import { ensureOwner, linkSession } from "./open-session";
+import { taskOf } from "../../entities/work-task/model/work-tasks";
 import { followHistoryProject, setHistoryQuery, setHistoryScope, useHistoryPanel } from "./history-panel";
 import {
   DeleteSessionDialog,
@@ -107,7 +108,8 @@ export function SessionHistory({ ws }: { ws: string }) {
   const currentProject = currentWorkspace?.projectId;
   const filteredProject = requestedScope.startsWith("project:") ? requestedScope.slice(8) : "";
   const space = useActiveSpace();
-  const area = filteredProject && !projects[filteredProject] ? "project" : requestedScope === "space" && !space ? "all" : requestedScope;
+  const task = taskOf(currentWorkspace, projects);
+  const area = (filteredProject && !projects[filteredProject]) || (requestedScope === "task" && !task) ? "project" : requestedScope === "space" && !space ? "all" : requestedScope;
   const scope = area === "space" || area.startsWith("project:") ? "all" : area;
   const scopeId = scope === "all" ? "" : ws;
   useEffect(() => {
@@ -516,12 +518,13 @@ export function SessionHistory({ ws }: { ws: string }) {
     });
   }
   const scopes = [
+    ...(task ? [{ id: "task", label: msg("Task: {{name}}", { name: task.displayName }) }] : []),
     { id: "workspace", label: msg("Current workspace") },
     { id: "project", label: projects[currentProject ?? ""]?.displayName || msg("Current project") },
     ...(space ? [{ id: "space", label: spaceName(space) }] : []),
     { id: "all", label: msg("All projects") },
     ...Object.values(projects)
-      .filter((project) => project.id !== currentProject)
+      .filter((project) => project.id !== currentProject && !project.task)
       .map((project) => ({ id: "project:" + project.id, label: project.displayName })),
   ];
   const scopeLabel = scopes.find((item) => item.id === area)?.label;
@@ -545,7 +548,7 @@ export function SessionHistory({ ws }: { ws: string }) {
         key={row.key}
         ws={ws}
         row={row}
-        showProject={(area === "all" || area === "space") && view.group !== "project"}
+        showProject={(area === "all" || area === "space" || area === "task") && view.group !== "project"}
         selected={selected === row.key}
         busy={busy}
         age={relativeTime(row.when)}

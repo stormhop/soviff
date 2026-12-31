@@ -147,11 +147,15 @@ func (ACPAdapter) Open(parent context.Context, cfg SessionConfig, sink Sink) (Se
 			servers = append(servers, acp.McpServer{Stdio: &server})
 		}
 	}
+	var folders []string
+	if s.info.AgentCapabilities.SessionCapabilities.AdditionalDirectories != nil {
+		folders = cfg.outsideFolders()
+	}
 	var options []acp.SessionConfigOption
 	loaded := false
 	if cfg.RemoteID != "" && s.info.AgentCapabilities.LoadSession {
 		id := acp.SessionId(cfg.RemoteID)
-		res, loadErr := s.conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: id, Cwd: cfg.Workspace, McpServers: servers})
+		res, loadErr := s.conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: id, Cwd: cfg.Workspace, McpServers: servers, AdditionalDirectories: folders})
 		if loadErr != nil && !canReplayACPSession(cfg, loadErr) {
 			s.Close()
 			return nil, normalizeACPAuthError(loadErr)
@@ -161,7 +165,7 @@ func (ACPAdapter) Open(parent context.Context, cfg SessionConfig, sink Sink) (Se
 		}
 	}
 	if !loaded {
-		res, newErr := s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cfg.Workspace, McpServers: servers})
+		res, newErr := s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cfg.Workspace, McpServers: servers, AdditionalDirectories: folders})
 		if newErr != nil {
 			s.Close()
 			return nil, normalizeACPAuthError(newErr)

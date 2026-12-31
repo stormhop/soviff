@@ -84,6 +84,7 @@ import {
 } from "./NativeChatTranscriptViewport";
 import { NativeChatLoadingCue } from "./NativeChatLoadingCue";
 import { openTurnChanges, NativeChatTurnRow } from "./NativeChatTurnRow";
+import { TaskChanges } from "../../work-task/TaskChanges";
 import {
   useThreadsStore,
   type ChatReply,
@@ -265,6 +266,7 @@ type TimelineEntry = TimelineBlock & {
   historyAction?: boolean;
   turn?: Turn;
   after?: Checkpoint;
+  repositories?: Checkpoint[];
   activityGroupId?: string;
   resolved?: boolean;
   latestTurn?: boolean;
@@ -527,16 +529,20 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
     return () => window.clearTimeout(id);
   }, [now]);
 
-  const { afterByTurn, beforeCommits } = useMemo(() => {
+  const { afterByTurn, repositoriesByTurn, beforeCommits } = useMemo(() => {
     const afterByTurn = new Map<string, Checkpoint>();
+    const repositoriesByTurn = new Map<string, Checkpoint[]>();
     const beforeCommits = new Set<string>();
     for (const checkpoint of checkpoints) {
       if (checkpoint.phase === "before" && checkpoint.commit)
         beforeCommits.add(checkpoint.turnId);
-      if (checkpoint.phase === "after" && !afterByTurn.has(checkpoint.turnId))
+      if (checkpoint.phase !== "after") continue;
+      if (checkpoint.workspaceId)
+        repositoriesByTurn.set(checkpoint.turnId, [...(repositoriesByTurn.get(checkpoint.turnId) ?? []), checkpoint]);
+      else if (!afterByTurn.has(checkpoint.turnId))
         afterByTurn.set(checkpoint.turnId, checkpoint);
     }
-    return { afterByTurn, beforeCommits };
+    return { afterByTurn, repositoriesByTurn, beforeCommits };
   }, [checkpoints]);
 
   const blocks = useMemo<RenderEntry[]>(() => {
@@ -555,6 +561,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
     for (const [i, turn] of liveTurns.entries()) {
       const turnItems = byTurn.get(turn.id) || [];
       const after = afterByTurn.get(turn.id);
+      const repositories = repositoriesByTurn.get(turn.id);
       const firstPrompt = turnItems.find(
         (it) => it.kind === "user_message",
       )?.id;
@@ -665,7 +672,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
       byTurn.delete(turn.id);
       if (
         !turnDiffSummaryHidden &&
-        after?.files?.length &&
+        (after?.files?.length || repositories?.some((checkpoint) => checkpoint.files?.length)) &&
         turn.endedAt &&
         turn.status !== "running" &&
         turn.status !== "in_progress"
@@ -675,6 +682,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
           id: "turn-" + turn.id,
           turn,
           after,
+          repositories,
         });
       }
     }
@@ -695,6 +703,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
     items,
     approvals,
     afterByTurn,
+    repositoriesByTurn,
     turns,
     running,
     agent,
@@ -1124,6 +1133,8 @@ const MessageBlock = memo(function MessageBlock({
 
   if (block.kind === "turn") {
     if (!block.turn) return null;
+    const undo = historyActions && canReview && !running && !readOnly ? () => onUndoTurn(block.turn!.id) : undefined;
+    if (block.repositories) return <TaskChanges thread={thread} turn={block.turn} checkpoints={block.repositories} onUndo={undo} />;
     const patches: Record<string, React.ReactNode> = {};
     for (const it of items ?? []) {
       if (
@@ -1146,11 +1157,7 @@ const MessageBlock = memo(function MessageBlock({
         turn={block.turn}
         after={block.after}
         patches={patches}
-        onUndo={
-          historyActions && canReview && !running && !readOnly
-            ? () => onUndoTurn(block.turn!.id)
-            : undefined
-        }
+        onUndo={undo}
       />
     );
   }

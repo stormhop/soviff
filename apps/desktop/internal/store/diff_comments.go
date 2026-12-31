@@ -156,7 +156,7 @@ func (s *Store) ReanchorDiff(ws, entity, path, left, right string) error {
 
 func (s *Store) TurnDiffRefs(ws, thread string, index int, turnID string) (string, string, error) {
 	var before, after string
-	err := s.db.QueryRow(`SELECT COALESCE(MAX(CASE WHEN c.phase='before' THEN c.commit_hash END),''), COALESCE(MAX(CASE WHEN c.phase='after' THEN c.commit_hash END),'') FROM checkpoints c JOIN turns t ON t.id=c.turn_id JOIN threads h ON h.id=t.thread_id WHERE h.workspace_id=? AND ((h.id=? AND t.turn_index=?) OR t.id=?)`, ws, thread, index, turnID).Scan(&before, &after)
+	err := s.db.QueryRow(`SELECT COALESCE(MAX(CASE WHEN c.phase='before' THEN c.commit_hash END),''), COALESCE(MAX(CASE WHEN c.phase='after' THEN c.commit_hash END),'') FROM checkpoints c JOIN turns t ON t.id=c.turn_id JOIN threads h ON h.id=t.thread_id LEFT JOIN checkpoint_details d ON d.id=c.id WHERE COALESCE(json_extract(d.payload,'$.workspaceId'),h.workspace_id)=? AND ((h.id=? AND t.turn_index=?) OR t.id=?)`, ws, thread, index, turnID).Scan(&before, &after)
 	if err == nil && (before == "" || after == "") {
 		err = errors.New("Turn checkpoints unavailable")
 	}

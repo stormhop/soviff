@@ -23,6 +23,7 @@ const ROW_REVEAL =
 
 export function QueuedMessages({
   queued,
+  pauseReason,
   paused = false,
   running = false,
   steerHeadPreview = false,
@@ -78,7 +79,8 @@ export function QueuedMessages({
   const waitingCount = queued.filter((q) => q.state !== "returned" && q.state !== "sending").length;
   const visibleItems = showAll ? queued : queued.slice(0, MAX_VISIBLE_QUEUED);
   const hiddenCount = queued.length - visibleItems.length;
-  const state = paused ? msg("Paused") : msg("Queued");
+  const awaiting = !!paused && pauseReason === "task";
+  const state = awaiting ? msg("Waiting for repositories") : paused ? msg("Paused") : msg("Queued");
   const count = msg("{{count}} queued", { count: queued.length, defaultValue_one: "{{count}} queued" });
   const sendAll = !running && waitingCount >= 2 && onSendAll;
 
@@ -124,7 +126,7 @@ export function QueuedMessages({
                 {msg("Clear all")}
               </Button>
             ) : null}
-            {onResume && waitingCount > 0 ? (
+            {onResume && !awaiting && waitingCount > 0 ? (
               <Button type="button" variant="default" size="xs" onClick={onResume}>
                 <Play className="size-3" />
                 {msg("Resume")}

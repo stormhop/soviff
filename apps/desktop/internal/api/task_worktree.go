@@ -66,7 +66,7 @@ func (h *Harness) createSessionWorktree(ctx context.Context, repo, sessionID, ti
 		h.mu.Unlock()
 		return taskWorktree{}, errors.New("Wait for Git to finish before creating an isolated worktree")
 	}
-	for threadID, workspace := range h.activeWorkspaces {
+	for threadID, workspace := range h.occupiedCheckouts() {
 		if workspace == repo {
 			h.mu.Unlock()
 			return taskWorktree{}, fmt.Errorf("Wait for thread %s to finish before creating an isolated worktree", threadID)

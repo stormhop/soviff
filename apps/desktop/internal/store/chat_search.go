@@ -136,6 +136,9 @@ func (s *Store) SearchChatsInScope(workspace, scope, query string) ([]ChatHit, e
 		filter = `t.workspace_id IN (SELECT id FROM workspaces WHERE project_id=(SELECT project_id FROM workspaces WHERE id=?) AND json_extract(data,'$.hiddenAt') IS NULL) OR
  (t.workspace_id='' AND t.repo=(SELECT path FROM projects WHERE id=(SELECT project_id FROM workspaces WHERE id=?)))`
 		args = []any{workspace, workspace}
+	case "task":
+		filter = `t.workspace_id IN (SELECT id FROM workspaces WHERE ` + taskScope + `)`
+		args = []any{workspace, workspace}
 	case "all":
 		filter = `t.workspace_id IN (SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE p.hidden_at IS NULL AND json_extract(w.data,'$.hiddenAt') IS NULL) OR
  (t.workspace_id='' AND t.repo IN (SELECT path FROM projects WHERE hidden_at IS NULL))`

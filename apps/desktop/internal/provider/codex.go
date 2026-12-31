@@ -1657,7 +1657,7 @@ func (s *codexAppSession) SendTurn(ctx context.Context, in TurnInput) error {
 	applyCodexPolicy(params, s.cfg.codexMode(in.Settings.Mode), s.cfg.Guarded, true)
 	if s.cfg.ScratchDir != "" {
 		if policy, ok := params["sandboxPolicy"].(map[string]any); ok && policy["type"] == "workspaceWrite" {
-			policy["writableRoots"] = []string{s.cfg.Workspace, s.cfg.ScratchDir}
+			policy["writableRoots"] = append([]string{s.cfg.Workspace, s.cfg.ScratchDir}, s.cfg.outsideFolders()...)
 		}
 	}
 	modelName := in.Model

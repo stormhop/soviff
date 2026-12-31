@@ -14,7 +14,7 @@ export function reduceProjects(events: Event[], snapshot?: Project[]) {
       if (event.type === "project.updated") byId[project.id] = project;
       if (event.type === "project.removed") delete byId[project.id];
     }
-    const ids = Object.values(byId).sort((a,b) => a.sortOrder - b.sortOrder || a.addedAt.localeCompare(b.addedAt) || a.id.localeCompare(b.id)).map(p => p.id);
+    const ids = Object.values(byId).filter(p => !p.task).sort((a,b) => a.sortOrder - b.sortOrder || a.addedAt.localeCompare(b.addedAt) || a.id.localeCompare(b.id)).map(p => p.id);
     return { byId, ids, loaded:state.loaded || snapshot!==undefined };
   });
 }

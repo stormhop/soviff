@@ -141,7 +141,7 @@ function Counts() {
         </span>
       )}
       {needsYou > 0 && (
-        <span className="inline-flex items-center gap-1 text-status-warning-text">
+        <span className="inline-flex items-center gap-1 text-agent-question-text">
           <CircleAlert className="size-3" />
           <span className="status-agent-label">{msg("Needs you")}</span>
           <span>{needsYou}</span>

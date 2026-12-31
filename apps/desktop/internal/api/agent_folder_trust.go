@@ -19,6 +19,19 @@ func (h *Harness) preTrustAgentFolder(root string, enabled bool) (bool, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
+	if err == nil && project.Task != nil {
+		members, err := h.db.TaskWorkspaces(project.ID)
+		if err != nil {
+			return false, err
+		}
+		for _, w := range members {
+			p, err := h.db.Project(w.ProjectID)
+			if err != nil || p.AgentTrust != "" && p.AgentTrust != "trusted" {
+				return false, err
+			}
+		}
+		return true, nil
+	}
 	return err == nil && (project.AgentTrust == "" || project.AgentTrust == "trusted"), err
 }
 

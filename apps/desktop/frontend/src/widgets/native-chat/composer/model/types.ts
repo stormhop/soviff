@@ -9,6 +9,8 @@ import type { Team } from "../../../../entities/session/model/generated";
 export type FollowupDelivery = "queue" | "steer" | "interrupt";
 
 export type NativeChatComposerProps = {
+  createLabel?: string;
+  createReady?: boolean;
   threadId: string;
   onConversationCommand: (cmd: string, prompt?: string) => void;
   repo: string;

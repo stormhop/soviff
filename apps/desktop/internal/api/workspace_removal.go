@@ -98,7 +98,7 @@ func (h *Harness) removalPlan(ctx context.Context, req Request, all bool) (remov
 	dirty := h.unsavedWorkspaces()
 	active := map[string]bool{}
 	h.mu.Lock()
-	for _, path := range h.activeWorkspaces {
+	for _, path := range h.occupiedCheckouts() {
 		active[path] = true
 	}
 	h.mu.Unlock()
@@ -273,6 +273,9 @@ func (h *Harness) removalRequest(ctx context.Context, route string, req Request)
 		return nil, errors.New("Workspace changed. Review the deletion preview again.")
 	}
 	forceDelete := route != "workspace/archive" && req.ForceRemoval
+	if !slices.Contains([]string{"", "keep", "take", "drop"}, req.BranchAction) {
+		return nil, errors.New("Unknown branch action")
+	}
 	for _, r := range plan.Rows {
 		if len(r.Blockers) > 0 {
 			return nil, errors.New(strings.Join(r.Blockers, ", "))
@@ -325,6 +328,11 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 	}
 	defer h.gitWrites.Delete(w.Path)
 	archive := route == "workspace/archive"
+	if !archive {
+		if err := h.releaseLocalCheckout(req, &p, w); err != nil {
+			return "", err
+		}
+	}
 	force := req.ForceRemoval || (archive && req.LossToken != "" && len(r.Changes)+len(r.Submodules) > 0)
 	if !w.IsArchived {
 		if archive && !(req.SkipHook && w.ID == req.ID) {
@@ -353,7 +361,7 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 			}
 		}()
 		h.mu.Lock()
-		for _, path := range h.activeWorkspaces {
+		for _, path := range h.occupiedCheckouts() {
 			if path == w.Path {
 				h.mu.Unlock()
 				return "", errors.New("Active agent")
@@ -401,13 +409,22 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 	if w.ArchivedCheckout != nil {
 		w.Branch = w.ArchivedCheckout.Branch
 	}
+	if req.BranchAction == "take" {
+		if err := h.takeOverBranch(p, w); err != nil {
+			return "", fmt.Errorf("The worktree is removed, but its branch could not be opened in the main folder: %w", err)
+		}
+	}
 	kept := ""
 	if w.Branch != "" {
 		tip, tipErr := git(p.Path, "rev-parse", "--verify", "refs/heads/"+w.Branch)
 		if tipErr == nil {
 			kept = w.Branch
 			trimmedTip := strings.TrimSpace(tip)
-			if !w.PreserveBranchOnDelete && (w.Head == "" || trimmedTip == w.Head) {
+			if req.BranchAction == "drop" {
+				if _, err := git(p.Path, "branch", "-D", "--", w.Branch); err == nil {
+					kept = ""
+				}
+			} else if req.BranchAction == "" && !w.PreserveBranchOnDelete && (w.Head == "" || trimmedTip == w.Head) {
 				targets := []string{"HEAD"}
 				if w.BaseRef != "" {
 					targets = append(targets, w.BaseRef)
@@ -437,6 +454,29 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 		_ = os.Remove(w.SetupLog)
 	}
 	return kept, h.db.RemoveWorkspace(w, deleteChats)
+}
+
+func (h *Harness) releaseLocalCheckout(req Request, p *model.Project, w model.Workspace) error {
+	take := req.BranchAction == "take"
+	if !take && (p.LocalCheckout == nil || p.LocalCheckout.WorkspaceID != w.ID) {
+		return nil
+	}
+	h.mu.Lock()
+	for _, path := range h.occupiedCheckouts() {
+		if path == p.Path {
+			h.mu.Unlock()
+			return errors.New("Wait for the agent to finish in the main folder, or stop its run")
+		}
+	}
+	h.mu.Unlock()
+	if take {
+		return h.checkBranchTakeover(*p, w)
+	}
+	if err := h.leaveLocalCheckout(*p); err != nil {
+		return err
+	}
+	p.LocalCheckout = nil
+	return nil
 }
 
 func (h *Harness) scheduledCleanup() {

@@ -14,6 +14,7 @@ export type TabContentType =
   | "editor"
   | "diff"
   | "git-graph"
+  | "task-overview"
   | "check-details";
 export type Tab = {
   id: string;

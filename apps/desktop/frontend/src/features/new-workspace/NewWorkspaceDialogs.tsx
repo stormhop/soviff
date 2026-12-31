@@ -48,6 +48,7 @@ import {
   DialogContent,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
 } from "../../shared/ui/dialog";
 import { SwitchIndicator } from "../../shared/ui/switch";
 import { ButtonKeyHint } from "../../shared/ui/ButtonKeyHint";
@@ -76,6 +77,7 @@ function commands(config?: WorkspaceHooks, agent = false) {
 }
 
 function TrustDialog({ workspace }: { workspace: Workspace }) {
+  const project = useProjectsStore((s) => s.byId[workspace.projectId]);
   const [config, setConfig] = useState<WorkspaceHooks>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -110,10 +112,10 @@ function TrustDialog({ workspace }: { workspace: Workspace }) {
   }
   return (
     <Dialog open>
-      <DialogContent showCloseButton={false} className="nw-dialog">
+      <DialogContent size="form" showCloseButton={false}>
         <DialogTitle>
           {t("newWorkspace.reviewSetup", "Run setup for {{name}}?", {
-            name: workspace.displayName,
+            name: (workspace.taskId && project?.displayName) || workspace.displayName,
           })}
         </DialogTitle>
         <DialogDescription>
@@ -121,11 +123,11 @@ function TrustDialog({ workspace }: { workspace: Workspace }) {
           {config?.hooks.file || msg("the worktree")}
           {msg(" before running them.")}
         </DialogDescription>
-        <pre>{commands(config, Boolean(workspace.createdWithAgent))}</pre>
+        <pre className="max-h-45 overflow-auto overscroll-none rounded-md bg-muted p-2.5 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{commands(config, Boolean(workspace.createdWithAgent))}</pre>
         {(error || config?.error) && (
-          <p role="alert">{error || config?.error}</p>
+          <p role="alert" className="text-xs text-destructive">{error || config?.error}</p>
         )}
-        <div className="nw-actions">
+        <DialogFooter>
           <Button
             variant="ghost"
             disabled={!config || busy}
@@ -146,7 +148,7 @@ function TrustDialog({ workspace }: { workspace: Workspace }) {
           >
             {t("newWorkspace.runSetupNow", "Run setup now")}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

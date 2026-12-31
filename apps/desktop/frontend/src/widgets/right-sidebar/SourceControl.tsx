@@ -656,6 +656,7 @@ export function SourceControl({
     await client.invalidateQueries({ queryKey: ["scm", ws] });
   }
   function refreshAfterPush() {
+    void client.invalidateQueries({ queryKey: ["task-status"] });
     void client.invalidateQueries({ queryKey: queryKeys.gitState(repo) });
     void client.invalidateQueries({ queryKey: ["scm", ws] });
   }

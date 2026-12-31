@@ -23,11 +23,12 @@ import {
 } from "../../../shared/ui/dropdown-menu";
 import { openSidebarTab } from "../../right-sidebar/tabs";
 import { openWorkspace, reportError } from "./WorkspaceMenu";
+import { taskOf } from "../../../entities/work-task/model/work-tasks";
 import { compareWorkspaces } from "../model/sidebar-rows";
 
 export function projectWorkspaces(projectId: string) {
   const { byId, idsByProject } = useWorkspacesStore.getState();
-  return (idsByProject[projectId] ?? []).map(id => byId[id]).filter(w => w && !w.isArchived).sort(compareWorkspaces);
+  return (idsByProject[projectId] ?? []).map(id => byId[id]).filter(w => w && !w.isArchived && !taskOf(w)).sort(compareWorkspaces);
 }
 
 export function recentWorkspace(workspaces: Workspace[], active?: string) {

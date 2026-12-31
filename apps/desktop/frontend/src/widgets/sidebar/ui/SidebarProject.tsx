@@ -15,6 +15,7 @@ import {
   FolderOpen,
   Folders,
   FolderSearch,
+  Layers,
 } from "lucide-react";
 import type { Provider } from "../../../entities/provider/model/types";
 import { ProjectCreateMenu, projectWorkspaces, recentWorkspace, WorkspaceChoices } from "./WorkspaceChoices";
@@ -32,6 +33,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from "../../../shared/ui/dropdown-menu";
+import { startHomeTask } from "../../../features/work-task/home-mode";
 import { rowMenu } from "./row-menu";
 import { reportError } from "./WorkspaceMenu";
 import { SidebarStatus } from "./SidebarStatus";
@@ -139,6 +141,7 @@ export function SidebarProject({
         <span className="ws-project-name">
           <span className="truncate">{project.displayName}</span>
           {project.pathUnavailable && <span className="shrink-0 text-2xs text-destructive">{msg("Folder unavailable")}</span>}
+          {project.localCheckout && <span className="shrink-0 text-2xs text-(--hue-amber)">{msg("trying a worktree")}</span>}
           {pinned && <Pin size={11} className="shrink-0 text-muted-foreground" aria-label={msg("Pinned")} />}
           {needsYou && (
             <span className="ws-project-attention" aria-label={msg("Needs you")} role="img">
@@ -178,6 +181,12 @@ export function SidebarProject({
                 <WorkspaceChoices workspaces={workspaces} current={current} />
               </DropdownMenuSubContent>
             </DropdownMenuSub>
+          )}
+          {project.kind === "git" && !project.pathUnavailable && (
+            <DropdownMenuItem onSelect={() => startHomeTask([{ kind: "project", projectId: project.id }])}>
+              <Layers />
+              {msg("New task with this project…")}
+            </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={() => openHistory({ projectId: project.id })}>
             <History />

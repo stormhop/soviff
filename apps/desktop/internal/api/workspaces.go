@@ -401,6 +401,13 @@ func (h *Harness) scanWorkspacesContext(ctx context.Context, project, path strin
 					return nil, err
 				}
 			}
+			for checkout, entry := range catalog {
+				if entry.primary && entry.branch != "" && checkout == p.Path && p.LocalCheckout != nil {
+					if _, err := h.db.UpdateProject(p.ID, func(row *model.Project) error { row.LocalCheckout = nil; return nil }); err != nil {
+						return nil, err
+					}
+				}
+			}
 			catalogs[w.ProjectID] = catalog
 		}
 		missing := unavailable[w.ProjectID] || (!w.IsMain && directoryUnavailable(w.Path))

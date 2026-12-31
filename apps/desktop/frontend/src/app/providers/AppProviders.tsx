@@ -39,6 +39,7 @@ import { isProjectless } from "../../entities/session/model/projectless";
 import { readChat, relocateProjectChats, useThreadsStore } from "../../entities/session/model/threads-store";
 import { resolveAppTheme, resolveLightTheme, useSettingsStore } from "../../entities/settings/model/settings-store";
 import { needsProjectRestore, openProject } from "../../entities/workspace/model/workspace-actions";
+import { memberUsable, taskMembers, taskOf } from "../../entities/work-task/model/work-tasks";
 import { selectProjects, useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { createRepoRefresher, type RepoChange } from "../../shared/api/repo-refresh";
 import { prefetchIntegrationsStatus } from "../../pages/settings/ui/integrations/prefetch";
@@ -466,6 +467,8 @@ function EventStreamSync() {
         repos.add(useWorkspaceStore.getState().activeRepo);
         repos.add(useReviewStore.getState().query.repo);
       }
+      const task = taskOf(workspace);
+      if (task) for (const member of taskMembers(task.id).slice(0, 24)) if (memberUsable(member)) repos.add(member.path);
       repos.delete("");
       for (const w of Object.values(workspaces)) {
         if (w.pathUnavailable) repos.delete(w.path);

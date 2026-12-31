@@ -8,7 +8,27 @@ type FoundWorktree struct {
 	Hidden bool   `json:"hidden,omitempty"`
 }
 
+type WorkTask struct {
+	Branch     string `json:"branch,omitempty"`
+	BaseRef    string `json:"baseRef,omitempty"`
+	IssueSite  string `json:"issueSite,omitempty"`
+	IssueKey   string `json:"issueKey,omitempty"`
+	IssueURL   string `json:"issueUrl,omitempty"`
+	ThreadID   string `json:"threadId,omitempty"`
+	OwnsFolder bool   `json:"ownsFolder,omitempty"`
+}
+
+type LocalCheckout struct {
+	WorkspaceID    string `json:"workspaceId"`
+	Branch         string `json:"branch"`
+	Commit         string `json:"commit"`
+	PreviousBranch string `json:"previousBranch,omitempty"`
+	PreviousHead   string `json:"previousHead"`
+}
+
 type Project struct {
+	Task                    *WorkTask       `json:"task,omitempty"`
+	LocalCheckout           *LocalCheckout  `json:"localCheckout,omitempty"`
 	FoundWorktrees          []FoundWorktree `json:"foundWorktrees,omitempty"`
 	PathUnavailable         bool            `json:"pathUnavailable,omitempty"`
 	AgentTrust              string          `json:"agentTrust,omitempty"`
@@ -64,6 +84,8 @@ type HostedReview struct {
 	Checks    CheckSummary `json:"checks"`
 }
 type Workspace struct {
+	TaskID          string         `json:"taskId,omitempty"`
+	TaskReady       bool           `json:"taskReady,omitempty"`
 	HiddenAt        *time.Time     `json:"hiddenAt,omitempty"`
 	PathUnavailable bool           `json:"pathUnavailable,omitempty"`
 	ReviewOverride  int            `json:"reviewOverride,omitempty"`

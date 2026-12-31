@@ -42,6 +42,13 @@ import {
   X,
   WifiOff,
 } from "lucide-react";
+import { activeSpaceId } from "../../../entities/space/model/spaces";
+import { taskError } from "../../../shared/api/work-tasks";
+import { openTaskChat, startTask } from "../../../features/work-task/create-task";
+import { resetHomeTask, useHomeTask } from "../../../features/work-task/home-mode";
+import { HomeTaskForm } from "../../../features/work-task/HomeTaskForm";
+import { canNameTask, emptyNames } from "../../../features/work-task/task-names";
+import { TaskChatNotice } from "../../work-task/TaskChatNotice";
 import type { ChatPaneActions } from "../../tab-group/WorkspaceTabs";
 import { syncWorkspaceTab } from "../../tab-group/tab-navigation";
 import { Button } from "../../../shared/ui/button";
@@ -304,6 +311,7 @@ export function NativeChatView({
     ),
   );
   const queue = useThreadsStore((s) => s.queueByThread[id]);
+  const homeTask = useHomeTask((s) => !!homeWorkspaceId && s.mode === "task");
   const promptSuggestion = useThreadsStore(
     (s) => s.promptSuggestionByThread[id] || "",
   );
@@ -311,7 +319,7 @@ export function NativeChatView({
   const hasMessages = useThreadsStore((s) =>
     Boolean(s.itemIdsByThread[id]?.length),
   );
-  const canChooseTeam = !projectless && Boolean(
+  const canChooseTeam = !projectless && !homeTask && Boolean(
     homeWorkspaceId ||
     (currentThread &&
       currentThread.status === "idle" &&
@@ -1042,6 +1050,52 @@ export function NativeChatView({
     }
   }
 
+  const home = useRouterStore((s) => !!homeWorkspaceId && underlyingRoute(s).screen === "welcome");
+  const taskMode = useHomeTask((s) => home && s.mode === "task");
+  const taskChoices = useHomeTask((s) => s.choices);
+  const [taskNames, setTaskNames] = useState(emptyNames);
+
+  async function createHomeTask(text: string) {
+    if (busy || attaching || restoring || unavailable || catalogPending) return;
+    if (!ready) {
+      openProviderSetup(signInRequired ? "sign-in" : undefined);
+      return;
+    }
+    if (needsModel) {
+      setError(msg("Select an available model before sending."));
+      return;
+    }
+    if (taskChoices.length < 2) {
+      setError(msg("Choose at least two repositories"));
+      return;
+    }
+    const origin = useRouterStore.getState().route;
+    setBusy(true);
+    setError("");
+    try {
+      const created = await startTask({
+        spaceId: activeSpaceId(),
+        prompt: reply ? replyPrompt(text, reply, currentProvider?.name || agentLabel(providerID)) : text.trim(),
+        attachments,
+        agent: { provider: providerID, model: turnModel, permissionMode },
+        settings: { mode: permissionMode, effort: effectiveEffort, serviceTier: sendTier, plan: planMode || undefined },
+      }, taskChoices, taskNames, (progress) => useHomeTask.setState({ progress }));
+      if (!created.queued && attachments.length) {
+        const { repo: folder, id: threadId } = created.thread;
+        setDraft(folder, threadId, { ...getDraft(folder, threadId), attachments });
+      }
+      clearDraft(repo, draftId);
+      resetHomeTask();
+      setTaskNames(emptyNames);
+      if (useRouterStore.getState().route === origin) await openTaskChat(created);
+    } catch (e) {
+      setError(taskError(e));
+    } finally {
+      useHomeTask.setState({ progress: "" });
+      setBusy(false);
+    }
+  }
+
   const start = useCallback(
     async (
       text = prompt,
@@ -1471,8 +1525,9 @@ export function NativeChatView({
     (projectless && !id) ||
     !!homeWorkspaceId ||
     (currentThread?.status === "idle" && (hydrated || untouched) && !hasMessages && !readOnly);
+  const awaitingRepositories = !!currentThread?.queuePaused && currentThread.queuePauseReason === "task" && !!queue?.length;
   const startWorkspace =
-    emptyChat && !pathUnavailable && !loadError && !workerSelf
+    emptyChat && !awaitingRepositories && !pathUnavailable && !loadError && !workerSelf
       ? checkout?.id
       : undefined;
   const startScreen = useRef(false);
@@ -1822,7 +1877,8 @@ export function NativeChatView({
             }}
           />
         )}
-        {!preparation && !sleepingEmpty && !startWorkspace && (!projectless || !!id) && (
+        {awaitingRepositories && emptyChat && <div className="flex-1" />}
+        {!preparation && !sleepingEmpty && !startWorkspace && !(awaitingRepositories && emptyChat) && (!projectless || !!id) && (
           <NativeChatMessageList
             key={currentThread?.id}
             thread={transcriptThread}
@@ -2044,8 +2100,12 @@ export function NativeChatView({
             </Button>
           </div>
         )}
+        {!readOnly && checkout && !home && !startWorkspace && <TaskChatNotice workspaceId={checkout.id} threadId={id} />}
         {!readOnly && (
           <ChatStart
+            task={taskMode ? (
+              <HomeTaskForm prompt={prompt} names={taskNames} onNames={setTaskNames} busy={busy} />
+            ) : undefined}
             projectless={projectless && !id}
             workspaceId={preparation ? undefined : startWorkspace}
             threadId={id}
@@ -2139,7 +2199,9 @@ export function NativeChatView({
               promptSuggestion={running || preparation ? "" : promptSuggestion}
               active={focused && visible && !readOnly}
               onChange={updatePrompt}
-              onSend={(text) => void start(text)}
+              onSend={(text) => void (taskMode ? createHomeTask(text) : start(text))}
+              createLabel={taskMode ? msg("Create task") : undefined}
+              createReady={taskChoices.length > 1 && canNameTask(taskNames, prompt)}
               onStop={() => void handleStop()}
               running={running}
               stopping={stopping}
@@ -2311,7 +2373,7 @@ export function NativeChatView({
                   : undefined
               }
               onRetryQueued={
-                id && !pathUnavailable
+                id && !pathUnavailable && !awaitingRepositories
                   ? (qid) => {
                       void api<ThreadSnapshot>("queue/retry", {
                         threadId: id,

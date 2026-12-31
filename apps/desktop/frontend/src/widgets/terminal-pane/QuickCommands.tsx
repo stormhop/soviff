@@ -267,7 +267,7 @@ export function QuickCommandSettings() {
                 className="w-full min-w-0"
                 options={[
                   { value: "global", label: msg("Global") },
-                  ...Object.values(projects).map((p) => ({
+                  ...Object.values(projects).filter((p) => !p.task).map((p) => ({
                     value: p.id,
                     label: p.displayName,
                   })),

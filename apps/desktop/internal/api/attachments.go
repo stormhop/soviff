@@ -94,6 +94,9 @@ func (a *API) composerPaths(ctx context.Context, req Request, attachment bool) (
 	if attachment {
 		return chatAttachment(w.Path, req.Path)
 	}
+	if h := a.Harness; h.taskOf(w.Path) != "" {
+		return h.taskPaths(w.Path, req.Path)
+	}
 	if w.Kind == "folder" {
 		dir := filepath.Dir(req.Path + "x")
 		root, err := os.OpenRoot(w.Path)
@@ -127,11 +130,59 @@ func (a *API) composerPaths(ctx context.Context, req Request, attachment bool) (
 	if err != nil {
 		return nil, err
 	}
+	return completePaths(files, req.Path), nil
+}
+
+func (h *Harness) taskPaths(folder, prefix string) ([]string, error) {
+	var files []string
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, entry := range entries {
+		if path, err := filepath.EvalSymlinks(filepath.Join(folder, entry.Name())); err == nil {
+			names[path] = entry.Name()
+		}
+	}
+	for _, w := range h.taskCheckouts(folder) {
+		path, err := filepath.EvalSymlinks(w.Path)
+		if err != nil || names[path] == "" {
+			continue
+		}
+		name := names[path] + "/"
+		if !strings.HasPrefix(prefix, name) {
+			if strings.HasPrefix(name, prefix) {
+				files = append(files, name)
+			}
+			if prefix != "" {
+				rows, err := agentListFiles(w.Path, prefix)
+				if err != nil {
+					return nil, err
+				}
+				for _, row := range rows {
+					files = append(files, name+row)
+				}
+			}
+			continue
+		}
+		rows, err := agentListFiles(w.Path, strings.TrimPrefix(prefix, name))
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			files = append(files, name+row)
+		}
+	}
+	return completePaths(files, prefix), nil
+}
+
+func completePaths(files []string, prefix string) []string {
 	found := map[string]bool{}
 	for _, file := range files {
 		found[file] = true
 		for i := strings.IndexByte(file, '/'); i >= 0 && i < len(file); {
-			if strings.HasPrefix(file[:i+1], req.Path) {
+			if strings.HasPrefix(file[:i+1], prefix) {
 				found[file[:i+1]] = true
 			}
 			next := strings.IndexByte(file[i+1:], '/')
@@ -149,5 +200,5 @@ func (a *API) composerPaths(ctx context.Context, req Request, attachment bool) (
 		matches = append(matches, path)
 	}
 	sort.Strings(matches)
-	return matches[:min(30, len(matches))], nil
+	return matches[:min(30, len(matches))]
 }

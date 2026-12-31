@@ -1,9 +1,19 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.5] - 2026-12-31
 
 ### Added
 
+- Tasks bring several repositories together. Describe the work on the home screen or start from a Jira issue, choose the repositories, and Soviff creates a worktree with the same branch in each one. The agent of the shared chat works in all of them and shows the changes by repository, and undo restores every repository at once. Each repository keeps its own chats, files, Git and terminal. Chats in projects and without a project work as before.
+- Choose the branch each repository of a task starts from. Soviff updates the branch lists from the server, shows where a branch is missing, and starts from its latest commit. Set the base and the new branch once for all repositories or change them in the row of one. Your choice is remembered for each repository, and a base such as `18.0.x/release` with the key EFA-123 suggests `18.0.x/EFA-123`.
+- Chat status looks the same everywhere: an orange question mark when an agent needs you, a red dot for a new failure, a yellow spinner for work in progress and a green dot for a new answer. A failure you have already read no longer lights its project, and chats of a task no longer light the project of the repository.
+- The sidebar has three lists, Tasks, Projects and Chats, and shows one at a time in full height. Each space remembers its list, and opening a task, project or chat switches to the right one. A line above the lists appears when an agent waits for you. Each task shows whether it waits for you, is in progress, has work that is not pushed, or is pushed.
+- Commit and push all repositories of a task from its overview with one message. If one push fails, the others still go through and you can retry the rest. Finish the task is always available there, also for a task that was cancelled.
+- A repository of a task opens with a new chat instead of an empty page. When several agents are available, New chat on an empty page names the agent it uses.
+- Create a task without a message: enter a branch or a name, and Soviff prepares the worktrees. The agent starts when you write to it.
+- Repositories that are not in Soviff yet can join a task from the same form: pick a folder next to your projects, find a repository in GitLab or GitHub, or paste a link to clone it.
+- Open in main folder shows the latest commit of a worktree in the main folder of the project, so you can run it in your usual setup, and one button returns the previous branch. Soviff refuses to switch while the main folder has uncommitted changes.
+- When you delete a worktree from the right sidebar, choose what happens to its branch: keep it, open it in the main folder together with its chats, or delete it.
 - Changes in GitLab merge requests and GitHub pull requests show every file in one scrollable view, with a file tree on the left. Discussions and new comments sit under their line of code, the changed part of a line is highlighted, and files can be viewed side by side or collapsed. Unresolved threads have their own list and a button that jumps to the next one.
 - Merge requests and pull requests have one compact header that stays in place on every tab. It shows the status, title, number and Chat, and the other actions are in a menu. In pull requests, checks, approvals and merging come before the description and comments, and checks that passed are hidden until you ask for them. In merge requests the pipeline, approvals and merge state are separate cards. Send a failed check or pipeline to an agent, jump to the first unresolved thread, and reply from a field right under the discussion. Empty sections no longer take space in the side column.
 - GitLab and GitHub lists fit more on the screen: one toolbar, two-line rows with status, checks, threads and people on the right, and no table header. An open review takes the whole height of the section.

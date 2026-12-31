@@ -125,7 +125,7 @@
 }
 
 .recent-chat-status.is-waiting {
-  color: var(--status-warning-text);
+  color: var(--agent-question-text);
 }
 
 .recent-chat-status.is-failed {

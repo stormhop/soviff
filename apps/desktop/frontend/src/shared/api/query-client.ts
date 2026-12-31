@@ -170,6 +170,7 @@ export function invalidateRepoQueries(
 ) {
   return queryClient.invalidateQueries({
     predicate: ({ queryKey: [type, target, mode] }) => {
+      if (type === "task-status") return gitState;
       if (repo && target !== repo) return false;
       if (type === "git-state") return gitState;
       if (type !== "status" && type !== "diff") return false;

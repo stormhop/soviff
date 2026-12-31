@@ -8,7 +8,7 @@ export const frontend = join(desktop, "frontend");
 
 const areas = new Map([
   ["projectless", [["entities/ui-layout/model/sidebar-panel", "shared/router/hash-router", "widgets/tab-bar/NewTabMenu.row"], "projectless-chats"]],
-  ["sidebar", [["widgets/sidebar/ui/SidebarNav", "widgets/sidebar/model/sidebar-rows", "widgets/sidebar/ui/SidebarViewport"], "sidebar-panels"]],
+  ["sidebar", [["widgets/sidebar/ui/SidebarNav", "widgets/sidebar/model/sidebar-rows", "widgets/sidebar/model/sidebar-lists", "widgets/sidebar/ui/SidebarViewport"], "sidebar-panels"]],
   ["inbox", [["widgets/sidebar/ui/inbox/model", "widgets/sidebar/ui/inbox/EventRow", "widgets/sidebar/ui/inbox/EventDetails"], "service-events"]],
   ["chat", [["entities/session/model/chat-status", "widgets/native-chat/transcript/lib/follow-glide"], "chat-follow"]],
   ["settings", [["pages/settings/ui/settings", "pages/settings/ui/SettingRow"], "settings"]],
@@ -17,6 +17,7 @@ const areas = new Map([
   ["github", [["pages/tasks/ReviewDiscussion", "pages/tasks/TaskMarkdown"], "github-review"]],
   ["editor", [["widgets/editor/monaco-syntax", "widgets/editor/diff-viewport"], "editor-diff"]],
   ["git", [["widgets/right-sidebar/SourceControl", "widgets/right-sidebar/git-file-tree"], "git-state"]],
+  ["tasks", [["features/work-task/selection", "features/work-task/task-names", "features/work-task/publish", "widgets/work-task/task-progress", "entities/work-task/model/work-tasks"], "work-tasks"]],
   ["terminal", [["widgets/terminal-pane/TerminalPane", "widgets/terminal-pane/transport"], "terminal-settings"]],
 ]);
 

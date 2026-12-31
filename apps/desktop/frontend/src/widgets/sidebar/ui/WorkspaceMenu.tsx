@@ -28,6 +28,7 @@ import {
   BellMinus,
   BellRing,
   CircleX,
+  Layers,
   type LucideIcon,
 } from "lucide-react";
 import { osPlatform } from "../../../app/platform";
@@ -65,6 +66,7 @@ import {
 import { useProjectSettings } from "../../../entities/space/model/spaces";
 import { eligibleParents, WorkspaceParentDialog } from "./WorkspaceParentDialog";
 import { ChatRowDialog } from "./ChatRowDialog";
+import { startHomeTask } from "../../../features/work-task/home-mode";
 import { hideFromSoviff } from "../model/worktree-visibility";
 import { openSidebarTab } from "../../right-sidebar/tabs";
 import { confirmClosingPinnedTabs, syncWorkspaceTab } from "../../tab-group/tab-navigation";
@@ -364,6 +366,8 @@ export function WorkspaceMenu({
               const thread = await createChat({ workspaceId: workspace.id, title: "New chat", provider: settings.provider });
               await openSidebarTab(workspace.id, "agent-session", thread.id, thread.title);
             }, MessageSquare)}
+            {single && !chat && removable.length === 1 && workspace.branch && !workspace.isSleeping &&
+              action(msg("New task with this worktree…"), () => startHomeTask([{ kind: "project", projectId: workspace.projectId, workspaceId: workspace.id }]), Layers)}
             {single && action(msg("Edit Details…"), edit, Pencil)}
             {single && (chat
               ? toggle("isPinned", msg("Unpin all workspace chats"), msg("Pin all workspace chats"))

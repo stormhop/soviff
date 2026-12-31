@@ -32,6 +32,9 @@ func WorktreeBase(p model.Project, w model.Workspace, run func(...string) (strin
 		return remote, nil
 	}
 	current, err := run("branch", "--show-current")
+	if current == "" && p.LocalCheckout != nil {
+		current = p.LocalCheckout.PreviousBranch
+	}
 	if current == "" {
 		current = "HEAD"
 	}

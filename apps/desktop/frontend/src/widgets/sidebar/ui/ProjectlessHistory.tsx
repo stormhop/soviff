@@ -1,7 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, MessageSquare, Plus, Search, X } from "lucide-react";
+import { MessageSquare, Plus, Search, X } from "lucide-react";
 import { chatDisplayTitle } from "../../../entities/provider/model/types";
 import { chatStatus } from "../../../entities/session/model/chat-status";
 import { isProjectless, openProjectless } from "../../../entities/session/model/projectless";
@@ -14,10 +14,9 @@ import { Hint } from "../../../shared/ui/Hint";
 import { SkeletonRows } from "../../../shared/ui/skeleton";
 import { ProjectlessCreate } from "./ProjectlessCreate";
 import { ProjectlessActions } from "./ProjectlessActions";
-import { sidebarState, SidebarStatus, topChatState } from "./SidebarStatus";
+import { sidebarState, SidebarStatus } from "./SidebarStatus";
 import "./projectless-history.css";
 
-const foldKey = "sidebar.projectless.collapsed";
 type Hit = { id: string; evidence?: string };
 
 function excerpt(text: string, query: string) {
@@ -106,7 +105,7 @@ function ChatList({
         {header && <h3>{header}</h3>}
         <div className="projectless-row" data-current={current || undefined}>
           <button type="button" aria-current={current ? "page" : undefined} onClick={() => openProjectless(chat.id)}>
-            {status === "idle" ? <MessageSquare size={13} /> : <SidebarStatus state={status} />}
+            <span className="ws-status-slot">{status === "idle" ? <MessageSquare size={13} /> : <SidebarStatus state={status} />}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate">{chatDisplayTitle(chat.title)}</span>
               {evidence && <small className="block truncate">{excerpt(evidence, term)}</small>}
@@ -144,7 +143,6 @@ function ChatList({
 export function ProjectlessHistory({ threads, now }: { threads: Record<string, Thread>; now: number }) {
   const route = useRouterStore(underlyingRoute);
   const selected = route.screen === "projectless" ? route.threadId || "" : undefined;
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(foldKey) === "true");
   const [search, setSearch] = useState<string>();
   const [query, setQuery] = useState("");
   const chats = useMemo(
@@ -162,25 +160,15 @@ export function ProjectlessHistory({ threads, now }: { threads: Record<string, T
   const results = useQuery({
     queryKey: ["projectless-search", query, chats[0]?.updatedAt, chats.length],
     queryFn: ({ signal }) => api<Hit[]>("sessions/search", { action: "projectless", query }, signal),
-    enabled: !collapsed && !!query && query === term,
+    enabled: !!query && query === term,
     placeholderData: (previous, last) => (last?.queryKey[1] === query ? previous : undefined),
     gcTime: 0,
     retry: false,
   });
   const hits = useMemo(() => new Map(results.data?.map((hit) => [hit.id, hit.evidence])), [results.data]);
   const visible = useMemo(() => (term ? chats.filter((chat) => hits.has(chat.id)) : chats), [term, chats, hits]);
-  const state = collapsed ? topChatState(chats) : "idle";
   const searching = !!term && (query !== term || results.isPending);
   const heading = msg("Without a project");
-  function fold(next: boolean) {
-    setCollapsed(next);
-    localStorage.setItem(foldKey, String(next));
-    if (next) setSearch(undefined);
-  }
-  function start() {
-    fold(false);
-    setSearch(undefined);
-  }
   return (
     <section
       className="projectless"
@@ -194,34 +182,25 @@ export function ProjectlessHistory({ threads, now }: { threads: Record<string, T
     >
       <header className="ws-heading">
         <h2 className="ws-heading-title">
-          {chats.length || search !== undefined ? <button type="button" aria-expanded={!collapsed} onClick={() => fold(!collapsed)}>
-            <ChevronRight size={13} />
-            <span className="truncate">{heading}</span>
-            {collapsed && state !== "idle" && <SidebarStatus state={state} />}
-          </button> : <span className="px-2">{heading}</span>}
+          {heading}
         </h2>
         {(chats.length > 0 || search !== undefined) && <Hint label={msg("Search chats")}>
           <button
             type="button"
             aria-label={msg("Search chats")}
             aria-pressed={search !== undefined}
-            onClick={() => {
-              fold(false);
-              setSearch(search === undefined ? "" : undefined);
-            }}
+            onClick={() => setSearch(search === undefined ? "" : undefined)}
           >
             <Search size={14} />
           </button>
         </Hint>}
-        <ProjectlessCreate side="right" onStart={start}>
+        <ProjectlessCreate side="right" onStart={() => setSearch(undefined)}>
           <button type="button" aria-label={msg("New chat without a project")}>
             <Plus size={16} />
           </button>
         </ProjectlessCreate>
       </header>
-      {!collapsed && (
-        <>
-          {search !== undefined && (
+      {search !== undefined && (
             <div className="ws-filter-summary ws-list-search">
               <Search size={13} />
               <input
@@ -248,11 +227,11 @@ export function ProjectlessHistory({ threads, now }: { threads: Record<string, T
             </button>
           ) : term && !visible.length ? (
             <p className="ws-space-empty">{msg("No results")}</p>
+          ) : !chats.length ? (
+            <p className="ws-space-empty">{msg("No chats without a project yet")}</p>
           ) : (
             <ChatList key={term} chats={visible} selected={selected} now={now} term={term} hits={hits} />
           )}
-        </>
-      )}
     </section>
   );
 }

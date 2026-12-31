@@ -1,12 +1,9 @@
 import type { Space, Thread } from "../../../entities/session/model/generated";
-import { chatStatus } from "../../../entities/session/model/chat-status";
 import { projectSpaceId } from "../../../entities/space/model/spaces";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
-import { sidebarState, statusPriority } from "../ui/SidebarStatus";
+import { chatSignal, statusPriority } from "../ui/SidebarStatus";
 
 export type SpaceChat = { thread: Thread; state: string; question?: string };
-
-const ongoing = ["needs", "blocked", "working"];
 
 export function collectSpaceChats({ threads, workspaces, projects, spaces, openChats, waiting }: {
   threads: Thread[];
@@ -22,9 +19,9 @@ export function collectSpaceChats({ threads, workspaces, projects, spaces, openC
     const project = projects[workspace?.projectId ?? ""];
     if (thread.archived || !project || project.hiddenAt || workspace.isArchived) continue;
     const question = waiting.get(thread.id);
-    let state = question === undefined ? sidebarState(chatStatus(thread), thread.unread) : "needs";
-    if (state === "failed" && !thread.unread) state = "idle";
-    if (!ongoing.includes(state) && !openChats[workspace.id]?.has(thread.id)) continue;
+    const open = !!openChats[workspace.id]?.has(thread.id);
+    const state = chatSignal(thread, open, question !== undefined);
+    if (state === "idle" && !open) continue;
     const space = projectSpaceId(project, spaces);
     const chats = result.get(space) ?? [];
     chats.push({ thread, state, question });

@@ -38,7 +38,10 @@ type ProviderTurns interface {
 	ProviderTurn(localTurn, remoteThread string) (string, error)
 }
 
+type SessionFolder struct{ Path, Project string }
+
 type SessionConfig struct {
+	Folders            []SessionFolder
 	LaunchEnv          map[string]string
 	Antigravity        bool
 	Account            string
@@ -76,6 +79,17 @@ type SessionConfig struct {
 	Env                []string
 	LoadMessages       func() ([]json.RawMessage, error)
 	SaveMessages       func([]json.RawMessage) error
+}
+
+func (c SessionConfig) outsideFolders() []string {
+	paths := []string{}
+	for _, folder := range c.Folders {
+		relative, err := filepath.Rel(c.Workspace, folder.Path)
+		if err != nil || !filepath.IsLocal(relative) {
+			paths = append(paths, folder.Path)
+		}
+	}
+	return paths
 }
 
 func (c SessionConfig) suggestsPrompts() bool {

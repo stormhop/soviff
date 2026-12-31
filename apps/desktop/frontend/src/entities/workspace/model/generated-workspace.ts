@@ -5,7 +5,25 @@ export interface FoundWorktree {
   branch?: string;
   hidden?: boolean;
 }
+export interface WorkTask {
+  branch?: string;
+  baseRef?: string;
+  issueSite?: string;
+  issueKey?: string;
+  issueUrl?: string;
+  threadId?: string;
+  ownsFolder?: boolean;
+}
+export interface LocalCheckout {
+  workspaceId: string;
+  branch: string;
+  commit: string;
+  previousBranch?: string;
+  previousHead: string;
+}
 export interface Project {
+  task?: WorkTask;
+  localCheckout?: LocalCheckout;
   foundWorktrees?: FoundWorktree[];
   pathUnavailable?: boolean;
   agentTrust?: string;
@@ -57,6 +75,8 @@ export interface HostedReview {
   checks: CheckSummary;
 }
 export interface Workspace {
+  taskId?: string;
+  taskReady?: boolean;
   hiddenAt?: string;
   pathUnavailable?: boolean;
   reviewOverride?: number;

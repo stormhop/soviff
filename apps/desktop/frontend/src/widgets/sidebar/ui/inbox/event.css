@@ -185,7 +185,7 @@
   color: var(--inbox-red);
 }
 [data-tone="waiting"] .inbox-event-kind {
-  color: var(--inbox-amber);
+  color: var(--agent-question-text);
 }
 .inbox-group-toggle {
   flex: none;

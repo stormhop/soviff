@@ -34,7 +34,7 @@ async function smoke() {
     const railButton = (name) => rail.getByRole("button", { name, exact: true });
     await shot("projects");
 
-    assert.equal(await railButton("Chats").count(), 0);
+    assert.equal(await railButton("Chats").count(), 1, "chats are a list, not a rail icon");
     assert.equal(await railButton("Workspace board").count(), 0);
     await page.evaluate(() => document.fonts.ready);
     const space = await side.locator(".ws-space-switcher").evaluate((button) => {
@@ -70,7 +70,12 @@ async function smoke() {
     assert.ok(Math.abs(bell.width - settings.width) <= 1);
     assert.ok(bell.x + bell.width < settings.x);
     assert.ok(await railButton("Activity inbox").isVisible());
-    assert.ok((await side.locator(".projectless").boundingBox()).y < (await side.locator(".ws-projects-heading").boundingBox()).y);
+    const lists = side.locator(".ws-lists");
+    assert.ok((await lists.boundingBox()).y < (await side.locator(".ws-projects-heading").boundingBox()).y);
+    await lists.getByRole("button", { name: "Chats", exact: true }).click();
+    await side.locator(".projectless").waitFor();
+    assert.equal(await side.locator(".ws-projects-heading").count(), 0);
+    await lists.getByRole("button", { name: "Projects", exact: true }).click();
     const width = async () => (await page.locator(".col-side").boundingBox()).width;
     const catalog = side.locator(".ws-catalog");
     const inbox = side.locator(".ws-heading-title", { hasText: "Activity inbox" });

@@ -11,6 +11,7 @@ vi.mock("../../shared/api/client", () => ({
 import { TooltipProvider } from "../../shared/ui/tooltip";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { apply, loadLayout, makeTab } from "../../entities/workspace-layout/model/tabs-store";
+import type { Provider } from "../../entities/provider/model/types";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 
 const search = "Search agents and files";
@@ -98,6 +99,19 @@ describe("WorkspaceTabs", () => {
     renderTabs("ws-empty");
     expect(screen.queryByRole("heading", { name: "Soviff" })).toBeNull();
     expect(await screen.findByPlaceholderText(search)).toBeTruthy();
+  });
+
+  it("shows the agent of a new chat only as a choice between agents", async () => {
+    await act(() => loadLayout("ws-agents"));
+    const agents = [{ id: "codex", name: "Codex", kind: "codex" }, { id: "agy", name: "Antigravity", kind: "acp" }] as unknown as Provider[];
+    const tabs = (list: Provider[]) => (
+      <TooltipProvider><WorkspaceTabs workspaceId="ws-agents" path="/tmp/project" agents={list} renderChat={() => null} /></TooltipProvider>
+    );
+    const view = render(tabs(agents.slice(0, 1)));
+    await screen.findByText("New chat");
+    expect(screen.queryByRole("button", { name: /Choose chat agent/ })).toBeNull();
+    view.rerender(tabs(agents));
+    expect(await screen.findByRole("button", { name: /Choose chat agent/ })).toBeTruthy();
   });
 
   it("does not flash workspace actions while the default chat is being created", async () => {

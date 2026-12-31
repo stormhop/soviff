@@ -60,7 +60,7 @@ func (h *Harness) lockThreadGitLocked(threadID string, thread model.Thread, verb
 	if thread.IsProjectless() {
 		workspaces = []string{h.chatDirectory(thread)}
 	}
-	for activeID, workspace := range h.activeWorkspaces {
+	for activeID, workspace := range h.occupiedCheckouts() {
 		if slices.Contains(workspaces, workspace) {
 			return nil, fmt.Errorf("Wait for thread %s to finish before %s this thread", activeID, verb)
 		}
@@ -268,7 +268,7 @@ func (h *Harness) threadFinishPreview(snap model.ThreadSnapshot, target string, 
 	if checkLocks {
 		h.mu.Lock()
 		_, running := h.active[t.ID]
-		for _, ws := range h.activeWorkspaces {
+		for _, ws := range h.occupiedCheckouts() {
 			running = running || ws == t.Repo || ws == t.Worktree
 		}
 		_, sourceBusy := h.gitWrites.Load(t.Repo)

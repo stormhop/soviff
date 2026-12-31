@@ -560,6 +560,7 @@ export interface QueuedMessage {
   createdAt: string;
 }
 export interface Checkpoint {
+  workspaceId?: string;
   head?: string;
   branch?: string;
   indexTree?: string;

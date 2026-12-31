@@ -372,18 +372,19 @@ async function smoke(engine) {
     assert.equal(await side.locator(".ws-project .ws-agents-toggle").count(), 0);
     assert.equal(await sessionToggleOpacity(), "1");
     assert.equal(await beaconToggle.innerText(), "2 agents");
+    const toggleOffset = async () => (await beaconToggle.boundingBox()).y - (await project("beacon").boundingBox()).y;
     for (let i = 0; i < 2; i++) {
       await beaconToggle.click();
       await chat("import").waitFor({ state: "detached" });
       assert.equal(await beaconToggle.getAttribute("aria-expanded"), "false");
       assert.equal(await beaconToggle.innerText(), "+1");
       assert.equal(await beaconToggle.locator(".ws-agents-summary > :is(img, svg)").count(), 1);
-      assert.equal((await beaconToggle.boundingBox()).y, panel.y);
+      assert.equal(await toggleOffset(), panel.y - heading.y);
       await beaconToggle.click();
       await chat("import").waitFor();
       assert.equal(await beaconToggle.getAttribute("aria-expanded"), "true");
       assert.equal(await beaconToggle.innerText(), "2 agents");
-      assert.equal((await beaconToggle.boundingBox()).y, panel.y);
+      assert.equal(await toggleOffset(), panel.y - heading.y);
     }
     await page.mouse.move(900, 400);
     const tab = engine === webkit && process.platform === "darwin" ? "Alt+Tab" : "Tab";
@@ -407,6 +408,13 @@ async function smoke(engine) {
       await page.mouse.down();
       await page.mouse.move(a.x + 39, a.y + 25, { steps: 4 });
       await page.mouse.move(b.x + 39, b.y + 6, { steps: 10 });
+      for (let aimed = b.y, moved = true; moved;) {
+        await page.waitForTimeout(100);
+        const { y } = await project(to).boundingBox();
+        moved = y !== aimed;
+        aimed = y;
+        if (moved) await page.mouse.move(b.x + 39, y + 6, { steps: 4 });
+      }
       await waitFrame();
       const preview = side.locator(".ws-project-overlay");
       assert.equal(await preview.locator(".truncate").innerText(), await project(from).locator(".truncate").innerText());

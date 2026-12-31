@@ -327,7 +327,7 @@ func (a *API) beginGitWrite(repo string) (func(), error) {
 		if h.closed {
 			return nil, errors.New("The workspace is closing")
 		}
-		for _, ws := range h.activeWorkspaces {
+		for _, ws := range h.occupiedCheckouts() {
 			if ws == repo {
 				return nil, errors.New("Wait for the agent to finish in this checkout, or stop its run")
 			}

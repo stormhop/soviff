@@ -135,7 +135,7 @@ async function smoke() {
       await menu.waitFor({ state: "detached" });
       assert.deepEqual(await look(), before, "closing the menu must not change the row");
     }
-    await page.setViewportSize({ width: 1100, height: 330 });
+    await page.setViewportSize({ width: 1100, height: 368 });
     const pinned = side.locator("[data-grouped][data-sticky-section]");
     for (let i = 0; i < 40 && !(await pinned.count()); i++) {
       await side.locator(".ws-scroll").evaluate((element) => { element.scrollTop += 6; });

@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { useThreadList } from "../../../entities/session/model/thread-list";
 import type { Thread } from "../../../entities/session/model/types";
 import type { Workspace, Project } from "../../../entities/workspace/model/generated-workspace";
-import { ChevronRight, CircleHelp, CircleX } from "lucide-react";
+import { ChevronRight, CircleHelp, CircleX, Layers } from "lucide-react";
+import { taskOf } from "../../../entities/work-task/model/work-tasks";
 import { spaceName, useActiveSpace } from "../../../entities/space/model/spaces";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
@@ -90,6 +91,7 @@ export function RecentChats({ workspaceId, excludeThreadId }: { workspaceId: str
           const workspace = workspaces[thread.workspaceId!];
           const project = projects[workspace.projectId];
           const branch = thread.branch || workspace.branch;
+          const task = taskOf(workspace, projects);
           const waiting = agentState(chatStatus(thread)) === "needs";
           const failed = thread.status === "failed";
           return (
@@ -99,12 +101,13 @@ export function RecentChats({ workspaceId, excludeThreadId }: { workspaceId: str
               type="button"
               onClick={() => openWorkspace(thread.workspaceId!, thread.id)}
             >
-              <ProjectBadge project={project} compact sidebar className="recent-chat-project-badge" />
+              {project.task ? <span className="recent-chat-project-badge grid place-items-center text-muted-foreground"><Layers size={16} /></span>
+                : <ProjectBadge project={project} compact sidebar className="recent-chat-project-badge" />}
               <span className="recent-chat-details">
                 <span className="recent-chat-name">{chatDisplayTitle(thread.title)}</span>
                 <span className="recent-chat-context">
-                  {project.displayName}
-                  {branch ? (
+                  {task ? task.displayName : project.displayName}
+                  {task && !project.task ? <><span aria-hidden="true"> / </span>{project.displayName}</> : !project.task && branch ? (
                     <>
                       <span aria-hidden="true"> / </span>
                       {branch}

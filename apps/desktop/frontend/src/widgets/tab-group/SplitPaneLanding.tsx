@@ -1,12 +1,14 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, File, FilePlus, FolderOpen, Plus, RotateCcw, SquareTerminal, X } from "lucide-react";
+import { ChevronDown, File, FilePlus, FolderOpen, MessageSquarePlus, Plus, RotateCcw, SquareTerminal, X } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "../../shared/ui/command";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../shared/ui/dropdown-menu";
 import { AgentIcon } from "../../shared/ui/agent-icon";
 import { api } from "../../shared/api/client";
 import { formatKeys } from "../../app/platform";
 import { getCommandShortcut } from "../../shared/commands/app-commands";
+
+const agentIcon = (agent: { id: string; name: string }) => agent.name.toLowerCase().includes("antigravity") ? "antigravity" : agent.id;
 
 type LandingActions = {
   agent: string;
@@ -30,6 +32,7 @@ export function SplitPaneLanding(props: Props) {
   const [chooseAgent, setChooseAgent] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const focused = !filesOnly && props.focused;
+  const agent = filesOnly ? undefined : props.agents.find(item => item.id === props.agent);
   useEffect(() => {
     if (!filesOnly && !query.trim()) return;
     let live = true;
@@ -81,15 +84,15 @@ export function SplitPaneLanding(props: Props) {
         <CommandEmpty>{error || msg("No matches")}</CommandEmpty>
         {!filesOnly && <CommandGroup>
           {!query && <CommandItem onSelect={() => props.newChat()}>
-            <AgentIcon agent={props.agent} /><span className="min-w-0 truncate">{msg("New chat")}</span>
-            {props.agents.length > 0 && <DropdownMenu open={chooseAgent} onOpenChange={setChooseAgent}>
-              <DropdownMenuTrigger asChild><button type="button" className="-ml-1 grid size-6 place-items-center rounded text-muted-foreground hover:bg-foreground/10" aria-label={msg("Choose chat agent")} onClick={event => event.stopPropagation()}><ChevronDown size={14} /></button></DropdownMenuTrigger>
-              <DropdownMenuContent align="start" sideOffset={6} onClick={event => event.stopPropagation()}>
-                {props.agents.map(agent => <DropdownMenuItem key={agent.id} onSelect={() => props.newChat(agent.id)}><AgentIcon agent={agent.name.toLowerCase().includes("antigravity") ? "antigravity" : agent.id} />{agent.name}</DropdownMenuItem>)}
+            <MessageSquarePlus className="text-muted-foreground" /><span className="min-w-0 flex-1 truncate">{msg("New chat")}</span>
+            {props.agents.length > 1 && <DropdownMenu open={chooseAgent} onOpenChange={setChooseAgent}>
+              <DropdownMenuTrigger asChild><button type="button" className="flex h-6 max-w-40 items-center gap-1.5 rounded px-1.5 text-xs text-muted-foreground hover:bg-foreground/10" aria-label={msg("Choose chat agent") + (agent ? ": " + agent.name : "")} onClick={event => event.stopPropagation()}>{agent && <><AgentIcon agent={agentIcon(agent)} className="size-3.5" /><span className="truncate">{agent.name}</span></>}<ChevronDown size={14} /></button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={6} onClick={event => event.stopPropagation()}>
+                {props.agents.map(agent => <DropdownMenuItem key={agent.id} onSelect={() => props.newChat(agent.id)}><AgentIcon agent={agentIcon(agent)} />{agent.name}</DropdownMenuItem>)}
               </DropdownMenuContent>
             </DropdownMenu>}
           </CommandItem>}
-          {query && props.agents.map(agent => <CommandItem key={agent.id} onSelect={() => props.newChat(agent.id)}><AgentIcon agent={agent.name.toLowerCase().includes("antigravity") ? "antigravity" : agent.id} />{agent.name}</CommandItem>)}
+          {query && props.agents.map(agent => <CommandItem key={agent.id} onSelect={() => props.newChat(agent.id)}><AgentIcon agent={agentIcon(agent)} />{agent.name}</CommandItem>)}
           {actions.map(action => <CommandItem key={action.command} value={action.label} onSelect={action.select}>
             <action.icon className="text-muted-foreground" /><span className="min-w-0 flex-1 truncate">{action.label}</span>
             <span className="text-xs tabular-nums text-muted-foreground">{formatKeys(getCommandShortcut(action.command) ?? [])}</span>

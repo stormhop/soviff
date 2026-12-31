@@ -3,7 +3,7 @@ import { comparisons, type FileEntry } from "../../entities/diff/model/types";
 import { useQuery } from "@tanstack/react-query";
 import { chatDisplayTitle } from "../../entities/provider/model/types";
 import { SessionAgentIcon } from "../../shared/ui/agent-icon";
-import { agentState } from "../../shared/ui/agent-state-dot";
+import { sidebarState } from "../sidebar/ui/SidebarStatus";
 import { Input } from "../../shared/ui/input";
 import { Hint } from "../../shared/ui/Hint";
 import { CombinedDiff, Editor, FileDiff } from "../tab-group/file-views";
@@ -17,6 +17,7 @@ import {
   FileCode,
   GitCompareArrows,
   GitGraph,
+  LayoutList,
   MessageSquare,
   Plus,
   Ellipsis,
@@ -59,6 +60,7 @@ export const tabIcons = {
   terminal: Terminal,
   "git-graph": GitGraph,
   "check-details": FileCode,
+  "task-overview": LayoutList,
   editor: FileCode,
   diff: GitCompareArrows,
   "agent-session": MessageSquare,
@@ -82,6 +84,7 @@ type Props = {
   canClosePane: boolean;
 };
 function defaultTabLabel(tab: Tab) {
+  if (tab.contentType === "task-overview") return msg("Overview");
   if (tab.contentType === "terminal") {
     const number = /^Terminal (\d+)$/.exec(tab.label)?.[1];
     if (number) return msg("Terminal {{number}}", { number });
@@ -153,22 +156,22 @@ function TabButton({
     if (tab.contentType === "editor") void Editor.preload().catch(() => undefined);
     if (tab.contentType === "diff") void (diff ? FileDiff : CombinedDiff).preload().catch(() => undefined);
   }
+  const fixed = tab.contentType === "task-overview";
   const label = tabTitle(tab, thread?.title);
   const comparison = diff ? diff.path + " · " + fileDiffScopeLabel(diff.scope) : undefined;
-  const unread = !!thread?.unread && !active;
-  const unreadDone = unread && agentState(thread.status) === "done";
+  const unread = !!thread && !active && sidebarState(thread.status, thread.unread) === "unread";
   const dirtyMark = dirty && <span className="tab-dirty" role="img" aria-label={msg("Unsaved changes")} />;
   const leading = tab.contentType === "agent-session" ? (
-    <SessionAgentIcon agent={providerIcon} status={unreadDone ? undefined : thread?.status ?? "idle"} />
+    <SessionAgentIcon agent={providerIcon} status={unread ? undefined : thread?.status ?? "idle"} />
   ) : <Icon size={13} />;
   const contents = (
     <>
       {leading}
       {diff ? <FileDiffLabel tab={tab} {...diff} label={label} /> : <span className="tab-name">{label}</span>}
       {tab.color && <i className="tab-color" style={{ background: tab.color }} />}
-      {unread && <span className="tab-unread" data-done={unreadDone} role="img" aria-label={msg("Unread")} />}
+      {unread && <span className="tab-unread" role="img" aria-label={msg("Unread")} />}
       {tab.isPinned && dirtyMark}
-      {tab.isPinned && <Pin className="tab-pin" size={11} role="img" aria-label={msg("Pinned")} />}
+      {tab.isPinned && !fixed && <Pin className="tab-pin" size={11} role="img" aria-label={msg("Pinned")} />}
     </>
   );
   const drag = useDraggable({ id: tab.id, data: { group: tab.groupId, contents } });
@@ -220,7 +223,7 @@ function TabButton({
   }
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>
+      <ContextMenuTrigger asChild disabled={fixed}>
         <div
           ref={drop.setNodeRef}
           className="workspace-tab"
@@ -285,6 +288,7 @@ function TabButton({
                   }}
                   onDoubleClick={event => {
                     event.stopPropagation();
+                    if (fixed) return;
                     if (tab.isPreview) action("promote", tab);
                     else if (!clickedPreview.current) openRename();
                   }}
@@ -292,14 +296,14 @@ function TabButton({
                   {contents}
                 </button>
               </Hint>
-              <button
+              {!fixed && <button
                 className="tab-close"
                 aria-label={msg("Close ") + label}
                 onClick={() => action("close", tab)}
               >
                 {!tab.isPinned && dirtyMark}
                 <X size={11} />
-              </button>
+              </button>}
             </>
           )}
         </div>

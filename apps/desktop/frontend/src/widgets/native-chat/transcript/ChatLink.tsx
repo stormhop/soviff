@@ -1,3 +1,4 @@
+import { isTaskFolder, taskOf } from "../../../entities/work-task/model/work-tasks";
 import { isAbsoluteFilePath, normalizeFilePath, portablePath } from "../../../shared/lib/local-path";
 import { msg } from "../../../shared/i18n/use-translate";
 import { ExternalLink, FileCode2 } from "lucide-react";
@@ -43,10 +44,11 @@ export async function openChatFile(
   const owner = Object.values(useWorkspacesStore.getState().byId)
     .filter(w => !w.isArchived && !w.isSleeping && portablePath(target.path).startsWith(portablePath(w.path).replace(/\/$/, "") + "/"))
     .sort((a,b) => b.path.length - a.path.length)[0];
-  const relative = target.relative || (owner && portablePath(target.path).slice(portablePath(owner.path).replace(/\/$/, "").length + 1));
+  const inside = !!owner && owner.id !== ws && taskOf(owner)?.id === taskOf(useWorkspacesStore.getState().byId[ws])?.id && isTaskFolder(useWorkspacesStore.getState().byId[ws]);
+  const relative = (!inside && target.relative) || (owner && portablePath(target.path).slice(portablePath(owner.path).replace(/\/$/, "").length + 1));
   const dest = relative || target.path;
   const label = portablePath(dest).split("/").at(-1) || dest;
-  return openSidebarTab(target.relative ? ws : owner?.id || ws, "editor", dest, label, false, false, {
+  return openSidebarTab(target.relative && !inside ? ws : owner?.id || ws, "editor", dest, label, false, false, {
     line: fileTarget(href, "").line, markdownPreview: /\.(md|markdown|mdx)$/i.test(dest),
     linkedFile: relative ? undefined : origin,
   });
