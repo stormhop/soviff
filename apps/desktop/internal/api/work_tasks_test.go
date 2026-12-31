@@ -339,7 +339,7 @@ func TestTaskContinuesWithoutFailedRepository(t *testing.T) {
 func TestTaskRetriesFailedRepository(t *testing.T) {
 	f := newTaskFixture(t)
 	hook := filepath.Join(f.orders.Path, ".git", "hooks", "post-checkout")
-	testcli.Script(t, hook, "#!/bin/sh\nexit 1\n")
+	hook = testcli.Script(t, hook, "#!/bin/sh\nexit 1\n")
 	created := f.create(f.request("Do it"))
 	failed := f.members(created.Project.ID)["orders"]
 	if failed.SetupState != "failed" {
@@ -620,15 +620,19 @@ func TestDeleteWorktreeBranchChoices(t *testing.T) {
 }
 
 func TestSharedChatHonorsProjectRules(t *testing.T) {
-	roots := []permissionRoot{{"/tasks/refunds", "/tasks/refunds"}, {"/tasks/refunds/billing", "/src/billing"}, {"/tasks/refunds/orders", "/src/orders"}}
+	base := t.TempDir()
+	task := filepath.Join(base, "tasks", "refunds")
+	billing := filepath.Join(task, "billing")
+	orders := filepath.Join(task, "orders")
+	roots := []permissionRoot{{task, task}, {billing, filepath.Join(base, "src", "billing")}, {orders, filepath.Join(base, "src", "orders")}}
 	settings := model.PermissionSettings{Rules: []model.PermissionRule{
-		{Source: model.UserRule, Action: "deny", Tool: "Edit", Pattern: "config/secret.yaml", Scope: "project", Project: "/src/billing"},
-		{Source: model.UserRule, Action: "deny", Tool: "Bash", Pattern: "make deploy", Scope: "project", Project: "/src/orders"},
+		{Source: model.UserRule, Action: "deny", Tool: "Edit", Pattern: "config/secret.yaml", Scope: "project", Project: filepath.Join(base, "src", "billing")},
+		{Source: model.UserRule, Action: "deny", Tool: "Bash", Pattern: "make deploy", Scope: "project", Project: filepath.Join(base, "src", "orders")},
 	}}
 	for path, want := range map[string]bool{
-		"/tasks/refunds/billing/config/secret.yaml": true,
-		"billing/config/secret.yaml":                true,
-		"/tasks/refunds/orders/config/secret.yaml":  false,
+		filepath.Join(billing, "config", "secret.yaml"): true,
+		"billing/config/secret.yaml":                    true,
+		filepath.Join(orders, "config", "secret.yaml"):  false,
 	} {
 		if _, blocked := blockedInRoots(settings, "claude", roots, "", []string{path}); blocked != want {
 			t.Fatalf("%s: blocked %v", path, blocked)
@@ -637,8 +641,8 @@ func TestSharedChatHonorsProjectRules(t *testing.T) {
 	if _, blocked := blockedInRoots(settings, "claude", roots, "make deploy", nil); !blocked {
 		t.Fatal("a command rule was ignored")
 	}
-	rule := settings.Rules[0].InFolder("/tasks/refunds/billing")
-	if rule.Pattern != "/tasks/refunds/billing/config/secret.yaml" {
+	rule := settings.Rules[0].InFolder(billing)
+	if rule.Pattern != filepath.ToSlash(filepath.Join(billing, "config", "secret.yaml")) {
 		t.Fatalf("pattern %q", rule.Pattern)
 	}
 }
