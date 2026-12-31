@@ -3,6 +3,21 @@ title: Changelog
 description: Notable changes in Soviff.
 ---
 
+## 0.1.5
+
+[Download it](/download/) or update in Settings → General. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
+
+### New
+
+- **Tasks across repositories.** Start from the home screen or a Jira issue. Choose a base branch for each repository, work in one chat and commit and push from the task overview.
+- **Offline voice input.** Dictate messages in Russian, English or Ukrainian on your device.
+- **GitHub and GitLab.** Create issues from templates, review individual commits and follow live GitLab job logs.
+- **Jira subtasks.** Expand an issue to see its subtasks in the list.
+
+### Fixed
+
+- Scrolling over a suggested change, a code block or pipeline stages now moves the page.
+
 ## 0.1.4
 
 [Download it](/download/) or update in Settings → General. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
