@@ -99,9 +99,8 @@
 .ob-later { color: var(--muted-foreground); margin-top: auto; font-size: var(--text-settings-detail); }
 .ob-later button { font-weight: 500; margin-right: 5px; }
 .ob-later button:hover { color: var(--foreground); }
-.ob-main { display: flex; flex-direction: column; min-height: 0; padding: 56px clamp(24px, 4.5vw, 64px) 28px; }
-.ob-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: none; padding: 2px; margin: -2px; }
-.ob-scroll > * { max-width: 860px; }
+.ob-main { display: flex; flex-direction: column; justify-content: center; min-height: 0; padding: 56px clamp(24px, 4.5vw, 64px) 28px; }
+.ob-scroll { flex: 0 1 660px; min-height: 0; overflow: auto; overscroll-behavior: none; padding: 2px max(2px, calc((100% - 860px) / 2 + 2px)); margin: -2px; }
 .ob-main header { margin-bottom: 16px; }
 .ob-main header h1 { font-size: var(--text-2xl); font-weight: 600; }
 .ob-main header p { color: var(--muted-foreground); max-width: 620px; margin-top: 14px; font-size: var(--text-sm); }
@@ -145,15 +144,14 @@
 .ob-permissions [role=radio] { gap: 2px; }
 .ob-projects button { position: relative; }
 .ob-projects kbd { position: absolute; right: 12px; top: 12px; }
-.ob-notifications { max-width: 620px; }
 .ob-notifications section { background: var(--card); }
-.ob-examples { display: grid; gap: 8px; max-width: 420px; margin-bottom: 16px; }
+.ob-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 8px; margin-bottom: 16px; }
 .ob-examples > div { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
 .ob-examples img { width: 32px; height: 32px; }
 .ob-examples strong, .ob-examples span small { display: block; }
 .ob-examples > div > small { margin-left: auto; align-self: flex-start; }
 .ob-integrations > * { min-width: 0; overflow-wrap: anywhere; }
-.ob-footer { max-width: 860px; display: flex; align-items: center; gap: 8px; padding-top: 16px; }
+.ob-footer { width: 100%; max-width: 860px; margin-inline: auto; display: flex; align-items: center; gap: 8px; padding-top: 16px; }
 .ob-footer small { margin-left: auto; }
 .ob-footer button { min-height: 26px; padding: 3px 10px; font-size: var(--text-xs); }
 @media (max-width: 950px) {

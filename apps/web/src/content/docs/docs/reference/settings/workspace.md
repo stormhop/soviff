@@ -1,5 +1,5 @@
 ---
-title: "Workspace preferences"
+title: "Code"
 description: "Editor, terminal, Git and worktrees."
 ---
 
@@ -7,6 +7,7 @@ description: "Editor, terminal, Git and worktrees."
 
 | Setting | Default |
 | --- | --- |
+| Open files in | GoLand, or VS Code, Cursor and Zed |
 | Auto save files | Off |
 | Editor word wrap | On |
 | Editor minimap | Off |
@@ -39,6 +40,6 @@ description: "Editor, terminal, Git and worktrees."
 | Draft by default | Off | For new pull requests |
 | Use pull request template | On | |
 
-## Workspaces
+## Worktrees
 
 Where worktrees are created, what unnamed ones are called and [when they are cleaned up](/docs/guides/workspaces/lifecycle/).

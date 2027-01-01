@@ -24,6 +24,7 @@
 }
 .ws-lists button:hover { color: var(--workspace-ink); }
 .ws-lists button[aria-pressed="true"] { background: var(--workspace-card); color: var(--workspace-ink); font-weight: 600; }
+.ws-list-label { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
 .ws-lists small { color: var(--workspace-hint); font-size: var(--text-2xs); font-weight: 400; font-variant-numeric: tabular-nums; }
 @container lists (width < 215px) {
   .ws-lists small { display: none; }

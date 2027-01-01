@@ -1,6 +1,6 @@
 {
   "name": "soviff",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -43,6 +43,7 @@
     "emoji-regex": "^11.0.0",
     "emojibase-data": "^18.0.0",
     "html-to-image": "^1.11.13",
+    "jsqr": "1.4.0",
     "katex": "^0.18.10",
     "lowlight": "^3.3.0",
     "lucide-react": "^0.468.0",

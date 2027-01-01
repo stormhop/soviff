@@ -28,6 +28,7 @@ type TurnInput struct {
 }
 
 type Decision struct {
+	Once     bool
 	Action   string
 	Feedback string
 	Answers  []model.QuestionAnswer

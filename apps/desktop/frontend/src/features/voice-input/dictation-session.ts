@@ -7,8 +7,14 @@ let idle = 0;
 let lastId = 0;
 let active: DictationSession | undefined;
 
+let source = (name: string): Promise<Response> => fetch(`/speech/${name}.bin`);
+
+export function setSpeechSource(load: typeof source) {
+  source = load;
+}
+
 async function asset(name: string, packed = false) {
-  const response = await fetch(`/speech/${name}.bin`);
+  const response = await source(name);
   if (!response.ok || !response.body) throw new Error("Could not load speech recognition");
   const body = packed ? response.body.pipeThrough(new DecompressionStream("gzip")) : response.body;
   return new Uint8Array(await new Response(body).arrayBuffer());

@@ -1,4 +1,4 @@
-.PHONY: help dev types frontend package-dev build build-frontend check test test-ui test-go test-runner test-race test-perf run preview clean macos-icon windows-icon smoke smoke-all smoke-vite-dev \
+.PHONY: help dev types frontend package-dev build build-frontend connector remote-site check test test-ui test-go test-runner test-race test-perf run preview clean macos-icon windows-icon remote-icons smoke smoke-all smoke-vite-dev \
         install web-install web-dev web-build web-preview web-check web-scenes web-assets web-screenshots web-check-docs web-clean
 
 DESKTOP_DIR := apps/desktop
@@ -12,6 +12,8 @@ help:
 	@printf '  %-24s %s\n' 'make frontend' 'Generate TS types and run desktop Vite dev server'
 	@printf '  %-24s %s\n' 'make types' 'Generate TypeScript types from Go models via tygo'
 	@printf '  %-24s %s\n' 'make build' 'Build production Soviff.app signed ad hoc'
+	@printf '  %-24s %s\n' 'make connector' 'Build the Remote tunnel connector for local builds'
+	@printf '  %-24s %s\n' 'make remote-site OUT=...' 'Build the phone client into a soviff-remote checkout'
 	@printf '  %-24s %s\n' 'make run' 'Open built Soviff.app'
 	@printf '  %-24s %s\n' 'make preview' 'Run API without Wails on http://127.0.0.1:7421'
 	@printf '  %-24s %s\n' 'make check AREA=...' 'Run focused checks, e.g. AREA=projectless. Add PLAN=1 to list steps'
@@ -35,6 +37,7 @@ help:
 	@printf '  %-24s %s\n' 'make web-preview' 'Preview the built production site locally'
 	@printf '  %-24s %s\n' 'make web-check' 'Run astro check on apps/web'
 	@printf '  %-24s %s\n' 'make web-scenes' 'Regenerate painterly hero/CTA WebP scenes'
+	@printf '  %-24s %s\n' 'make remote-icons' 'Regenerate the phone client icons from icon.svg'
 	@printf '  %-24s %s\n' 'make web-assets' 'Regenerate favicon, logo and OG image from icon.svg'
 	@printf '  %-24s %s\n' 'make web-screenshots' 'Capture documentation screenshots from the demo'
 	@printf '  %-24s %s\n' 'make web-check-docs' 'Check links and screenshots in the built docs'
@@ -72,6 +75,13 @@ build: build-frontend
 	mv "$(APP_BUNDLE).staging" "$(APP_BUNDLE)"
 	touch "$(APP_BUNDLE)"
 
+remote-site:
+	node scripts/build-remote-site.mjs "$(OUT)"
+
+connector:
+	mkdir -p $(DESKTOP_DIR)/build/connector
+	cd apps/connector && GOWORK=off CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../desktop/build/connector/soviff-connector .
+
 check test test-ui test-go test-runner test-perf test-race smoke smoke-all smoke-vite-dev:
 	@exec "$$(node -p process.execPath)" scripts/test.mjs $@
 
@@ -91,6 +101,9 @@ macos-icon:
 
 windows-icon:
 	node scripts/gen-windows-icon.mjs
+
+remote-icons:
+	node scripts/gen-remote-icons.mjs
 
 web-install:
 	npm install --no-audit --no-fund

@@ -8,7 +8,6 @@ description: "Language, themes, status bar, notifications and shortcuts."
 | Setting | Default | Notes |
 | --- | --- | --- |
 | Interface language | System | English or Russian |
-| Open files in | GoLand | Also VS Code, Cursor and Zed |
 | Preview tabs | On | A file opened with one click reuses the preview tab |
 | Cycle tabs in | Recently used order | For `⌃Tab` |
 | Ask before closing running terminals | On | |

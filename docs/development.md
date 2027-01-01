@@ -38,6 +38,107 @@ The Command Line Tools build includes `icon.icns`. With Xcode 26 or later select
 | TypeScript types from Go models                 | `make types`                                               |
 | Remove build output                             | `make clean`                                               |
 
+## Experimental remote access
+
+Release builds download the connector on the first start, about 10 MB. It is a small program in `apps/connector` built on the pinned [cloudflared](https://github.com/cloudflare/cloudflared) module. Each release carries `soviff-connector-<version>-<os>-<arch>.gz` with a minisign signature made by the update key. Soviff checks the signature and the asset name in its trusted comment, unpacks the file into `connector` in the data directory and removes older copies. A release with the same `connectorVersion` reuses the installed file.
+
+Development builds never download it. Run `make connector` once to build it into `apps/desktop/build/connector`. Without it Soviff falls back to `soviff-connector` or `cloudflared` on PATH. Raise `connectorVersion` in `internal/remote/install.go` with every change to `apps/connector` or its dependencies. Run its tests with `cd apps/connector && GOWORK=off go test -race ./...`.
+
+Host names are resolved by the system. Go sends the remaining SRV and TXT lookups straight to the server in `/etc/resolv.conf`, which is often unreachable behind a VPN. The connector sends them over TCP and UDP and, after 300 ms, also to 1.1.1.1 and 8.8.8.8, and takes the first valid answer. Those queries only contain Cloudflare host names.
+
+Start Soviff normally. Open Settings → Remote access and choose **Start Cloudflare tunnel**. No Remote port opens until you start sharing. Soviff starts a dedicated loopback listener and a temporary [Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) over HTTP/2. Keep the computer awake and Soviff running. Use this experimental mode with test projects. The provider can replace the web client if it also serves its files.
+
+The tunnel starts with Soviff while remote access is on and restarts itself after a failure. Starting usually takes 10 to 20 seconds after the download. Soviff waits until the tunnel is registered, then checks the temporary HTTPS address against a random value from the current listener and refuses redirects. Before an address is issued a failed connector is retried twice. Later failures are retried with a growing pause, or after 20 minutes when Cloudflare limits new addresses. Turning access off closes the listener and sockets but keeps paired devices. A separate supervisor monitors the parent pipe so that the managed process also exits if the desktop dies. Existing cloudflared services are left alone.
+
+Choose **Entire app** or one project. The app grant includes current and future visible projects, multi-repository tasks and chats without a project. Devices paired to one project keep that restriction.
+
+Choose **Show QR code**. It points to the phone client at `https://soviff.relayclient.dev`, so it does not wait for the tunnel. The code works once and expires in ten minutes. Once the phone shows six digits, the desktop has three minutes to approve the matching code and the phone another minute to finish. Reject unexpected requests. A device stays connected until it is revoked or unused for 30 days. Soviff remembers up to eight devices.
+
+On an iPhone the browser and the Home Screen app have separate storage. The client therefore asks to add Soviff to the Home Screen before the code is used, and the installed app scans the same code. Other phones pair first and offer installation afterwards.
+
+If the phone reports an incomplete link, choose **Copy pairing link** on the desktop while the code is visible. Paste the entire link into the field on the phone or open it directly in Safari or Chrome. Treat it as a secret. The field only accepts links for that client origin. Refreshing a tab while a code is visible resumes approval when session storage is available. If a browser already claimed the invitation, deny the request before issuing a new code.
+
+### Encrypted transport and client trust
+
+The QR fragment contains `v4.` followed by a random 256-bit secret in base64url. If the tunnel is already ready, a second field carries its address. The browser removes the fragment and exchanges authenticated messages with the desktop. Pairing rotates the secret on claim and again after approval. For 45 seconds the desktop can return the same response to a fresh authenticated retry for the same pairing step and browser attempt. Keep the QR private. The browser imports the secret as a non-extractable key in IndexedDB. The desktop keeps device secrets in the system secret store.
+
+Application messages use Web Crypto and Go crypto with HKDF-SHA-256 and AES-256-GCM. Each request or stream uses a fresh 32-byte random salt. Key derivation includes the outer endpoint and does not depend on the tunnel address. Request, response and terminal input nonces use separate counter ranges. The desktop checks the authenticated boot identifier, time window and salt reuse. The proxy sees transport metadata, including endpoints, a session key fingerprint, sizes, timing and IP addresses. The protocol is experimental, has no independent audit and does not provide forward secrecy against a later compromise of a device secret.
+
+### Finding the computer
+
+A Quick Tunnel gets a new address on every start. For each device and open invitation Soviff leaves an encrypted note with the current address on the public Nostr relays listed in `internal/remote/relays.json`. The note is an addressable event of kind 31893. The signing key, mailbox name and AES-256-GCM key are derived from the device secret, so relays see only ciphertext, timing and IP addresses. Notes are replaced when the address changes, refreshed every 12 hours and expire after a week. The phone tries its last address, then reads the newest note. A reply only counts if the desktop can decrypt the request. `SOVIFF_REMOTE_RELAYS` replaces the list for tests.
+
+The public listener accepts encrypted requests at `/v2/box` and `/v2/action`, plus encrypted sockets at `/v2/stream`. The time and boot handshake at `/v2/hello` and readiness probe at `/v1/health` are public. The other v1 paths below describe the inner protocol. Direct requests to those paths are blocked. The client stores its temporary key in session storage. The listener limits pairing submissions to 12 per minute, requests to 600 per minute, sessions to eight and active sockets to four per session.
+
+**Phone client.** `make remote-site OUT=../soviff-remote` builds the client into a checkout of [soviff-remote](https://github.com/stormhop/soviff-remote), which GitHub Pages serves at `soviff.relayclient.dev`. The script adds a strict content security policy for tunnel addresses and relays and a service worker that keeps the client available offline and applies a new version on the next launch. Review, commit and push the result to publish it. Publish the client before a desktop release that changes the protocol version in `secure.go` and `secure.js`. Whoever controls that address can change the client, so use it for nothing else. Set `SOVIFF_REMOTE_CLIENT_ORIGIN` to another HTTPS origin to test a different client, or to `tunnel` to serve the client through the tunnel itself. In that mode the proxy could replace the code and the address is lost on restart.
+
+### Stable address and devices
+
+Use an operator-managed [named Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/) with your own account and domain, or a compatible HTTPS/WSS reverse proxy. Publish only the Remote loopback listener. Preserve the Host and Origin headers, WebSocket upgrade and CORS preflight. Do not forward the desktop API, development server or daemon socket. Cloudflare Quick Tunnels are for development, offer temporary addresses and cannot restore devices after an address change.
+
+An example for an already built macOS development bundle follows. Replace both example domains and configure the proxy to forward the relay hostname to `http://127.0.0.1:17864`. The independent client hostname must serve the static files described above.
+
+```sh
+SOVIFF_REMOTE_ORIGIN=https://relay.example.org \
+SOVIFF_REMOTE_CLIENT_ORIGIN=https://client.example.net \
+SOVIFF_REMOTE_PORT=17864 \
+"apps/desktop/build/bin/Soviff Dev.app/Contents/MacOS/soviff-desktop" --remote
+```
+
+With a fixed port and manual HTTPS origin, paired devices are also kept after a restart. Launching with `--remote` alone starts a local listener without a public endpoint.
+
+Run `make smoke SPEC=remote-typing` for typing during a reply with a simulated on-screen keyboard, model choice and drafts. Run `make smoke SPEC=remote-pwa` for the offline shell, automatic update and iPhone install steps. Run `make smoke SPEC=remote-app` for the whole-app flow, link recovery, cross-project navigation, task worktrees, new projects and chats without a project. Run `make smoke SPEC=remote-pairing` for one project with the root development dependencies installed in an isolated preview. The fixture uses a temporary local TLS endpoint. Pass `BROWSER=webkit` to exercise WebKit. Only set `SOVIFF_REMOTE_LIVE_TEST=1` for an intentional public test with an isolated sample project. It enables the live variant of the pairing smoke and the `TestQuickTunnelLive` Go test.
+
+The release workflow builds the connector for macOS and Windows on both architectures with `scripts/build-connectors.sh` and publishes the cloudflared license next to it.
+
+The v1 read contract accepts a project ID and thread ID as `project` and `thread`. The store verifies ownership through the workspace. A single-project grant excludes projectless chats and tasks. A desktop-approved application session uses `@app` as its grant. It also covers shared task chats, member worktrees and chats without a project (`@scratch`). Hidden projects, hidden or archived workspaces and archived chats are excluded from both modes. `GET /v1/chat/status` returns only the status. `GET /v1/chat/events` accepts an optional exclusive `since` cursor and returns sequence numbers and types for thread status and turn start or completion. Advance using the returned cursor even for an empty filtered page. This metadata endpoint is separate from the text stream.
+
+For a paired browser, import `subscribeChat` from `/stream.js` and pass the project ID, thread ID, synchronous state callback and optional connection status callback. Call the returned function to unsubscribe. After pairing, the React reader loads its directory from `GET /v1/chats`. App mode shows activity, projects, tasks and all chats. The overview lists pending requests and running agents before recent chats. It groups chats by workspace and shows live replies, Markdown, code and expandable tool results. The reader disables raw HTML, active links and external images. A read grant includes project and chat names, message text and tool output. Sensitive data may appear in that text. The same TLS trust requirements apply to the reader. Use synthetic data for public tunnel tests.
+
+The client reads `GET /v1/chat/snapshot` over HTTPS with the `X-Soviff-Remote: 1` header. The snapshot contains the latest 100 entries (user and assistant messages and tool placeholders), thread status, pending approval IDs and kinds, a session marker and the last sequence number for that thread. It excludes tool output and approval commands. The client then opens `/v1/chat/stream` over WSS with the same project and thread and the last applied sequence as `since`. The server subscribes before replay. A bounded queue signals database changes. Batches carry a base cursor and the new sequence. Gaps between global sequence numbers are normal.
+
+The reader uses `GET /v1/chat/history` with `project`, `thread` and the oldest item ID as `before` to prepend up to 100 older entries. It retrieves tool output as plain text with `GET /v1/chat/output` and an `item` ID in the same scope. The server verifies project ownership for both requests. The list names each action: a command, file path, search query or tool, cut to 300 characters, plus changed files with line counts and agent errors. Working directories, tool input and unfiltered tool objects are excluded.
+
+The frontend build produces a separate React entry from `src/remote/Reader.tsx` in `dist/remote`. Only the static mobile assets are exposed. The terminal engine loads on demand. The script is also precompressed for gzip clients. Use literal message keys in the reader sources so the build can select translations from the shared Russian dictionary. Rebuild the desktop binary after changes to embedded reader assets.
+
+The browser applies text deltas using the desktop helper and only advances the in-memory cursor after the state callback returns. Missing history, structural events, an unsequenced change or queue overflow trigger a replacement snapshot. Idle connections exchange a heartbeat every 15 seconds. The client retries with exponential backoff and jitter and reloads state when the page becomes visible again. No message is sent to an agent during recovery.
+
+### Remote commands
+
+After scanning the QR, the desktop user picks an access level before approving the matching code. **View only** covers chats, files and changes. **Work with agents**, selected by default, adds messages, model choice, stopping, attachments, service tasks and answers to permission requests. **Full access** adds approval modes, file editing, Git and terminals. **Customize access** opens the individual grants. Existing devices keep their original grants. Revoke and pair again to change them.
+
+With agent control, a new chat takes a workspace, agent, model, reasoning effort and the first message in one step. In an existing chat the same settings apply to the next message. New chats use ask mode unless the device may choose approval modes. The server only accepts models and efforts from the catalog it loaded for that agent (`GET /v1/models?agent=...`, cached for five minutes) and rejects any other mode without the grant. Messages are sent without an extra confirmation. If a chat is created but its message is not accepted, the text stays in that chat as a draft. Codex and Claude Code also support steering a running turn. Stop targets the turn shown on the phone. Slash commands, persistent permission rules, agent configuration and login remain on the desktop. With permission decisions enabled, requests show the command and affected paths and can be answered from the chat or the Now screen. Questions requiring structured answers stay on the desktop.
+
+The remote handler checks origin, session, project ownership and the matching workspace, agent, mode and turn. The browser sends a fresh command ID with each confirmed action to `POST /v1/commands`. Concurrent or repeated submissions with that ID share a receipt. Reusing the ID for different parameters is rejected. Each session holds up to 1,024 receipts in memory. Restarting or revoking a session discards them. For a pending command the browser stores the outstanding ID in session storage. On an uncertain response it queries `GET /v1/commands?id=...` without resending the command. Verify the chat before dismissing an unknown result. A reply already recorded by the desktop takes precedence.
+
+Run `make smoke SPEC=remote-control` for the isolated Codex, Claude Code and Antigravity fixtures. Add `BROWSER=webkit` for the Russian dark theme. The default uses local HTTPS. Setting `SOVIFF_REMOTE_LIVE_TEST=1` explicitly starts a public Quick Tunnel for the temporary fixture.
+
+### Mobile files and Git
+
+Enable **Files, diffs and comments** during pairing to browse Git workspaces in the granted scope and annotate changes. The subordinate **Edit files** and **Stage, commit and push** grants are independent. The access level sets their initial state. Sending a review note requires agent control and a chat in the same workspace. Revoke and pair again to change grants.
+
+The browser sends a workspace ID and relative paths to `POST /v1/workspace`. The desktop resolves the root, checks ownership and uses rooted file operations. The tree includes tracked files and untracked files that Git does not ignore. Git metadata, nested checkout contents, symbolic links and binary previews are unavailable. Text files up to 256 KiB can be edited. Larger UTF-8 files are read in 64 KiB pages. The unified diff loads 160 lines at a time within the existing Git preview limits. New files, deletion, discard, branch switching, conflict resolution, amend and force push have no mobile routes.
+
+The command ledger also covers saves, line comments, whole-file index changes, staged commits and pushes. The service rechecks the workspace version, branch, HEAD and index. Saving also checks the content hash. On conflict, review the new computer version and the phone draft before attempting a new save. Push targets the same branch name on one configured remote with a single push URL. Remote credentials and raw Git errors stay on the desktop.
+
+Use trusted repositories only. Git operations use the desktop Git environment. Patch generation disables external diff and text conversion, but Git filters, commit and pre-push hooks, signing, SSH and credential helpers may run on the computer. These operations are not sandboxed. Local hook failures and remote rejections can prevent completion. Apply the client trust requirements above. Run `make smoke SPEC=remote-workspace` to test with a temporary local bare repository and a simulated agent.
+
+Project checks do not sandbox a local agent. A shell-capable agent can act with the permissions of its local process, including outside the selected project. Keep execution policy changes and credential management local.
+
+### Terminal and extended grants
+
+During pairing the desktop can share one open terminal. In **Entire app** mode, it can also explicitly share all current and future workspace terminals. Keyboard input requires separate approval. This grants access to the shell with its local permissions. Never grant shell access to an untrusted browser. The daemon checks the workspace, terminal ID and creation time. The desktop owns the PTY dimensions. The mobile renderer reflows locally. A reconnect requests the last byte offset and indicates truncated history. Input is never retried. Check the terminal before manually repeating anything after a disconnect. Revoking a device leaves the desktop terminal running.
+
+The agent board can submit a confirmed action to several chats. Actions run one at a time with individual receipts. Incomplete batches do not restart automatically. The attachment grant requires agent control and permits one file up to 1 MiB alongside a text message. Image support depends on the provider. The three service grants are read-only and independent. GitHub and GitLab use the selected project's configured origin and return the first task page. Jira reads up to 20 issues linked to project chats. Service credentials stay on the desktop.
+
+Run `make smoke SPEC=remote-terminal` with an isolated local preview. The local `remote-control` scenario exercises a separate HTTPS client, sample integrations, file upload, multiple agents and device recall. It uses fixture accounts. Keep live tunnel checks separate.
+
+### Home Screen and Web Push assessment
+
+The static client includes a web manifest, icons and a service worker that caches only its own files. Chats are never cached.
+
+Background Web Push is not enabled. [WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) requires a Home Screen installation and a user gesture for notification consent. A future implementation needs a stable client origin, a push-only service worker, separate user consent, per-device subscription revocation, provider endpoint validation and sender key storage. Only send a generic notice. Exclude source code, prompts, project names, credentials and terminal output.
+
 ## Local testing
 
 Start with the smallest check that covers the change. Run one command at a time from the repository root.

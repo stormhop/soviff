@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="default"
+    />
+    <meta name="apple-mobile-web-app-title" content="Soviff" />
+    <meta
+      name="theme-color"
+      content="#fdfdfe"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#1d1c1a"
+      media="(prefers-color-scheme: dark)"
+    />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="icon" href="/icon-192.png" />
+    <title>Soviff</title>
+    <script type="module" src="/pair.js"></script>
+    <link rel="modulepreload" href="/reader.js" />
+    <link rel="stylesheet" href="/pair.css" />
+    <link rel="stylesheet" href="/reader.css" />
+  </head>
+  <body>
+    <div id="reader"></div>
+    <main>
+      <img src="/icon-192.png" width="64" height="64" alt="" />
+      <h1>Soviff</h1>
+      <output></output>
+      <p role="status"></p>
+      <section id="install" hidden>
+        <ol></ol>
+        <button id="continue" type="button" class="plain"></button>
+      </section>
+      <button id="retry" type="button" hidden></button>
+      <div id="manual" hidden>
+        <button id="scan" type="button" hidden></button>
+        <label for="link"></label>
+        <input
+          id="link"
+          type="text"
+          inputmode="url"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+          maxlength="2048"
+        />
+        <button id="connect" type="button" class="plain" disabled></button>
+      </div>
+    </main>
+    <div id="camera" hidden>
+      <video playsinline muted></video>
+      <p></p>
+      <button type="button"></button>
+    </div>
+  </body>
+</html>

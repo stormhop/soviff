@@ -441,6 +441,7 @@
   background: var(--workspace-active);
 }
 .settings-nav-item[aria-current="page"] svg { color: inherit; }
+.settings-nav-dot { flex: none; width: 6px; height: 6px; margin-inline-start: auto; border-radius: 50%; background: var(--hue-blue); }
 .set-nav nav p {
   @apply font-semibold uppercase tracking-wider text-muted-foreground;
   margin: 14px 9px 5px;

@@ -152,7 +152,7 @@ async function waitForServer(url, timeoutMs = 15000) {
       .getByRole("switch", { name: "Soviff CLI", exact: true })
       .waitFor();
     const groups = await nav.locator("nav[aria-label=Settings] p").allTextContents();
-    assert.deepEqual(groups, ["Spaces", "Application", "Agents", "Workspace preferences", "System settings"]);
+    assert.deepEqual(groups, ["Spaces", "Application", "Agents", "Code", "System settings"]);
     await scope.click();
     await page.getByRole("option", {name: project.displayName}).click();
     await page.getByLabel("Display name", {exact:true}).waitFor();

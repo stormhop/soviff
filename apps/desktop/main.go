@@ -22,6 +22,7 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/api"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/remote"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
@@ -31,6 +32,9 @@ import (
 var assets embed.FS
 
 func main() {
+	if remote.Connector(os.Args[1:]) {
+		return
+	}
 	var prevPID int
 	os.Args, prevPID = api.TakeRelaunchWait(os.Args)
 	api.WaitForPreviousInstance(prevPID)
@@ -80,6 +84,20 @@ func main() {
 	if err := srv.MigrateSpaces(context.Background()); err != nil {
 		log.Printf("move accounts to spaces: %v", err)
 	}
+	reader, err := fs.Sub(assets, "frontend/dist/remote")
+	if err != nil {
+		startupError(err)
+	}
+	listener, err := remote.StartIfRequested(os.Args[1:], harness.DB(), reader)
+	if err != nil {
+		log.Printf("start remote: %v", err)
+	}
+	if listener != nil {
+		log.Printf("Soviff Remote listening on %s", listener.Addr())
+	}
+	manager := remote.NewManager(harness.DB(), listener, nil, reader, srv, api.ConnectorSource(store.Dir))
+	defer manager.Close()
+	srv.RemotePanel = manager.Desktop
 	notificationService := notifications.New()
 	srv.NotifyAuthorization = notificationService.RequestNotificationAuthorization
 	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {

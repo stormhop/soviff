@@ -9,6 +9,7 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/api"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
+	"github.com/stormhop/soviff/apps/desktop/internal/remote"
 	dbstore "github.com/stormhop/soviff/apps/desktop/internal/store"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"log"
@@ -16,12 +17,16 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"time"
 )
 
 func main() {
+	if remote.Connector(os.Args[1:]) {
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "--ptyd" {
 		if err := pty.Serve(os.Args[2]); err != nil {
 			log.Fatal(err)
@@ -56,7 +61,7 @@ func main() {
 		*dir = state
 	}
 	if *isolatedAccounts || *fixture != "" {
-		tracker.DefaultSecretStore = &previewSecrets{values: map[string]string{}}
+		tracker.DefaultSecretStore = &previewSecrets{values: loadPreviewSecrets()}
 	}
 	if *fixture == "jira" {
 		if err := startFakeJira(); err != nil {
@@ -84,6 +89,18 @@ func main() {
 		log.Fatal(e)
 	}
 	srv := &api.API{Store: store, Harness: harness}
+	if *isolatedAccounts && *dir != "" {
+		reader := os.DirFS(filepath.Join(*assets, "remote"))
+		switch os.Getenv("SOVIFF_SMOKE_PAIRING") {
+		case "1":
+			defer srv.QuitTerminals(context.Background())
+			defer startPairingFixture(srv, reader, os.DirFS(filepath.Join(*assets, "speech")))()
+		case "live":
+			manager := remote.NewManager(harness.DB(), nil, nil, reader, srv, remote.Source{State: filepath.Join(store.Dir, "remote.json")})
+			defer manager.Close()
+			srv.RemotePanel = manager.Desktop
+		}
+	}
 	defer srv.Close()
 	if *fixture != "" {
 		if err := seedDemo(store.Dir, *fixture == "agent-cycle"); err != nil {

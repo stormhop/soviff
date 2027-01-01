@@ -137,6 +137,8 @@ async function smoke() {
       await main.locator(".gl-state-tabs").waitFor();
       await loading(provider + "-initial", false);
       await page.locator(".ws-sidebar").getByText("Входящие", { exact: true }).waitFor();
+      assert.equal(await header.locator("[data-slot=toggle-group-item] .lucide-git-pull-request").count(), 1);
+      assert.equal(await header.locator("[data-slot=toggle-group-item] .lucide-circle-dot").count(), 1);
       for (const kind of ["review", "issue"]) {
         if (kind === "issue") {
           hold();

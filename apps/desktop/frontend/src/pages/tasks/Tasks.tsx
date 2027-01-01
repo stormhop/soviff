@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { CircleDot, GitPullRequest } from "lucide-react";
 import type { Space } from "../../entities/session/model/generated";
 import { useProjectsStore, useProjectIds } from "../../entities/project/model/projects-store";
 import { cliAccount, pausedAccount, projectSpaceId, spaceAccount, spaceConnected, spaceName, useActiveSpace, useSpaces } from "../../entities/space/model/spaces";
@@ -299,8 +300,8 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
               if (value) useRouterStore.getState().navigate({ screen: "tasks", source: provider, ...(value === "issues" && { issues: true }) });
             }}
           >
-            <ToggleGroupItem value="reviews" aria-label={reviewWords(provider).reviews}>{provider === "GitLab" ? "MR" : "PR"}</ToggleGroupItem>
-            <ToggleGroupItem value="issues">{msg("Issues")}</ToggleGroupItem>
+            <ToggleGroupItem value="reviews" aria-label={reviewWords(provider).reviews}><GitPullRequest className="size-3.5" />{provider === "GitLab" ? "MR" : "PR"}</ToggleGroupItem>
+            <ToggleGroupItem value="issues"><CircleDot className="size-3.5" />{msg("Issues")}</ToggleGroupItem>
           </ToggleGroup>
           <RailPageRefreshButton label={msg("Refresh")} busy={refreshing} onRefresh={() => void refresh()} />
         </RailPageHeader>}

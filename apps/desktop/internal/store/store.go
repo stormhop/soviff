@@ -2335,6 +2335,10 @@ func (s *Store) readChat(id string, mode chatReadMode, cursor ChatCursor) (model
 func (s *Store) Replay(since uint64, threadID string, limit int) ([]model.Event, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return replay(s.db, since, threadID, limit)
+}
+
+func replay(db catalogReader, since uint64, threadID string, limit int) ([]model.Event, error) {
 	if limit <= 0 {
 		limit = 2000
 	}
@@ -2346,7 +2350,7 @@ func (s *Store) Replay(since uint64, threadID string, limit int) ([]model.Event,
 	}
 	query += ` ORDER BY seq ASC LIMIT ?`
 	args = append(args, limit)
-	rows, err := s.db.Query(query, args...)
+	rows, err := db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}

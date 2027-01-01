@@ -131,6 +131,23 @@ async function smoke() {
     await btn("Agents and permissions").hover();
     await page.getByRole("tooltip", { name: "Agents and permissions", exact: true }).waitFor();
     await page.mouse.move(1, 1);
+    await page.setViewportSize({ width: 1920, height: 1200 });
+    const column = await page.locator(".ob-main").evaluate((main) => {
+      const area = main.getBoundingClientRect();
+      const footer = main.querySelector(".ob-footer").getBoundingClientRect();
+      const title = main.querySelector("header").getBoundingClientRect();
+      return {
+        left: footer.left - area.left,
+        right: area.right - footer.right,
+        top: title.top - area.top,
+        bottom: area.bottom - footer.bottom,
+        shift: title.left - footer.left,
+        edges: [...main.querySelector(".ob-scroll").children].map((child) => child.getBoundingClientRect().left - footer.left),
+      };
+    });
+    assert.ok(Math.abs(column.left - column.right) <= 1, "the step is centered: " + JSON.stringify(column));
+    assert.ok([column.shift, ...column.edges].every((offset) => Math.abs(offset) <= 1), JSON.stringify(column));
+    assert.ok(column.top > 150 && column.bottom > 150, JSON.stringify(column));
     await shoot("theme");
     await page.getByRole("radio", { name: "Dark", exact: true }).click();
     await page.getByRole("radio", { name: "System", exact: true }).click();

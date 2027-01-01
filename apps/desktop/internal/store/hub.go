@@ -7,7 +7,8 @@ import (
 )
 
 type subscriber struct {
-	ch chan model.Event
+	thread string
+	ch     chan model.Event
 }
 
 type Hub struct {
@@ -23,10 +24,14 @@ func NewHub() *Hub {
 }
 
 func (h *Hub) Subscribe(buffer int) (<-chan model.Event, func()) {
+	return h.SubscribeThread("", buffer)
+}
+
+func (h *Hub) SubscribeThread(thread string, buffer int) (<-chan model.Event, func()) {
 	if buffer <= 0 {
 		buffer = 64
 	}
-	sub := &subscriber{ch: make(chan model.Event, buffer)}
+	sub := &subscriber{thread: thread, ch: make(chan model.Event, buffer)}
 	h.mu.Lock()
 	if h.closed {
 		close(sub.ch)
@@ -57,6 +62,9 @@ func (h *Hub) Publish(events ...model.Event) {
 	}
 	for _, ev := range events {
 		for sub := range h.subs {
+			if sub.thread != "" && ev.ThreadID != sub.thread {
+				continue
+			}
 			select {
 			case sub.ch <- ev:
 			default:

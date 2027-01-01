@@ -760,6 +760,11 @@ func (s *acpSession) RequestPermission(ctx context.Context, req acp.RequestPermi
 		structured = append(structured, model.ApprovalOption{ID: "always", Label: "Always allow", Intent: "allow_always"})
 	}
 	structured = append(structured, model.ApprovalOption{ID: "deny", Label: "Deny", Intent: "reject_once"})
+	for i, choice := range structured {
+		if !slices.ContainsFunc(req.Options, func(o acp.PermissionOption) bool { return string(o.Kind) == choice.Intent }) {
+			structured[i].Intent = "unavailable"
+		}
+	}
 	a := model.Approval{
 		ID:                id,
 		TurnID:            turnID,
@@ -789,7 +794,9 @@ func (s *acpSession) RequestPermission(ctx context.Context, req acp.RequestPermi
 	case <-done:
 		return cancelled, nil
 	case decision := <-reply:
-		if decision == "allow" || decision == "always" {
+		if decision == "allow_once" || decision == "reject_once" {
+			preferred = []acp.PermissionOptionKind{acp.PermissionOptionKind(decision)}
+		} else if decision == "allow" || decision == "always" {
 			preferred = []acp.PermissionOptionKind{"allow_once", "allow_always"}
 			if decision == "always" {
 				preferred = []acp.PermissionOptionKind{"allow_always", "allow_once"}
@@ -812,8 +819,15 @@ func (s *acpSession) RespondApproval(id string, d Decision) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ch := s.permissions[id]; ch != nil {
+		action := d.Action
+		if d.Once {
+			action = "reject_once"
+			if d.Action == "allow" {
+				action = "allow_once"
+			}
+		}
 		select {
-		case ch <- d.Action:
+		case ch <- action:
 			return nil
 		default:
 		}

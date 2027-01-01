@@ -80,6 +80,16 @@ describe("Settings", () => {
     ).toEqual(["Inactive for days"]);
     expect(searchSettings(sections, "keyboard")[0].id).toBe("shortcuts");
   });
+  it("keeps each moved setting in one section", () => {
+    for (const [name, id] of [
+      ["App updates", "updates"],
+      ["Cloudflare tunnel", "remote"],
+      ["Open files in", "input"],
+      ["Skip Codex reset confirmation", "accounts"],
+      ["Workspace directory", "workspace-cleanup"],
+    ])
+      expect(sections.filter(([, , , rows]) => rows.split("|").includes(name)).map(([, section]) => section)).toEqual([id]);
+  });
   it("keeps terminal colors and app themes independent when resetting values", () => {
     expect(changedNames(DEFAULT_APP_SETTINGS).size).toBe(0);
     expect(defaultValue("Dark theme")).toBe(

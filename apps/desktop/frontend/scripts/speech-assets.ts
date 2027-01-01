@@ -9,6 +9,7 @@ const files = {
   "engine.bin": ["web/tinyasr.wasm", "feaf674f85b66ff80243397f3c10f103d5eef92ffae277490601ea45af2eb0e7"],
   "engine-relaxed.bin": ["web/tinyasr-relaxed.wasm", "02f5b68c069a71596817992adfdfeb1657e979b39fdb9463c48ecbef7acf1e1d"],
 };
+export const speechVersion = createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 12);
 const directory = new URL("../public/speech/", import.meta.url);
 
 async function fetchSpeechAssets() {

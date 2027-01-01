@@ -1,3 +1,4 @@
+import { appendItemDelta } from "../../../../../internal/remote/delta.js";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
 import {
@@ -527,22 +528,7 @@ export function reduceThreadsEvent(
           needsCatchUp: markCatchUp(ev.threadId, baseCatchUp),
         };
       }
-      const payload = (
-        existingItem.payload && typeof existingItem.payload === "object"
-          ? { ...(existingItem.payload as Record<string, unknown>) }
-          : {}
-      ) as Record<string, unknown>;
-      const field =
-        existingItem.kind === "command" ||
-        existingItem.kind === "mcp_tool" ||
-        existingItem.kind === "read" ||
-        existingItem.kind === "search" ||
-        existingItem.kind === "web"
-          ? "output"
-          : "text";
-      const prev =
-        typeof payload[field] === "string" ? (payload[field] as string) : "";
-      payload[field] = prev + data.delta;
+      const { payload, prev } = appendItemDelta(existingItem, data);
       const updated = batchItems ?? { ...state.itemsById };
       updated[existingItem.id] = { ...existingItem, payload };
       const streamOnly = existingItem.status === "in_progress" && !existingItem.preview && (

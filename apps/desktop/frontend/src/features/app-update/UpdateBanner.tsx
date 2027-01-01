@@ -14,7 +14,7 @@ export function UpdateBanner() {
   const info = useAppUpdateStore((s) => s.info);
   const state = useAppUpdateStore((s) => s.state);
   const dismissed = useAppUpdateStore((s) => s.dismissed);
-  const inSettings = useRouterStore((s) => s.route.screen === "settings" && s.route.settingsSection === "general");
+  const inSettings = useRouterStore((s) => s.route.screen === "settings" && s.route.settingsSection === "updates");
   const dismissBanner = useAppUpdateStore((s) => s.dismissBanner);
   const restartForUpdate = useAppUpdateStore((s) => s.restartForUpdate);
   const openManualDownload = useAppUpdateStore((s) => s.openManualDownload);
@@ -51,7 +51,7 @@ export function UpdateBanner() {
       void openManualDownload(info?.manualInstallUrl);
       return;
     }
-    useRouterStore.getState().navigate({ screen: "settings", settingsSection: "general", target: "updates" });
+    useRouterStore.getState().navigate({ screen: "settings", settingsSection: "updates" });
   }
 
   return (

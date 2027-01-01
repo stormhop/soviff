@@ -64,7 +64,7 @@ export const DOCS_TOPICS = {
   '/docs/reference/settings/': [
     ['application', 'Application'],
     ['agents', 'Agents'],
-    ['workspace', 'Workspace preferences'],
+    ['workspace', 'Code'],
     ['project', 'Project settings'],
     ['system', 'System settings'],
   ],

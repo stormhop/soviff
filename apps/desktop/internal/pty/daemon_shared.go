@@ -107,9 +107,25 @@ func (d *daemon) remove(id string) {
 	os.Remove(filepath.Join(d.dir, id+".bin"))
 	os.Remove(filepath.Join(d.dir, id+".snap"))
 }
+func (s *session) matchesRemote(workspace string, created int64) bool {
+	if s == nil || workspace == "" || created <= 0 {
+		return false
+	}
+	s.Lock()
+	defer s.Unlock()
+	return s.info.WorkspaceID == workspace && s.info.Created == created
+}
+
 func (d *daemon) run(op string, r Request) (any, error) {
 	d.Lock()
 	s := d.sessions[r.ID]
+	if op == "remote-input" {
+		if !s.matchesRemote(r.WorkspaceID, r.ExpectedCreated) {
+			d.Unlock()
+			return nil, errors.New("Terminal changed")
+		}
+		op = "input"
+	}
 	if op == "input" || op == "resize" {
 		d.Unlock()
 		if s == nil {
@@ -274,7 +290,7 @@ func (d *daemon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.Unlock()
 		return
 	}
-	if op == "stream" {
+	if op == "stream" || op == "remote-stream" {
 		id := r.URL.Query().Get("id")
 		d.Lock()
 		s := d.sessions[id]
@@ -282,6 +298,13 @@ func (d *daemon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if s == nil {
 			http.NotFound(w, r)
 			return
+		}
+		if op == "remote-stream" {
+			created, _ := strconv.ParseInt(r.URL.Query().Get("created"), 10, 64)
+			if !s.matchesRemote(r.URL.Query().Get("workspace"), created) {
+				http.NotFound(w, r)
+				return
+			}
 		}
 		off, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 		stream(w, r, s, off)

@@ -15,7 +15,7 @@ import {
   BarChart3,
   Bell,
   Bot,
-  Brush,
+  Download,
   FolderGit2,
   GitBranch,
   Keyboard,
@@ -27,6 +27,7 @@ import {
   Plug,
   Search,
   ShieldCheck,
+  Smartphone,
   SlidersHorizontal,
   SquareTerminal,
   TextCursorInput,
@@ -46,6 +47,7 @@ import {
   getCommandShortcut,
   registerFocusHandler,
 } from "../../../shared/commands";
+import { useAppUpdateStore } from "../../../features/app-update/update-store";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { Dialog, DialogContent, DialogTitle } from "../../../shared/ui/dialog";
@@ -92,7 +94,9 @@ const sectionIcons = {
   orchestration: Network,
   onboarding: ListChecks,
   general: SlidersHorizontal,
-  "workspace-cleanup": Brush,
+  "workspace-cleanup": FolderGit2,
+  updates: Download,
+  remote: Smartphone,
   git: GitBranch,
   terminal: SquareTerminal,
   "quick-commands": Play,
@@ -256,6 +260,7 @@ export function SettingsSections(props: SettingsProps) {
   const content = useRef<HTMLDivElement>(null);
   const previousTarget = useRef<string | undefined>(undefined);
   const settings = useSettingsStore((s) => s.settings);
+  const updateWaiting = useAppUpdateStore((s) => s.state === "available" || s.state === "ready");
   const { shortcutOverrides } = settings;
   const searchShortcut =
     "search-settings" in shortcutOverrides
@@ -279,7 +284,8 @@ export function SettingsSections(props: SettingsProps) {
                 (tab === "accounts" &&
                   (target === agentKind(p) + "-rate-limits" ||
                     (p.kind === "codex" &&
-                      target === "share-codex-history-across-accounts") ||
+                      (target === "share-codex-history-across-accounts" ||
+                        target === "skip-codex-reset-confirmation")) ||
                     (p.kind === "claude" && target === "poll-claude-usage")))),
         )
       : undefined;
@@ -413,18 +419,18 @@ export function SettingsSections(props: SettingsProps) {
     });
   }, []);
 
-  const navRef = useRef<HTMLElement>(null);
+  const [navigationList, setNavigationList] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (showNav) searchInput.current?.focus();
     if (isSearching) return;
-    const nav = navRef.current;
+    const nav = navigationList;
     const active = nav?.querySelector("[aria-current=page]");
     if (!nav || !active) return;
     const bounds = nav.getBoundingClientRect();
     const item = active.getBoundingClientRect();
     if (item.top < bounds.top || item.bottom > bounds.bottom)
       active.scrollIntoView({ block: "center" });
-  }, [tab, isSearching, ids.length, showNav]);
+  }, [navigationList, tab, isSearching, ids.length, showNav]);
 
   useEffect(() => {
     if (!target && previousTarget.current)
@@ -476,6 +482,9 @@ export function SettingsSections(props: SettingsProps) {
       >
         {icon}
         <span className="min-w-0">{name}</span>
+        {id === "updates" && updateWaiting && (
+          <span role="img" aria-label={msg("Update available")} className="settings-nav-dot" />
+        )}
       </button>
     );
   }
@@ -676,7 +685,7 @@ export function SettingsSections(props: SettingsProps) {
       ) : (
         <>
           <nav
-            ref={navRef}
+            ref={setNavigationList}
             aria-label={msg("Settings")}
             className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pb-3"
           >

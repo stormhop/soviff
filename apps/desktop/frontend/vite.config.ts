@@ -1,6 +1,9 @@
-import { defineConfig, type Plugin } from "vite";
+import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
+import { copyFile, readFile, readdir, writeFile } from "node:fs/promises";
+import { build, defineConfig, type Plugin } from "vite";
 import tailwindcss from "@tailwindcss/vite";
-import { speechAssets } from "./scripts/speech-assets.ts";
+import { speechAssets, speechVersion } from "./scripts/speech-assets.ts";
 import { slowHasSelectors } from "./scripts/slow-has-selectors.ts";
 
 const chunkBudget = 500_000;
@@ -102,8 +105,127 @@ function monacoDiff() {
   };
 }
 
+function remoteReader(): Plugin {
+  let root: string;
+  return {
+    name: "remote-reader",
+    apply: "build",
+    configResolved(config) {
+      root = config.root;
+    },
+    async writeBundle(options) {
+      if (!options.dir) throw new Error("Missing frontend output directory");
+      const outDir = options.dir + "/remote";
+      const sourceDir = root + "/src/remote";
+      const names = (await readdir(sourceDir)).filter((name) =>
+        /\.tsx?$/.test(name),
+      );
+      const source = (
+        await Promise.all(
+          [
+            ...names.map((name) => sourceDir + "/" + name),
+            root + "/src/features/voice-input/capture.ts",
+            root + "/src/entities/harness/model/types.ts",
+          ].map((file) => readFile(file, "utf8")),
+        )
+      ).join("\n");
+      await build({
+        root,
+        plugins: [
+          {
+            name: "remote-translations",
+            enforce: "pre",
+            async load(id) {
+              if (!id.endsWith("/shared/i18n/ru.json")) return;
+              const messages = JSON.parse(await readFile(id, "utf8"));
+              const selected = Object.entries(messages).filter(([key]) =>
+                source.includes(JSON.stringify(key)),
+              );
+              return JSON.stringify(Object.fromEntries(selected));
+            },
+          },
+        ],
+        configFile: false,
+        publicDir: false,
+        logLevel: "warn",
+        define: {
+          "process.env.NODE_ENV": JSON.stringify("production"),
+          "import.meta.env.VITE_SPEECH_VERSION": JSON.stringify(speechVersion),
+        },
+        worker: {
+          format: "es",
+          rolldownOptions: { output: { entryFileNames: "[name].js" } },
+        },
+        build: {
+          outDir,
+          emptyOutDir: true,
+          rolldownOptions: {
+            input: {
+              reader: "src/remote/Reader.tsx",
+              scan: "src/remote/scan.ts",
+            },
+            preserveEntrySignatures: "strict",
+            external: ["/stream.js", "/secure.js"],
+            output: {
+              entryFileNames: "[name].js",
+              chunkFileNames: "[name].js",
+              assetFileNames: "reader.[ext]",
+            },
+          },
+        },
+      });
+      for (const name of [
+        "manifest.webmanifest",
+        "secure.js",
+        "stream.js",
+        "delta.js",
+        "pair.js",
+        "pair.css",
+        "relays.json",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "icons/icon-maskable.png",
+      ]) {
+        await copyFile(
+          root + "/../internal/remote/" + name,
+          outDir + "/" + name.split("/").at(-1),
+        );
+      }
+      const page = await readFile(
+        root + "/../internal/remote/pair.html",
+        "utf8",
+      );
+      await writeFile(
+        outDir + "/index.html",
+        page.replace('<html lang="en">', '<html lang="en" data-app>'),
+      );
+      const shell = (await readdir(outDir)).sort();
+      const digest = createHash("sha256");
+      for (const name of shell)
+        digest.update(name).update(await readFile(outDir + "/" + name));
+      const worker = await readFile(root + "/../internal/remote/sw.js", "utf8");
+      digest.update(worker);
+      await writeFile(
+        outDir + "/sw.js",
+        worker
+          .replace("__VERSION__", digest.digest("hex").slice(0, 16))
+          .replace(
+            "__FILES__",
+            JSON.stringify(
+              shell.map((name) => (name === "index.html" ? "/" : "/" + name)),
+            ),
+          ),
+      );
+      for (const name of ["reader.js", "terminal-engine.js"]) {
+        const entry = outDir + "/" + name;
+        await writeFile(entry + ".gz", gzipSync(await readFile(entry)));
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [speechAssets(), tailwindcss(), pdfSelectionLifetime(), monacoDiff(), checkChunkBudget(), checkHasSelectors()],
+  plugins: [remoteReader(), speechAssets(), tailwindcss(), pdfSelectionLifetime(), monacoDiff(), checkChunkBudget(), checkHasSelectors()],
   optimizeDeps: {
     rolldownOptions: { plugins: [monacoDiff()] },
     entries: [

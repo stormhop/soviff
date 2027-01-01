@@ -8,6 +8,7 @@ import {
   isDevVersion,
   useAppUpdateStore,
 } from "../../../features/app-update/update-store";
+import { setWhatsNewOpen } from "../../../features/app-update/whats-new";
 import type { UpdateMode } from "../../../features/app-update/update-mode";
 import { SettingRow } from "./SettingRow";
 import { SettingsGroup } from "./SettingsGroup";
@@ -59,7 +60,8 @@ export function AppUpdatesSection() {
   }
 
   return (
-    <SettingsGroup id="updates" title={msg("Updates")}>
+    <>
+    <SettingsGroup id="updates" title={msg("Version")}>
       <SettingRow
         name="App updates"
         detail={statusDetail}
@@ -111,16 +113,24 @@ export function AppUpdatesSection() {
           setMode(v as UpdateMode);
         }}
       />
-      {notes && (state === "available" || state === "installing" || state === "ready") && (
-        <div className="py-3">
-          <Suspense fallback={null}><ReleaseNotes content={notes} /></Suspense>
-        </div>
-      )}
+      <SettingRow name="What's new" detail={msg("Changes in the installed version.")}>
+        <Button size="sm" variant="outline" onClick={() => setWhatsNewOpen(true)}>
+          {msg("Open")}
+        </Button>
+      </SettingRow>
       {error && state === "error" && (
         <p role="alert" className="py-3 text-xs text-destructive">
           {error}
         </p>
       )}
     </SettingsGroup>
+    {notes && info && (state === "available" || state === "installing" || state === "ready") && (
+      <SettingsGroup id="release-notes" title={msg("What's new in Soviff {{version}}", { version: info.version })}>
+        <div className="py-3">
+          <Suspense fallback={null}><ReleaseNotes content={notes} /></Suspense>
+        </div>
+      </SettingsGroup>
+    )}
+    </>
   );
 }

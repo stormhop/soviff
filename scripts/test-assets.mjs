@@ -20,6 +20,11 @@ export function frontendKey(dir, env) {
       read(name);
     }
   }
+  const remote = join("..", "internal", "remote");
+  if (existsSync(join(dir, remote))) {
+    for (const name of readdirSync(join(dir, remote)).sort())
+      if (/\.(css|js|html|json|webmanifest)$/.test(name)) read(join(remote, name));
+  }
   if (existsSync(join(dir, "node_modules/.package-lock.json"))) read("node_modules/.package-lock.json");
   return hash.digest("hex");
 }

@@ -1,6 +1,6 @@
 module github.com/stormhop/soviff/apps/desktop
 
-go 1.26.0
+go 1.26.10
 
 toolchain go1.26.11
 
@@ -12,14 +12,18 @@ require github.com/coder/acp-go-sdk v0.20.0
 
 require (
 	aead.dev/minisign v0.3.0
+	github.com/BurntSushi/toml v1.6.0
 	github.com/Masterminds/semver/v3 v3.5.0
+	github.com/btcsuite/btcd/btcec/v2 v2.5.1
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51
 	github.com/minio/selfupdate v0.6.0
 	github.com/tc-hib/winres v0.3.1
 )
 
 require (
-	github.com/BurntSushi/toml v1.6.0 // indirect
+	github.com/btcsuite/btcd/chainhash/v2 v2.0.0 // indirect
+	github.com/decred/dcrd/crypto/blake256 v1.1.0 // indirect
+	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1 // indirect
 	github.com/nfnt/resize v0.0.0-20180221191011-83c6a9932646 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
 )
@@ -59,6 +63,7 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.64.0
+	rsc.io/qr v0.2.0
 )
 
 tool github.com/gzuidhof/tygo

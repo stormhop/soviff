@@ -21,6 +21,7 @@ import (
 )
 
 type API struct {
+	RemotePanel         http.HandlerFunc
 	clientErrors        clientErrors
 	navigationMu        sync.Mutex
 	lastNavigation      int64
@@ -315,6 +316,14 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" {
 		http.Error(w, "JSON POST required", 405)
+		return
+	}
+	if route == "remote/panel" {
+		if a.RemotePanel == nil {
+			json.NewEncoder(w).Encode(nil)
+		} else {
+			a.RemotePanel(w, r)
+		}
 		return
 	}
 	var req Request

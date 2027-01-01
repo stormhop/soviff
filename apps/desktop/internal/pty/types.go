@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const Version = "5"
+const Version = "6"
 
 const (
 	AckStallTimeout        = 3 * time.Second
@@ -36,11 +36,12 @@ type PendingAccountSwitch struct {
 }
 
 type Request struct {
-	AccountChange  *AccountSwitch `json:"accountChange,omitempty"`
-	AccountID      string         `json:"accountId,omitempty"`
-	ObservedOffset *int64         `json:"observedOffset,omitempty"`
-	ForkChatID     string         `json:"forkChatId,omitempty"`
-	ExpectedPID    int            `json:"expectedPid,omitempty"`
+	ExpectedCreated int64          `json:"expectedCreated,omitempty"`
+	AccountChange   *AccountSwitch `json:"accountChange,omitempty"`
+	AccountID       string         `json:"accountId,omitempty"`
+	ObservedOffset  *int64         `json:"observedOffset,omitempty"`
+	ForkChatID      string         `json:"forkChatId,omitempty"`
+	ExpectedPID     int            `json:"expectedPid,omitempty"`
 	Spec
 	Data string `json:"data"`
 	Cols uint16 `json:"cols"`

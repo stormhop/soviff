@@ -19,10 +19,14 @@ export function SidebarLists({ value, lists, onChange }: {
     <div className="ws-lists" role="group" aria-label={msg("Sidebar list")}>
       {(Object.keys(labels) as SidebarList[]).map((id) => {
         const { count, state } = lists[id];
+        const signal = value !== id && state !== "idle";
         return (
           <button key={id} type="button" data-sidebar-list={id} aria-label={msg(labels[id])} aria-pressed={value === id} onClick={() => onChange(id)}>
-            <span className="truncate">{msg(labels[id])}</span>
-            {value !== id && state !== "idle" ? <SidebarStatus state={state} /> : count > 0 && <small>{count}</small>}
+            <span className="ws-list-label">
+              <span className="truncate">{msg(labels[id])}</span>
+              {!signal && count > 0 && <small>{count}</small>}
+            </span>
+            {signal && <SidebarStatus state={state} />}
           </button>
         );
       })}

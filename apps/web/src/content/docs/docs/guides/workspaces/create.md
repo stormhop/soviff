@@ -25,4 +25,4 @@ If you leave the name empty, Soviff picks one, such as `nautilus`. The line unde
 
 ## Where worktrees are kept
 
-By default, in `~/Library/Application Support/Soviff/worktrees/`, in a folder named after the project. Change it for all projects in **Settings → Workspaces** or for one in its settings. **Settings → Git** has an optional branch prefix.
+By default, in `~/Library/Application Support/Soviff/worktrees/`, in a folder named after the project. Change it for all projects in **Settings → Worktrees** or for one in its settings. **Settings → Git** has an optional branch prefix.

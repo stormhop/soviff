@@ -55,6 +55,7 @@ export function ProviderAccounts({provider}: {provider?: string}) {
   const pollClaudeUsage = useSettingsStore(
     (state) => state.settings.pollClaudeUsage,
   );
+  const skipResetConfirmation = useSettingsStore((state) => state.settings.skipCodexResetConfirmation);
   const shareHistory = useSettingsStore(
     (state) => state.settings.shareCodexHistory,
   );
@@ -115,6 +116,11 @@ export function ProviderAccounts({provider}: {provider?: string}) {
           detail={msg("Share Codex sessions between profiles added in Soviff.")}
           value={shareHistory}
           onSave={(value) => update({ shareCodexHistory: value === "true" })}
+        />}
+        {provider !== "claude" && <SettingRow
+          name="Skip Codex reset confirmation"
+          value={skipResetConfirmation}
+          onSave={(value) => update({ skipCodexResetConfirmation: value === "true" })}
         />}
         {provider !== "codex" && <SettingRow
           name="Poll Claude usage"

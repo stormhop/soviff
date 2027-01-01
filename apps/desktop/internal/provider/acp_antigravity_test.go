@@ -127,3 +127,33 @@ func TestSignedOutAntigravityListingPreservesFamilies(t *testing.T) {
 		t.Fatal(setup)
 	}
 }
+
+func TestRemoteACPDecisionNeverPersists(t *testing.T) {
+	for _, action := range []string{"allow", "deny"} {
+		sink := newRecordingSink()
+		s := &acpSession{cfg: SessionConfig{ThreadID: "th", Workspace: t.TempDir()}, sink: sink, id: "sess", turn: "turn", turnDone: make(chan struct{}), permissions: map[string]chan string{}}
+		done := make(chan acp.RequestPermissionResponse, 1)
+		go func() {
+			result, err := s.RequestPermission(t.Context(), acp.RequestPermissionRequest{
+				SessionId: "sess", ToolCall: acp.ToolCallUpdate{Title: acp.PatchSet("Edit")},
+				Options: []acp.PermissionOption{{OptionId: "always", Kind: "allow_always", Name: "Always"}, {OptionId: "never", Kind: "reject_always", Name: "Never"}},
+			})
+			if err != nil {
+				t.Error(err)
+			}
+			done <- result
+		}()
+		a := <-sink.approvalCh
+		for _, opt := range a.StructuredOptions {
+			if opt.ID == action && opt.Intent != "unavailable" {
+				t.Fatal("one-time action incorrectly offered")
+			}
+		}
+		if err := s.RespondApproval(a.ID, Decision{Action: action, Once: true}); err != nil {
+			t.Fatal(err)
+		}
+		if res := <-done; res.Outcome.Selected != nil || res.Outcome.Cancelled == nil {
+			t.Fatal("persistent option selected")
+		}
+	}
+}

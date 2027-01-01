@@ -72,6 +72,21 @@ async function smoke() {
     assert.ok(await railButton("Activity inbox").isVisible());
     const lists = side.locator(".ws-lists");
     assert.ok((await lists.boundingBox()).y < (await side.locator(".ws-projects-heading").boundingBox()).y);
+    const baselines = await lists.locator("small").evaluateAll((counts) =>
+      counts.map((count) => {
+        const bottom = (element) => {
+          const probe = document.createElement("i");
+          probe.style.cssText = "display:inline-block;width:0;height:0";
+          element.append(probe);
+          const value = probe.getBoundingClientRect().bottom;
+          probe.remove();
+          return value;
+        };
+        return Math.abs(bottom(count) - bottom(count.previousElementSibling));
+      }),
+    );
+    assert.ok(baselines.length > 0);
+    assert.ok(baselines.every((offset) => offset < 0.1), "List counts share the label baseline: " + baselines);
     await lists.getByRole("button", { name: "Chats", exact: true }).click();
     await side.locator(".projectless").waitFor();
     assert.equal(await side.locator(".ws-projects-heading").count(), 0);

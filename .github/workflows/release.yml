@@ -200,6 +200,24 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  connector:
+    name: Build Remote connector
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/connector/go.mod
+          cache-dependency-path: apps/connector/go.sum
+      - name: Build connectors
+        run: sh scripts/build-connectors.sh "$GITHUB_WORKSPACE/release"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: soviff-connector
+          path: release/*
+          if-no-files-found: error
+          retention-days: 1
+
   sign-macos:
     name: Sign and notarize macOS
     needs: build
@@ -263,7 +281,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [checks, build, sign-macos]
+    needs: [checks, build, connector, sign-macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -327,6 +345,10 @@ jobs:
             fi
 
             minisign -S -W -s "$key_file" -t "soviff $GITHUB_REF_NAME $(basename "$asset")" -m "$asset"
+            test -f "${asset}.minisig"
+          done
+          for asset in release/soviff-connector-*.gz; do
+            minisign -S -W -s "$key_file" -t "$(basename "$asset")" -m "$asset"
             test -f "${asset}.minisig"
           done
 

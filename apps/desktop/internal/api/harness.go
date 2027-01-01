@@ -76,6 +76,7 @@ type Harness struct {
 	claudeEfforts                sync.Map
 	teamCatalogMu                sync.Mutex
 	teamCatalogs                 map[string]teamModelCatalog
+	remoteCatalogs               remoteCatalogs
 	promptSuggestions            sync.Map
 	mu                           sync.Mutex
 	approvalMu                   sync.Mutex
@@ -577,6 +578,10 @@ func (h *Harness) createThread(req ThreadCreateRequest, history *dbstore.ChatImp
 func (h *Harness) createAssignedThread(req ThreadCreateRequest, history *dbstore.ChatImport, team *model.Team, role, parent string) (Thread, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.createAssignedThreadLocked(req, history, team, role, parent)
+}
+
+func (h *Harness) createAssignedThreadLocked(req ThreadCreateRequest, history *dbstore.ChatImport, team *model.Team, role, parent string) (Thread, error) {
 	if h.loadErr != nil {
 		return Thread{}, h.loadErr
 	}
@@ -856,6 +861,10 @@ func (h *Harness) CancelApproval(id string) (Approval, error) {
 func (h *Harness) RespondApprovalWithDetails(id, decision, feedback string, answers []model.QuestionAnswer, resolvedBy string) (Approval, error) {
 	h.approvalMu.Lock()
 	defer h.approvalMu.Unlock()
+	return h.respondApprovalLocked(id, decision, feedback, answers, resolvedBy)
+}
+
+func (h *Harness) respondApprovalLocked(id, decision, feedback string, answers []model.QuestionAnswer, resolvedBy string) (Approval, error) {
 	if h.db == nil {
 		return Approval{}, errors.New("Thread store is unavailable")
 	}
@@ -935,7 +944,7 @@ func (h *Harness) RespondApprovalWithDetails(id, decision, feedback string, answ
 		return resolved, nil
 	}
 	if sess := h.pool.Get(resolved.ThreadID); sess != nil {
-		if err := sess.RespondApproval(id, provider.Decision{Action: decision, Feedback: feedback, Answers: answers}); err != nil {
+		if err := sess.RespondApproval(id, provider.Decision{Action: decision, Feedback: feedback, Answers: answers, Once: resolvedBy == "remote"}); err != nil {
 			if !strings.Contains(strings.ToLower(err.Error()), "no longer pending") {
 				return resolved, err
 			}
@@ -2079,6 +2088,10 @@ func (h *Harness) sendThread(req ThreadSendRequest, retryTurn string) (ThreadSna
 }
 
 func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fromOrch bool, fromSender string) (ThreadSnapshot, error) {
+	return h.sendChecked(req, retryTurn, fromOrch, fromSender, nil)
+}
+
+func (h *Harness) sendChecked(req ThreadSendRequest, retryTurn string, fromOrch bool, fromSender string, check func(ThreadSnapshot) error) (ThreadSnapshot, error) {
 	var binding *model.Thread
 	var root string
 	var err error
@@ -2167,6 +2180,12 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 		}
 		if req.Provider == "" {
 			req.Provider = snap.Thread.Provider
+		}
+		if check != nil {
+			if err := check(snap); err != nil {
+				h.mu.Unlock()
+				return ThreadSnapshot{}, err
+			}
 		}
 		existing = &snap
 	}

@@ -31,6 +31,7 @@ import { SettingsSegmentedControl } from "./SettingsSegmentedControl";
 import { Shortcuts } from "./Shortcuts";
 import { NotificationPreferences } from "./NotificationPreferences";
 import { DeveloperPermissionsPane } from "./DeveloperPermissionsPane";
+import { RemotePairing } from "./RemotePairing";
 import { AppUpdatesSection } from "./AppUpdatesSection";
 import { useAppUpdateStore } from "../../../features/app-update/update-store";
 import { problemReportUrl } from "../../../shared/lib/problem-report";
@@ -206,14 +207,6 @@ export function GlobalSections({
                 ["ru", "Русский"],
               ],
             })}
-            {row("defaultEditor", {
-              options: [
-                ["goland", "GoLand"],
-                ["vscode", "VS Code"],
-                ["cursor", "Cursor"],
-                ["zed", "Zed"],
-              ],
-            })}
           </SettingsGroup>
           <SettingsGroup title={msg("Tabs")}>
             {row("editorPreviewTabsEnabled")}
@@ -274,7 +267,6 @@ export function GlobalSections({
               />
             </SettingRow>
           </SettingsGroup>
-          <AppUpdatesSection />
           {feedback}
           {(registerCLI.error || cli.error) && (
             <p role="alert" className="text-sm text-destructive">
@@ -283,6 +275,10 @@ export function GlobalSections({
           )}
         </>
       );
+    case "updates":
+      return <AppUpdatesSection />;
+    case "remote":
+      return <RemotePairing />;
     case "maintenance":
       return (
         <>
@@ -380,7 +376,15 @@ export function GlobalSections({
       return (
         <>
           <EditorPreview />
-          <SettingsGroup title={msg("Saving")}>
+          <SettingsGroup title={msg("Files")}>
+            {row("defaultEditor", {
+              options: [
+                ["goland", "GoLand"],
+                ["vscode", "VS Code"],
+                ["cursor", "Cursor"],
+                ["zed", "Zed"],
+              ],
+            })}
             {row("editorAutoSave")}
             {row("editorAutoSaveDelayMs", {
               number: { min: 100, max: 60000 },
@@ -434,7 +438,6 @@ export function GlobalSections({
             {row("chatAutoContinue")}
             {row("promptSuggestions")}
             {row("turnUndo")}
-            {row("skipCodexResetConfirmation")}
           </SettingsGroup>
           <SettingsGroup title={msg("Voice input")}>
             {row("voiceLanguage", { options: speechLanguages })}
@@ -708,7 +711,7 @@ export function GlobalSections({
     case "workspace-cleanup":
       return (
         <>
-          <SettingsGroup title={msg("Worktrees")}>
+          <SettingsGroup title={msg("New worktrees")}>
             {row("workspaceDirectory", {
               path: true,
               placeholder: msg("Use default location"),

@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.1.6] - 2027-01-01
+
+### Added
+
+- Soviff Remote can show all projects, tasks, active agents and chats without a project in one phone session. Switch between repositories in a task and search across chats.
+- Pair a phone once. It stays connected until you revoke it or do not use it for 30 days, and finds the computer again after a restart or a new tunnel address without another QR code.
+- Install Soviff on the phone as an app. It opens from the Home Screen, scans the pairing code itself and updates automatically. The icon fills its tile and the interface reaches the bottom edge of the screen without a blur over the header.
+- The installed phone app can notify you when an agent asks for permission, has a question, finishes or fails. Notifications go from your computer straight to Apple, Google or Mozilla, are encrypted for the phone and contain no chat titles, code or commands. Nothing is sent for muted chats, chats you have already seen on the computer or while the app is open on the phone.
+- The phone app shows your chats right away from an encrypted local copy and connects to the computer in the background.
+- Attach up to six photos or files to a message from the phone, 3 MiB in total. Photos are scaled down and lose their location data before they are sent.
+- Dictate messages on the phone in Russian, English or Ukrainian. Speech is recognized on the phone after a one-time 36 MB download.
+- Remote encrypts browser requests and streams at the application layer. The phone client is served separately from the tunnel, so the tunnel provider cannot replace its code.
+- Remote access starts with Soviff while it is on and recovers from tunnel failures by itself.
+- Share a single terminal or explicitly grant access to all current and future workspace terminals in app mode. Input requires a separate grant. Reconnecting resumes output without resending commands.
+- Manage several chats, attach a file and view project tasks from GitHub, GitLab and Jira. Mobile access remains opt-in.
+- Grant access to files, editing and Git separately when pairing a phone. Review staged and unstaged diffs, share a line comment with an agent, edit text, stage or unstage a file, commit and push the current branch.
+- Pairing offers three access levels: view only, work with agents and full access. Individual grants can still be customized.
+- On the phone, pick the model, reasoning effort and approval mode, and start a chat with its first message in one step. Messages are sent without an extra confirmation, and permission requests can be answered from the Now screen. The chat shows commands, edited files and errors.
+- From a phone, create chats, send messages, queue follow-ups, steer supported agents, stop a running task and allow or deny an individual request. If the connection drops, the browser checks the result before you continue.
+- Paired browsers can subscribe to chat text and status through the experimental Remote API. The stream resumes after a dropped connection and refreshes the chat when event history is unavailable.
+- The mobile reader shows recent chats and agent status by workspace. Follow live replies, read earlier messages and expand tool output without leaving the browser.
+- Settings → Remote access can start a temporary Cloudflare tunnel. The connector, about 10 MB, is downloaded on the first start and verified with the Soviff update key, so cloudflared no longer has to be installed. Startup no longer stalls when a VPN leaves the configured DNS server unreachable, and failed attempts are retried. Pair a browser by QR code, choose a single project or the entire app and revoke devices or stop sharing. Access starts in read-only mode. This experimental feature is off by default.
+
+### Changed
+
+- The PR, MR and Issues switch in GitHub and GitLab has icons.
+- First-run setup keeps its steps and buttons in the center of a large window.
+- Settings are easier to find. Updates have their own section with the version, update mode and What's new, and a dot marks it when a new version is available. Open files in moved to Editor, Skip Codex reset confirmation moved to the Codex accounts, and Workspaces is now called Worktrees.
+
+### Fixed
+
+- Counts next to Tasks, Projects and Chats in the sidebar line up with their labels.
+- What's new opens with its text instead of an empty window that filled in a moment later.
+- Settings open faster the first time. They load in the background after startup, and drawing them blocks the window less.
+
 ## [0.1.5] - 2026-12-31
 
 ### Added

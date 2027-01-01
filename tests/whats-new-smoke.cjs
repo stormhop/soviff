@@ -54,14 +54,28 @@ async function smoke() {
       } } }));
       await page.reload();
       await page.locator(".app-update-banner").getByRole("button", { name: language === "ru" ? "Подробнее" : "Learn more", exact: true }).click();
-      const updates = page.locator("#updates");
+      const updates = page.locator("#release-notes");
       await updates.getByText(language === "ru" ? "Русская заметка" : "English note").waitFor();
       assert.equal(await page.locator(".app-update-banner").count(), 0);
       await page.waitForFunction(() => {
-        const box = document.querySelector("#updates .release-notes")?.getBoundingClientRect();
+        const box = document.querySelector("#release-notes .release-notes")?.getBoundingClientRect();
         return box && box.top > 0 && box.bottom <= innerHeight;
       });
+      const entry = page.locator('.set-nav [data-settings-section="updates"]');
+      assert.equal(await entry.getAttribute("aria-current"), "page");
+      await entry.getByRole("img", { name: language === "ru" ? "Доступно обновление" : "Update available" }).waitFor();
+      const visible = await entry.evaluate((item) => {
+        const row = item.getBoundingClientRect();
+        const list = item.closest("nav").getBoundingClientRect();
+        return row.top >= list.top && row.bottom <= list.bottom;
+      });
+      assert.ok(visible, "the menu scrolls to the section opened from the banner");
       if (shots) await page.screenshot({ path: path.join(shots, language + "-updates.png"), animations: "disabled" });
+      await page.locator("#what-s-new").getByRole("button").click();
+      await dialog.locator(".release-notes h3").first().waitFor();
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      await updates.waitFor();
       await page.evaluate(() => localStorage.setItem("soviff:whats-new", "0.0.1"));
       await page.close();
 

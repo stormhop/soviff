@@ -31,6 +31,7 @@ func (s *previewSecrets) Save(_ context.Context, service, account, secret string
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.values[service+"/"+account] = secret
+	savePreviewSecrets(s.values)
 	return nil
 }
 
@@ -53,6 +54,7 @@ func (s *previewSecrets) Delete(_ context.Context, service, account string) erro
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.values, service+"/"+account)
+	savePreviewSecrets(s.values)
 	return nil
 }
 

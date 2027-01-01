@@ -1,0 +1,137 @@
+:root {
+  color-scheme: light dark;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  overscroll-behavior: none;
+  background: light-dark(#fdfdfe, #1d1c1a);
+  color: light-dark(#252939, #ece8e1);
+}
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root {
+    min-height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+  }
+}
+body {
+  margin: 0;
+}
+main {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 100dvh;
+  max-width: 24rem;
+  margin: auto;
+  padding: calc(24px + env(safe-area-inset-top)) 24px
+    calc(24px + env(safe-area-inset-bottom));
+  text-align: center;
+}
+main[hidden],
+#camera[hidden],
+main [hidden] {
+  display: none;
+}
+main img {
+  border-radius: 15px;
+}
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+main p {
+  margin: 0;
+  color: light-dark(#555c71, #bbb5aa);
+}
+output {
+  font-size: 2.6rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  font-variant-numeric: tabular-nums;
+}
+output:empty {
+  display: none;
+}
+#install,
+#manual {
+  width: 100%;
+}
+#install ol {
+  margin: 8px 0 16px;
+  padding-left: 1.4rem;
+  text-align: left;
+}
+#install li {
+  padding: 6px 0;
+}
+main button,
+#camera button {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 20px;
+  border: 0;
+  border-radius: 14px;
+  background: light-dark(#4a628d, #7eac9f);
+  color: light-dark(#ffffff, #1d1c1a);
+  font: inherit;
+  font-weight: 600;
+}
+main button.plain,
+#camera button {
+  border: 1px solid light-dark(#cfd3df, #413e37);
+  background: none;
+  color: inherit;
+}
+main button:disabled {
+  opacity: 0.5;
+}
+#manual label {
+  display: block;
+  margin-top: 18px;
+  font-size: 0.9rem;
+  color: light-dark(#555c71, #bbb5aa);
+}
+#manual input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  margin: 8px 0 12px;
+  padding: 0 12px;
+  font: inherit;
+  color: inherit;
+  background: light-dark(#f7f8fb, #252420);
+  border: 1px solid light-dark(#cfd3df, #413e37);
+  border-radius: 10px;
+}
+#camera {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 24px 24px calc(24px + env(safe-area-inset-bottom));
+  background: #000000;
+  color: #ffffff;
+  text-align: center;
+}
+#camera video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#camera p,
+#camera button {
+  position: relative;
+  margin: 0;
+}
+#camera button {
+  border-color: #ffffff80;
+  background: #00000080;
+}

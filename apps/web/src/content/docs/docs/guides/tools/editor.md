@@ -24,7 +24,7 @@ The **Files** panel shows the tree of the workspace. Search by name, or by conte
 | Jupyter notebook | Cells and their output |
 | Images, audio, video | Viewer or player |
 
-To open a file elsewhere, use **Open in external editor**. Choose GoLand, VS Code, Cursor or Zed in **Settings → General**.
+To open a file elsewhere, use **Open in external editor**. Choose GoLand, VS Code, Cursor or Zed in **Settings → Editor**.
 
 ## Themes
 

@@ -14,7 +14,7 @@ Before it deletes anything, Soviff lists uncommitted changes, local files, unpus
 
 ## Clean up many at once
 
-**Settings → Workspaces → Clean up workspaces…** groups worktrees by what would be lost and can measure their size.
+**Settings → Worktrees → Clean up workspaces…** groups worktrees by what would be lost and can measure their size.
 
 ![Workspace settings with automatic and manual cleanup](../../../../../assets/screenshots/settings-workspaces.png)
 
