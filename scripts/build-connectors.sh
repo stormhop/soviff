@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 version=$(sed -n 's/^[[:space:]]*connectorVersion *= "\(.*\)"$/\1/p' apps/desktop/internal/remote/install.go)
 test -n "$version"
 cd apps/connector
+GOWORK=off go mod download github.com/cloudflare/cloudflared
 license=$(GOWORK=off go list -m -f '{{.Dir}}' github.com/cloudflare/cloudflared)/LICENSE
 test -s "$license"
 cp "$license" "$output/soviff-connector-$version-LICENSE.txt"
