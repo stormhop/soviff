@@ -32,7 +32,7 @@ it("has notes for this version in both languages with the same structure", async
 it("opens once after an update", async () => {
   start(version, true);
   await screen.findByRole("dialog", { name: "What's new in Soviff " + version });
-  await screen.findByRole("heading", { name: "Fixed" });
+  expect(screen.getByRole("heading", { name: "Fixed" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Got it" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   cleanup();
@@ -40,10 +40,10 @@ it("opens once after an update", async () => {
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("opens when an earlier version was seen", () => {
+it("opens when an earlier version was seen", async () => {
   localStorage.setItem(WHATS_NEW_KEY, "0.0.9");
   start(version, false);
-  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(await screen.findByRole("dialog")).toBeTruthy();
 });
 
 it("closes settings that reopened after an update", () => {

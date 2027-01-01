@@ -1,37 +1,23 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { version } from "../../../package.json";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
+import { preloadable } from "../../shared/lib/preloadable";
 import { releasesUrl } from "../../shared/lib/problem-report";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { Button } from "../../shared/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../shared/ui/dialog";
-import { SkeletonRows } from "../../shared/ui/skeleton";
 import { useAppUpdateStore } from "./update-store";
 import { announceVersion, loadWhatsNew, setWhatsNewOpen, useWhatsNew } from "./whats-new";
 
-const ReleaseNotes = lazy(() => import("./ReleaseNotes"));
-
-function Notes() {
-  const language = useLanguage();
-  const [content, setContent] = useState("");
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let current = true;
-    loadWhatsNew(language).then(
-      (text) => { if (current) setContent(text); },
-      () => { if (current) setFailed(true); },
-    );
-    return () => { current = false; };
-  }, [language]);
-  if (failed) return <p className="text-muted-foreground">{msg("The list of changes is on GitHub.")}</p>;
-  const pending = <SkeletonRows rows={8} />;
-  return content ? <Suspense fallback={pending}><ReleaseNotes content={content} /></Suspense> : pending;
-}
+const ReleaseNotes = preloadable(() => import("./ReleaseNotes"));
 
 export function WhatsNewDialog() {
   const open = useWhatsNew((s) => s.open);
+  const language = useLanguage();
+  const [notes, setNotes] = useState<{ language: string; text: string } | null>(null);
+  const ready = notes?.language === language;
   const installed = useAppUpdateStore((s) => s.appInfo?.version);
   const settingsLoaded = useSettingsStore((s) => s.loaded);
   useEffect(() => {
@@ -40,13 +26,26 @@ export function WhatsNewDialog() {
     const router = useRouterStore.getState();
     if (router.route.screen === "settings") router.navigate(router.previousRoute, { replace: true });
   }, [installed, settingsLoaded]);
+  useEffect(() => {
+    if (!open || ready) return;
+    let current = true;
+    Promise.all([loadWhatsNew(language), ReleaseNotes.preload()]).then(
+      ([text]) => { if (current) setNotes({ language, text }); },
+      () => { if (current) setNotes({ language, text: "" }); },
+    );
+    return () => { current = false; };
+  }, [open, ready, language]);
   return (
-    <Dialog open={open} onOpenChange={setWhatsNewOpen}>
+    <Dialog open={open && ready} onOpenChange={setWhatsNewOpen}>
       <DialogContent className="max-w-[560px]" scrollable="body" showCloseButton aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{msg("What's new in Soviff {{version}}", { version })}</DialogTitle>
         </DialogHeader>
-        <DialogBody tabIndex={0} className="outline-none"><Notes /></DialogBody>
+        <DialogBody tabIndex={0} className="outline-none">
+          {notes?.text
+            ? <ReleaseNotes content={notes.text} />
+            : <p className="text-muted-foreground">{msg("The list of changes is on GitHub.")}</p>}
+        </DialogBody>
         <DialogFooter
           start={
             <a className="text-xs text-muted-foreground hover:text-foreground" href={releasesUrl} target="_blank" rel="noreferrer">

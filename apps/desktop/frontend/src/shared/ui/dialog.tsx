@@ -45,7 +45,7 @@ export function DialogContent({
     next?.(event);
   };
   return (
-    <Radix.Portal container={usePortalContainer() ?? undefined}>
+    <Radix.Portal container={usePortalContainer() ?? document.body}>
       <DialogOverlay className={cn(surface === "media" && "bg-scrim/80", overlayClassName)} />
       <Radix.Content
         data-slot="dialog-content"
