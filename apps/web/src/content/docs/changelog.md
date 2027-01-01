@@ -3,6 +3,25 @@ title: Changelog
 description: Notable changes in Soviff.
 ---
 
+## 0.1.6
+
+[Download it](/download/) or update in Settings → Updates. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
+
+### New
+
+- **Soviff Remote.** Continue your chats from a phone. Turn it on in Settings → Remote access and scan the QR code once. This is an experimental feature and it is off by default.
+- **Access levels.** Choose view only, work with agents or full access with files, Git and terminals. You can revoke a phone at any time.
+- **Phone app.** Add it to the Home Screen to get notifications when an agent needs you, attach photos and dictate messages.
+
+### Changed
+
+- **Settings.** Updates have their own section, and Workspaces is now called Worktrees.
+
+### Fixed
+
+- Settings open faster the first time.
+- What's new opens with its text right away.
+
 ## 0.1.5
 
 [Download it](/download/) or update in Settings → General. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
