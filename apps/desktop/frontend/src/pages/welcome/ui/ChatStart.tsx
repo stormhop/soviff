@@ -1,3 +1,4 @@
+import { OwlMark } from "../../../widgets/app-shell/ui/OwlMark";
 import { useState, type ReactNode } from "react";
 import { msg } from "../../../shared/i18n/use-translate";
 import { MenuBoundary } from "../../../shared/ui/menu-surface";
@@ -37,7 +38,8 @@ export function ChatStart({
   return (
     <div ref={threadId ? undefined : setArea} className="chat-start scrollbar-sleek" role={threadId ? undefined : "main"}>
       <div className="chat-start-body" inert={busy}>
-        {!threadId && (
+        {!threadId && <div className="home-top">
+          <OwlMark home className="home-context-logo" />
           <TaskModes
             label={msg("Where to work")}
             value={projectless ? "none" : task ? "task" : "project"}
@@ -54,15 +56,15 @@ export function ChatStart({
               requestFocus("composer");
             }}
           />
-        )}
+        </div>}
         {!workspaceId ? (
           <div className="home-context">
-            <img className="home-context-logo" src="/soviff.png" alt="Soviff" />
+            {threadId && <OwlMark home className="home-context-logo" />}
             <span className="home-context-label"><span className="truncate">{msg("New chat without a project")}</span></span>
           </div>
         ) : task ? (
           <div className="home-context">
-            <img className="home-context-logo" src="/soviff.png" alt="" />
+            {threadId && <OwlMark home className="home-context-logo" />}
             <span className="home-context-label"><span className="truncate">{msg("New task")}</span></span>
           </div>
         ) : threadId ? (

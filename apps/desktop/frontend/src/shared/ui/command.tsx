@@ -16,7 +16,6 @@ const surfaces = { default: "bg-popover text-popover-foreground", inline: "text-
 const densities = {
   default: "",
   menu: "[&_[cmdk-empty]]:text-xs [&_[cmdk-input]]:h-8 [&_[cmdk-input]]:text-xs [&_[cmdk-item]]:py-1 [&_[cmdk-item]]:text-xs",
-  card: "rounded-xl border border-border [&_[cmdk-input]]:h-10 [&_[cmdk-item]]:h-9 [&_[cmdk-item]]:gap-2.5 [&_[cmdk-item]]:px-2.5 [&_[cmdk-list]]:h-[196px] [&_[cmdk-list]]:p-2",
 };
 
 export function Command({ className, surface = "default", density = "default", ...props }: ComponentProps<typeof Cmdk> & {
@@ -26,14 +25,13 @@ export function Command({ className, surface = "default", density = "default", .
   return <Cmdk data-slot="command" className={cn("flex size-full flex-col overflow-hidden rounded-md outline-none", surfaces[surface], densities[density], className)} {...props} />;
 }
 
-export function CommandDialog({ children, title, description, shouldFilter, contentClassName, overlayClassName, surface, commandProps, onOpenAutoFocus, onCloseAutoFocus, ...props }: ComponentProps<typeof Radix.Root> &
+export function CommandDialog({ children, title, description, shouldFilter, contentClassName, overlayClassName, commandProps, onOpenAutoFocus, onCloseAutoFocus, ...props }: ComponentProps<typeof Radix.Root> &
   Pick<ComponentProps<typeof Radix.Content>, "onOpenAutoFocus" | "onCloseAutoFocus"> & {
     title?: string;
     description?: string;
     shouldFilter?: boolean;
     contentClassName?: string;
     overlayClassName?: string;
-    surface?: "palette";
     commandProps?: ComponentProps<typeof Command>;
   }) {
   return (
@@ -43,8 +41,7 @@ export function CommandDialog({ children, title, description, shouldFilter, cont
         <Radix.Content
           data-slot="command-dialog-content"
           className={cn(
-            "fixed top-[20%] left-1/2 z-50 w-[660px] max-w-[90vw] -translate-x-1/2 border border-floating-border bg-dialog-surface text-foreground shadow-dialog outline-none",
-            surface ? "rounded-xl" : "rounded-lg",
+            "fixed top-[20%] left-1/2 z-50 w-[660px] max-w-[90vw] -translate-x-1/2 bg-dialog-surface text-foreground shadow-dialog outline-none rounded-2xl",
             dialogMotion,
             contentClassName,
           )}
@@ -73,9 +70,9 @@ export function CommandInput({ className, variant, wrapperClassName, iconClassNa
     <div
       data-cmdk-input-wrapper=""
       className={cn(
-        "flex items-center gap-2 border-b border-border px-3",
+        "flex items-center gap-2 px-3",
         variant === "menu" && "h-8 border-menu-separator px-2.5",
-        variant === "palette" && "gap-3 rounded-lg border bg-muted/30",
+        variant === "palette" && "gap-3 rounded-lg bg-card",
         wrapperClassName,
       )}
     >

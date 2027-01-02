@@ -87,8 +87,18 @@ describe("Settings", () => {
       ["Open files in", "input"],
       ["Skip Codex reset confirmation", "accounts"],
       ["Workspace directory", "workspace-cleanup"],
+      ["Interface font size", "appearance"],
+      ["Chat font size", "chat-ui"],
     ])
       expect(sections.filter(([, , , rows]) => rows.split("|").includes(name)).map(([, section]) => section)).toEqual([id]);
+  });
+  it("finds and resets the interface and chat font sizes independently", () => {
+    expect(defaultValue("Interface font size")).toBe(11);
+    expect(defaultValue("Chat font size")).toBe(12);
+    expect(changedNames({ ...DEFAULT_APP_SETTINGS, uiFontSize: 12 })).toEqual(new Set(["Interface font size"]));
+    expect(changedNames({ ...DEFAULT_APP_SETTINGS, chatFontSize: 13 })).toEqual(new Set(["Chat font size"]));
+    expect(searchSettings(sections, "chat font size")[0].matches).toContain("Chat font size");
+    expect(searchSettings(sections, "interface font size")[0].matches).toContain("Interface font size");
   });
   it("keeps terminal colors and app themes independent when resetting values", () => {
     expect(changedNames(DEFAULT_APP_SETTINGS).size).toBe(0);

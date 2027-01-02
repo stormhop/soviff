@@ -26,9 +26,8 @@
   gap: 2px;
   padding: 2px;
   overflow: hidden;
-  border: 1px solid var(--workspace-line);
   border-radius: var(--radius-panel);
-  background: var(--workspace-side);
+  background: var(--workspace-card);
 }
 
 .recent-chats-filter button {
@@ -57,7 +56,6 @@
   align-items: center;
   gap: 12px;
   padding: 9px 7px;
-  border-top: 1px solid var(--workspace-line);
   color: var(--workspace-sub);
   text-align: left;
 }

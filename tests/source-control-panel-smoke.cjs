@@ -52,7 +52,15 @@ async function smoke(engine) {
     await post("settings/set", { patch: { uiLanguage: "en" } });
     const project = await post("project/add", { path: repo });
     const [ws] = await post("workspaces/list", { projectId: project.id });
-    await post("chat/create", { workspaceId: ws.id, title: "Review changes" });
+    const review = await post("chat/create", { workspaceId: ws.id, title: "Review changes" });
+    await post("chat/create", { workspaceId: ws.id, title: "Earlier discussion" });
+    const tab = { id: "chat:" + review.id, contentType: "agent-session", entityId: review.id, worktreeId: ws.id,
+      groupId: "main", createdAt: Date.now(), label: review.title, sortOrder: 0 };
+    await post("workspace/layout/set", {
+      workspaceId: ws.id,
+      layout: { tabs: [tab], root: { type: "leaf", groupId: "main" }, activeGroupId: "main",
+        groups: [{ id: "main", worktreeId: ws.id, activeTabId: tab.id, tabOrder: [tab.id] }] },
+    });
     await page.goto(preview.url + "/#screen=workspaces&ws=" + ws.id);
     const side = page.getByRole("complementary", { name: "Right sidebar" });
     const button = (name) => side.getByRole("button", { name, exact: true });
@@ -188,7 +196,10 @@ async function smoke(engine) {
     await button("Filter files by name").click();
     await side.getByLabel("Filter files", { exact: true }).fill("app.ts");
     assert.equal(await changes.getByRole("button", { name: "Stage folder src", exact: true }).count(), 0);
+    const savedSplit = page.waitForResponse(response => response.url().endsWith("/api/workspace/layout/set") &&
+      response.request().postDataJSON().layout?.root?.type === "split" && response.ok());
     await changes.getByRole("button", { name: "src/app.ts", exact: true }).click({ modifiers: ["Alt"] });
+    await savedSplit;
     assert.equal(await page.locator("[data-tab-pane]").count(), 2);
     await button("Clear file filter").click();
     await button("Git").click({ button: "right" });
@@ -213,6 +224,8 @@ async function smoke(engine) {
     }
     await page.getByRole("navigation", { name: "Workspace panels" }).getByRole("button", { name: "History", exact: true }).click();
     const history = page.locator(".session-history");
+    await history.getByRole("button", { name: /^Open conversations 1$/ }).waitFor();
+    await history.getByRole("button", { name: /^Closed conversations 1$/ }).waitFor();
     const historyButton = name => history.getByRole("button", {name, exact: true});
     const options = historyButton("Session History view options");
     const chat = historyButton("Review changes");
@@ -231,16 +244,18 @@ async function smoke(engine) {
       await page.getByRole("menu").first().waitFor({ state: "detached" });
     };
     await chat.waitFor();
-    assert.match(await history.locator("[data-history-group]").first().innerText(), /^Today/);
+    await historyButton("Earlier discussion").waitFor();
+    assert.match(await history.locator("[data-history-group]:not([data-history-section])").first().innerText(), /^Today/);
     await options.click();
     await page.getByRole("menuitemcheckbox", { name: "Hide empty sessions" }).click();
     await chat.waitFor({ state: "detached" });
     await page.getByRole("menuitem", { name: "Reset view", exact: true }).click();
     await chat.waitFor();
     await pick("Group", "Agent");
-    const grouping = history.locator("[data-history-group]").first();
+    const grouping = history.getByRole("button", { name: /^Open conversations/ });
     await grouping.click();
     await chat.waitFor({ state: "detached" });
+    await historyButton("Earlier discussion").waitFor();
     await grouping.click();
     await chat.waitFor();
     await pick("Sort", "Created");

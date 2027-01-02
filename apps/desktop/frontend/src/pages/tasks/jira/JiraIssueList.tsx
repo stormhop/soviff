@@ -172,7 +172,7 @@ function JiraIssueCell({
         <Tooltip>
           <TooltipTrigger asChild>
             <span className="flex min-w-0 items-center gap-1.5 text-xs leading-tight text-muted-foreground">
-              <span className="shrink-0 rounded-sm border border-border bg-muted px-1 font-mono text-3xs leading-tight text-muted-foreground">
+              <span className="shrink-0 rounded-sm bg-control px-1 font-mono text-3xs leading-tight text-muted-foreground">
                 {issue.parent.key}
               </span>
               <span className="truncate">{issue.parent.title}</span>
@@ -289,10 +289,7 @@ function JiraIssueRow({
               onSelectIssue(issue);
             }
           }}
-          className={cn(
-            "group/row relative grid min-h-[34px] cursor-pointer grid-cols-[minmax(0,1fr)] items-center gap-3 rail-page-row-gutter py-1 text-left transition hover:bg-accent focus-within:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @3xl:grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)",
-            selected && "bg-accent",
-          )}
+          className="jira-list-row group/row relative grid min-h-[34px] cursor-pointer grid-cols-[minmax(0,1fr)] items-center gap-3 rail-page-row-gutter py-1 text-left focus-visible:outline-none @3xl:grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)"
         >
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-primary @max-3xl:!hidden">
             {toggle}
@@ -415,7 +412,7 @@ export function JiraIssueSortHeader({
   onToggleSort: (column: JiraSortColumn) => void;
 }) {
   return (
-    <div className="sticky top-0 z-10 grid h-8 flex-none grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) items-center gap-3 border-b border-border/50 bg-background jira-list-head text-2xs leading-tight font-medium text-muted-foreground @max-3xl:!hidden @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)">
+    <div className="sticky top-0 z-10 grid h-8 flex-none grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) items-center gap-3 bg-background jira-list-head text-2xs leading-tight font-medium text-muted-foreground @max-3xl:!hidden @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)">
       {columns.map((col) => {
         const sortable = SORTABLE_COLUMNS.has(col.id);
         const isRightAligned =
@@ -444,7 +441,7 @@ export function JiraIssueSortHeader({
             onClick={() => onToggleSort(col.id as JiraSortColumn)}
             aria-pressed={active}
             className={cn(
-              "flex items-center gap-1 rounded-sm text-left text-2xs leading-tight font-medium select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+              "flex items-center gap-1 rounded-sm text-left text-2xs leading-tight font-medium select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-composer-ring focus-visible:outline-none",
               isRightAligned && "justify-end text-right",
               jiraListColumnVisibility(col.id),
             )}
@@ -580,12 +577,12 @@ export function JiraIssueList({
               </button>
             </div>
             {open ? (
-              <div className="divide-y divide-border/50">
+              <div>
                 <VirtualizedList
                   rows={section.rows}
                   scrollElement={viewport}
                   getRowKey={rowKey}
-                  estimateRowHeightPx={34}
+                  estimateRowHeightPx={38}
                   renderRow={({ issue, depth, open }) => (
                     <JiraIssueRow
                       key={jiraIssueId(issue)}

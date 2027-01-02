@@ -10,7 +10,7 @@ export function NativeChatQuestionConfirmButton({ label, answered, enterHint, di
   return (
     <Button type="button" size="sm" variant={answered ? "default" : "outline"} className="min-w-23" disabled={disabled} onClick={onConfirm}>
       {label}
-      {enterHint && <kbd aria-hidden className="font-sans text-2xs opacity-70">↵</kbd>}
+      {enterHint && <kbd aria-hidden className="font-sans text-2xs">↵</kbd>}
     </Button>
   );
 }

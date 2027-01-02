@@ -104,7 +104,7 @@ export function IssueList({
           )}
           {loading && !rows.length && <SkeletonRows rows={8} detail trailing className="p-3" />}
           {!!rows.length && (
-            <TaskRows list={list} position={restore} rows={rows} viewport={viewport} rowHeight={55} className="issue-rows">
+            <TaskRows list={list} position={restore} rows={rows} viewport={viewport} rowHeight={59} className="issue-rows">
               {(row) => {
                 const workspace = attached(row);
                 return (

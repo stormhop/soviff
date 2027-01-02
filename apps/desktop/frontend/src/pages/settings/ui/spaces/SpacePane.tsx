@@ -100,7 +100,7 @@ function SpaceProjects({ space }: { space: Space }) {
         </DropdownMenu>
       }
     >
-      <ul className="divide-y divide-border" aria-label={msg("Projects")}>
+      <ul aria-label={msg("Projects")}>
         {own.map((project) => {
           const host = hosts?.[project.id];
           const missing = !!host && !reaches(space, host);

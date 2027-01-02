@@ -640,7 +640,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                 ) : null}
 
                 {(issuesQuery.isLoading || issuesQuery.isPlaceholderData) && issues.length === 0 ? view === "board" ? <JiraBoardSkeleton /> : (
-                  <SkeletonRows rows={10} icon trailing className="divide-y divide-border/50" rowClassName="h-[34px] px-(--rail-page-gutter) py-0" />
+                  <SkeletonRows rows={10} icon trailing rowClassName="h-[34px] px-(--rail-page-gutter) py-0" />
                 ) : !issuesQuery.isLoading &&
                   issues.length === 0 &&
                   !issuesQuery.error &&
@@ -690,7 +690,7 @@ export function JiraIssueBrowser({ siteId, projectKey, view, selected, move, cha
                 )}
               </RailPageScroll>
               {issuesQuery.hasNextPage && (
-                <div className="flex shrink-0 justify-center border-t py-2">
+                <div className="flex shrink-0 justify-center py-2">
                   <Button
                     variant="outline"
                     size="sm"

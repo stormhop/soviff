@@ -63,6 +63,7 @@ export function useTaskChatColumn(
   return {
     id: "task-agent",
     kind: "dock",
+    sheet: true,
     width,
     minWidth: 350,
     maxWidth: 920,

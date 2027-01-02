@@ -6,11 +6,11 @@
   min-height: 104px;
   overflow: hidden;
   resize: vertical;
-  border: 1px solid var(--workspace-outline);
+  border: 1px solid transparent;
   border-radius: var(--radius-panel);
-  background: var(--workspace-body);
+  background: color-mix(in srgb, var(--workspace-ink) 6%, var(--workspace-body));
 }
-.gl-editor:focus-within { border-color: var(--workspace-accent); }
+.gl-editor:focus-within { box-shadow: 0 0 0 3px var(--composer-ring); }
 .gl-editor textarea, .gl-editor textarea:focus { padding: 9px 12px; border: 0; background: none; box-shadow: none; outline: none; font-size: var(--text-sm); resize: none; }
 .gl-editor > :is(textarea, .gl-preview) { flex: 1 1 auto; min-height: 60px; }
 .gl-editor-actions { display: flex; align-items: center; min-width: 0; flex: none; padding: 4px 18px 6px 6px; gap: 4px; flex-wrap: wrap; }

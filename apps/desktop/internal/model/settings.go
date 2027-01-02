@@ -159,6 +159,8 @@ type GlobalSettings struct {
 	CollapseUnchanged                   bool               `json:"collapseUnchanged"`
 	WrapLines                           bool               `json:"wrapLines"`
 	CodeFontSize                        int                `json:"codeFontSize"`
+	UIFontSize                          int                `json:"uiFontSize"`
+	ChatFontSize                        int                `json:"chatFontSize"`
 	HostedReview                        ReviewPreferences  `json:"hostedReview"`
 	CommitMessageRecipe                 string             `json:"commitMessageRecipe"`
 	SourceControlGroupOrder             string             `json:"sourceControlGroupOrder"`
@@ -387,6 +389,8 @@ func DefaultGlobalSettings() GlobalSettings {
 		WrapLines:                false, EditorAutoSaveDelayMs: 1000, EditorWordWrap: true, MarkdownView: "Rich", CollapseUnchanged: false,
 		EditorFont:              "Menlo",
 		CodeFontSize:            14,
+		UIFontSize:              11,
+		ChatFontSize:            12,
 		PushAfter:               false,
 		NotificationsEnabled:    true,
 		SuppressWhileFocused:    true,

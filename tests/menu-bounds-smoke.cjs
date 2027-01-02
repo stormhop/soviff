@@ -305,7 +305,7 @@ async function smoke() {
       await filter.click();
       const { stats, detail } = await checkBounds(filters);
       assert.equal(stats.scroll, stats.height, detail);
-      assert.equal(await filters.getByRole("menuitem", { name: "Свернуть всё" }).count(), 0, detail);
+      assert.equal(await filters.getByRole("menuitem", { name: /^(Свернуть|Развернуть) всё$/ }).count(), 1, detail);
     };
     await checkFilters();
     await snapshot("06-sidebar-filters");

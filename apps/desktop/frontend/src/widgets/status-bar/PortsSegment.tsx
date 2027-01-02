@@ -90,7 +90,7 @@ function PortRow({ port, owner, ws, external }: { port: WorkspacePort; owner?: P
             </PortAction>
           </div>
         </div>
-        <div className="truncate text-3xs text-muted-foreground/70 select-text">{external ? msg("external") : address(port)}</div>
+        <div className="truncate text-3xs text-muted-foreground select-text">{external ? msg("external") : address(port)}</div>
       </div>
     </div>
   );
@@ -98,8 +98,8 @@ function PortRow({ port, owner, ws, external }: { port: WorkspacePort; owner?: P
 
 function GroupRows({ group, ws }: { group: PortGroup; ws: string }) {
   return (
-    <section className="border-t border-border/40 first:border-t-0">
-      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border/40 bg-popover px-3 py-2">
+    <section>
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-popover px-3 py-2">
         <span className="min-w-0 truncate text-xs font-medium text-foreground">{group.owner.displayName}</span>
         <div className="flex shrink-0 items-center gap-1">
           <PortAction
@@ -108,7 +108,7 @@ function GroupRows({ group, ws }: { group: PortGroup; ws: string }) {
           >
             <FolderOpen className="size-3" />
           </PortAction>
-          <span className="font-mono text-3xs text-muted-foreground/70">{group.ports.length}</span>
+          <span className="font-mono text-3xs text-muted-foreground">{group.ports.length}</span>
         </div>
       </div>
       <div className="px-1 pb-1">
@@ -149,7 +149,7 @@ export function PortsSegment() {
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-accent/70"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5"
               aria-label={msg("Ports, ") + workspaceCount + (workspaceCount === 1 ? msg(" workspace port") : msg(" workspace ports"))}
             >
               {q.isFetching && open ? <LoaderCircle className="size-3 animate-spin text-muted-foreground" /> : <PortsIcon />}
@@ -162,7 +162,7 @@ export function PortsSegment() {
         </TooltipContent>
       </Tooltip>
       <PopoverContent side="top" align="end" sideOffset={8} className="w-[24rem] max-w-[calc(100vw-2rem)] p-0" onOpenAutoFocus={(event) => event.preventDefault()}>
-        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5">
           <div className="flex min-w-0 items-center gap-1.5 text-2xs font-medium text-foreground">
             <PortsIcon />
             <span className="truncate">{msg("Ports")}</span>
@@ -181,10 +181,10 @@ export function PortsSegment() {
                 {q.isLoading ? <span className="loading-cue">{msg("Scanning for workspace ports...")}</span> : msg("No workspace ports detected")}
               </div>
             )}
-            <section className="border-t border-border/60">
+            <section>
               <button
                 type="button"
-                className="sticky top-0 z-10 flex w-full items-center gap-1.5 border-b border-border/40 bg-popover px-3 py-2 text-left text-2xs font-medium tracking-[0.05em] text-muted-foreground uppercase hover:bg-[color-mix(in_srgb,var(--accent)_50%,var(--popover))] hover:text-foreground"
+                className="sticky top-0 z-10 flex w-full items-center gap-1.5 bg-popover px-3 py-2 text-left text-2xs font-medium tracking-[0.05em] text-muted-foreground uppercase hover:bg-[color-mix(in_srgb,var(--accent)_50%,var(--popover))] hover:text-foreground"
                 aria-expanded={externalOpen}
                 onClick={() => setExternalOpen((value) => !value)}
               >

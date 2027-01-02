@@ -12,7 +12,7 @@ const allSections = [
     "Application",
     "appearance",
     "Appearance",
-    "Theme|Dark theme|Status bar|Status bar providers|Codex usage|Claude usage|Antigravity usage|Agent activity|Ports|Resource Manager|Keep awake|Git blame|CLI updates|Usage format|Usage detail",
+    "Interface font size|Theme|Dark theme|Status bar|Status bar providers|Codex usage|Claude usage|Antigravity usage|Agent activity|Ports|Resource Manager|Keep awake|Git blame|CLI updates|Usage format|Usage detail",
   ],
   [
     "Application",
@@ -36,7 +36,7 @@ const allSections = [
     "Agents",
     "chat-ui",
     "Chat",
-    "Chat width|Generated chat titles|Queue follow-ups|Send with Command or Ctrl + Enter|Continue when a usage limit resets|Next message suggestions|Undo agent turns|Speech language|Microphone for voice input|Words to recognize",
+    "Chat font size|Chat width|Generated chat titles|Queue follow-ups|Send with Command or Ctrl + Enter|Continue when a usage limit resets|Next message suggestions|Undo agent turns|Speech language|Microphone for voice input|Words to recognize",
   ],
   [
     "Agents",
@@ -162,7 +162,7 @@ const sectionKeywords: Record<string, string> = {
   terminal: "терминала",
   "chat-ui": "voice speech dictation microphone голос диктовка микрофон речь",
   appearance:
-    "light dark catppuccin mocha latte github one dark tokyo night nord everforest flexoki system colors font display theme sidebar dashboard",
+    "light dark graphite catppuccin mocha latte github one dark tokyo night nord everforest flexoki system colors font display theme sidebar dashboard",
   updates: "version upgrade release notes changelog обновление версия",
   remote: "phone mobile browser qr pair device телефон браузер устройство",
   general: "path command line shell language",

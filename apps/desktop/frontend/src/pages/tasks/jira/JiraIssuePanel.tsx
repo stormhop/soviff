@@ -93,7 +93,7 @@ export function JiraIssuePanel({ target, initial, chats, reviews, move, actions,
         <Button size="toolbar" onClick={() => actions.chat(issue)}><MessageSquare />{msg("Start chat")}</Button>
         <Button size="toolbar" variant="outline" onClick={() => actions.log(issue)}><Clock />{msg("Log time")}</Button>
       </div>
-      <div className="h-9 shrink-0 border-b border-border px-4">
+      <div className="h-9 shrink-0 px-4">
         <ToggleGroup type="single" variant="underline" size="sm" value={tab} aria-label={msg("Issue sections")} onValueChange={(value) => value && setTab(value as Tab)}>
           <ToggleGroupItem value="issue">{msg("Issue")}</ToggleGroupItem>
           <ToggleGroupItem value="comments">{msg("Comments")}{!!comments.data?.length && <span className="text-2xs text-muted-foreground">{comments.data.length}</span>}</ToggleGroupItem>
@@ -160,7 +160,7 @@ export function JiraIssuePanel({ target, initial, chats, reviews, move, actions,
           </>
         )}
       </div>
-      {tab === "comments" && <footer className="border-t border-border px-4 py-2.5"><CommentForm key={issue.key} issue={issue} /></footer>}
+      {tab === "comments" && <footer className="px-4 py-2.5"><CommentForm key={issue.key} issue={issue} /></footer>}
       {editing && detail.data && <JiraFields issue={detail.data} mutate={mutate} close={() => setEditing(false)} busy={!!pendingField} />}
     </aside>
   );

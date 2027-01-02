@@ -25,6 +25,28 @@ it("renders antigravity image for antigravity, agy, acp, and cached acp provider
     cleanup();
     render(<AgentIcon agent={agent} />);
     const img = screen.getByRole("img", { name: "Antigravity" });
-    expect(img.getAttribute("src")).toBe("/antigravity.svg");
+    expect(img.getAttribute("src")).toBe("/agents/antigravity.svg");
   }
+});
+
+it("uses the same brand icons for built-in providers, aliases and custom profiles", () => {
+  queryClient.setQueryData(queryKeys.providers(), [
+    { id: "team", name: "Team profile", kind: "codex" },
+    { id: "work", name: "Work profile", kind: "claude" },
+  ]);
+  for (const [agent, label, file] of [
+    ["codex", "Codex", "codex"],
+    ["OpenAI", "Codex", "codex"],
+    ["team", "Codex", "codex"],
+    ["Claude Code", "Claude Code", "claude"],
+    ["work", "Claude Code", "claude"],
+  ]) {
+    const view = render(<AgentIcon agent={agent} className="size-4" />);
+    const icon = screen.getByRole("img", { name: label });
+    expect(icon.getAttribute("src")).toBe("/agents/" + file + ".svg");
+    expect(icon.classList.contains("size-4")).toBe(true);
+    view.unmount();
+  }
+  render(<AgentIcon agent="Local" />);
+  expect(screen.getByRole("img", { name: "Local" }).textContent).toBe("L");
 });

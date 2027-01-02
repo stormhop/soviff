@@ -188,17 +188,18 @@ async function run() {
         return [row?.dataset.activityInboxKey, Math.round(row?.getBoundingClientRect().top - top)];
       });
     await page.goto(preview.url);
-    const footer = page.locator(".ws-footer");
-    await footer.locator(".inbox-count").waitFor();
+    const footer = page.locator(".ws-nav");
+    await footer.locator(".dock-count[data-waiting]").waitFor();
     await page.waitForTimeout(450);
     await shot("01-signal");
     assert.equal(requests.includes("activity/list"), false);
     assert.equal(requests.includes("activity/page"), false);
-    assert.equal(await footer.locator(".inbox-count").textContent(), String(recent.filter((item) => !item.readAt).length));
-    assert.equal(await footer.locator(".inbox-wait").textContent(), "1");
-    assert.equal((await footer.boundingBox()).height, 33);
+    assert.equal(await footer.locator(".dock-count[data-waiting]").textContent(), "1");
+    assert.equal((await footer.boundingBox()).height, 44);
     assert.doesNotMatch(await footer.innerText(), /APP-20418|Closed/);
-    await click(".inbox-signal-line .ws-nav-row");
+    await click(".ws-nav .ws-nav-row");
+    await visible(".inbox-screen");
+    assert.equal(await page.locator(".inbox-tabs .inbox-count").textContent(), String(recent.filter((item) => !item.readAt).length));
     await range("20 из 10000");
     await page.evaluate(() => document.fonts.ready);
     const height = await scroll.evaluate((el) => el.scrollHeight);
@@ -226,7 +227,7 @@ async function run() {
     await source("GitLab");
     await source("GitHub");
     await range("20 из 10000");
-    await button("Развернуть входящие");
+    await visible(".inbox-screen");
     await visible(".inbox-related-row");
     await shot("03-screen");
     assert.equal(await page.locator(".inbox-letter h2").textContent(), issue);
@@ -280,9 +281,10 @@ async function run() {
     await visible('[data-activity-inbox-key="arrived"]');
     await button("Последняя страница");
     await range("10001–10001 из 10001");
-    await button("Свернуть в панель");
+    await click(".inbox-list > .inbox-more:first-child");
+    await range("9981–10001 из 10001");
     await visible('[data-activity-inbox-key="old-9986"]');
-    await button("К началу ленты");
+    await button("Первая страница");
     await range("20 из 10001");
     let maxRows = 0;
     for (let i = 0; i < 7; i++) {
@@ -290,7 +292,7 @@ async function run() {
       await page.waitForTimeout(170);
       const before = await anchor();
       assert.ok(before[0]);
-      await click(".inbox-more");
+      await click(".inbox-list > .inbox-more:last-child");
       await range(40 + i * 20 + " из 10001");
       await page.waitForTimeout(100);
       const after = await anchor();
@@ -304,7 +306,8 @@ async function run() {
     assert.ok(maxRows <= 100);
     const contiguous = async (label) => {
       const rows = await scroll.evaluate((el) => {
-        const top = el.getBoundingClientRect().top - el.scrollTop;
+        const newer = el.querySelector(".inbox-list > .inbox-more:first-child");
+        const top = newer ? newer.getBoundingClientRect().bottom + 4 : el.getBoundingClientRect().top - el.scrollTop;
         return [...el.querySelectorAll("[data-activity-inbox-key]")].map((row) => {
           const box = row.getBoundingClientRect();
           return [box.top - top, box.bottom - top];
@@ -314,7 +317,7 @@ async function run() {
       for (let i = 1; i < rows.length; i++) assert.ok(Math.abs(rows[i][0] - rows[i - 1][1]) <= 1, label + ": gap before row " + i);
     };
     await contiguous("loaded pages");
-    await button("К началу ленты");
+    await button("Первая страница");
     await range("20 из 10001");
     await scroll.evaluate((el) => (el.scrollTop = 420));
     await waitFrame();
@@ -349,8 +352,9 @@ async function run() {
     );
     if (process.env.PERF_STRICT) assert.ok(percentile(frames, 0.95) < 50);
     await button("К началу ленты");
+    assert.equal(await scroll.evaluate(el => el.scrollTop), 0);
     await range("20 из 10001");
-    await button("Развернуть входящие");
+    await visible(".inbox-screen");
     await range("1–20 из 10001");
     await page.keyboard.press("ControlOrMeta+f");
     await page.waitForSelector(".inbox-search input:focus");
@@ -370,10 +374,11 @@ async function run() {
     await click('[data-activity-inbox-key="status"] .inbox-row');
     await visible(".inbox-related-row");
     await shot("05-screen-light");
-    await button("Свернуть в панель");
+    await click(".shell-titlebar button:has(.lucide-panel-left)");
+    assert.equal((await page.locator(".col-side").boundingBox()).width, 0);
     await visible(".inbox-scroll");
     await shot("06-panel-light");
-    await button("Развернуть входящие");
+    await visible(".inbox-screen");
     await range("1–20 из 10001");
     await click('[data-activity-inbox-key="status"] .inbox-row');
     const focused = page.locator('[data-activity-inbox-key="comment"]');

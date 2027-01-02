@@ -1,4 +1,3 @@
-import type { SidebarList } from "../../../entities/ui-layout/model/sidebar-list";
 import { chatDisplayTitle } from "../../../entities/provider/model/types";
 import { isProjectless } from "../../../entities/session/model/projectless";
 import type { Space, Thread } from "../../../entities/session/model/generated";
@@ -7,6 +6,7 @@ import { taskOf } from "../../../entities/work-task/model/work-tasks";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import { chatSignal, strongerState } from "../ui/SidebarStatus";
 
+export type SidebarList = "tasks" | "projects" | "chats";
 export type ListSummary = { count: number; state: string };
 export type WaitingChat = { id: string; workspaceId?: string; list: SidebarList; name: string; question: string };
 

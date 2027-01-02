@@ -69,7 +69,7 @@ export function WorkspaceCleanupGroupCards({
       role="tablist"
       aria-label={msg("Workspace groups",
       )}
-      className="grid grid-cols-3 gap-2 border-b border-border px-4 py-3"
+      className="grid grid-cols-3 gap-2 px-4 py-3"
     >
       {WORKSPACE_CLEANUP_GROUPS.map((group, index) => {
         const isActive = group === active;
@@ -95,7 +95,7 @@ export function WorkspaceCleanupGroupCards({
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={cn(
               "flex min-h-14 min-w-0 flex-col justify-center gap-0.5 rounded-lg border px-3 py-2 text-left outline-none transition-colors",
-              "focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+              "focus-visible:ring-2 focus-visible:ring-composer-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
               isActive
                 ? warning
                   ? "border-status-warning bg-status-warning-background ring-1 ring-inset ring-status-warning"

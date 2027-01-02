@@ -117,7 +117,7 @@ function Tokens({
         {label}
       </label>
       <div
-        className="flex min-h-7 flex-wrap items-center gap-1.5 rounded-md border border-input bg-card px-2.5 py-1 focus-within:ring-1 focus-within:ring-ring"
+        className="flex min-h-7 flex-wrap items-center gap-1.5 rounded-md bg-control px-2.5 py-1 focus-within:ring-1 focus-within:ring-ring"
         onClick={() => input.current?.focus()}
       >
         {chips.map(({ label: name, remove }, i) => (

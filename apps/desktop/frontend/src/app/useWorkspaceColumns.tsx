@@ -1,6 +1,6 @@
 import { msg } from "../shared/i18n/use-translate";
 import type { Workspace } from "../entities/workspace/model/generated-workspace";
-import { currentLayout } from "../entities/workspace-layout/model/tabs-store";
+import { currentLayout, useTabsStore } from "../entities/workspace-layout/model/tabs-store";
 import { WorkspaceTabs, type ChatPaneActions } from "../widgets/tab-group/WorkspaceTabs";
 import { useWorkspacesStore } from "../entities/workspace/model/workspaces-store";
 import { useProjectsStore } from "../entities/project/model/projects-store";
@@ -19,7 +19,6 @@ import {
 } from "../entities/workspace/model/workspace-actions";
 import { useWorkspaceStore } from "../entities/ui-layout/model/ui-layout-store";
 import { RightSidebar } from "../widgets/right-sidebar/RightSidebar";
-import { useSidebarPanel } from "../entities/ui-layout/model/sidebar-panel";
 import { buildSidebarColumn } from "../widgets/sidebar/ui/Sidebar";
 import type { ShellColumn } from "../widgets/app-shell/ui/AppShell";
 import { NativeChatLoadingCue } from "../widgets/native-chat/transcript/NativeChatLoadingCue";
@@ -107,8 +106,9 @@ const WorkspacePane = memo(function WorkspacePane({ workspace, repo, providers }
     />
   ), [id, path, repo, providers]);
   const task = useTask(id);
+  const taskSplit = useTabsStore(s => !!task && s.layoutByWorktree[id]?.type === "split");
   const tabs = <WorkspaceTabs key={id} nested={!!task} workspaceId={id} path={path} agents={providers} renderChat={renderChat} />;
-  return task ? <div className="task-pane"><TaskStrip task={task} workspace={workspace} />{tabs}</div> : tabs;
+  return task ? <div className="task-pane" data-split={taskSplit || undefined}><TaskStrip task={task} workspace={workspace} />{tabs}</div> : tabs;
 });
 
 function WorkspaceViews({ workspace, providers }: { workspace: Workspace; providers: Provider[] }) {
@@ -147,7 +147,7 @@ export function useWorkspaceColumns() {
   const onboarding = useSettingsStore(s => s.settings.onboarding);
   const projects = useProjectsStore(s => s.byId);
   const activeRepo = useWorkspaceStore((s) => s.activeRepo);
-  const { open: sidebarOpen } = useSidebarPanel();
+  const sidebarOpen = useWorkspaceStore((s) => s.sidebarOpen);
   const sidebarWidth = useWorkspaceStore((s) => s.sidebarWidth);
   const setSidebarWidth = useWorkspaceStore((s) => s.setSidebarWidth);
   const dockWidth = useWorkspaceStore((s) => s.dockWidth);

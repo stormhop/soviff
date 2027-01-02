@@ -34,9 +34,10 @@ type ActivityPage struct {
 }
 
 type ActivitySummary struct {
-	Unread  int        `json:"unread"`
-	Waiting []Activity `json:"waiting"`
-	Latest  *Activity  `json:"latest,omitempty"`
+	Unread   int                       `json:"unread"`
+	Services map[string]map[string]int `json:"services"`
+	Waiting  []Activity                `json:"waiting"`
+	Latest   *Activity                 `json:"latest,omitempty"`
 }
 
 const visibleWorkspaces = `(workspace_id IS NULL OR workspace_id IN (SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE p.hidden_at IS NULL AND json_extract(w.data,'$.hiddenAt') IS NULL))`
@@ -106,7 +107,27 @@ func (s *Store) ActivitySummary() (ActivitySummary, error) {
 		}
 	}
 	result.Latest, err = firstActivity(s.db, remoteEvents, "WHERE read_at=''"+newest)
-	return result, err
+	if err != nil {
+		return result, err
+	}
+	rows, err := s.db.Query("SELECT space_id, service, count(*) FROM service_activity WHERE cleared=0 AND read_at='' GROUP BY space_id, service")
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+	result.Services = make(map[string]map[string]int)
+	for rows.Next() {
+		var space, service string
+		var count int
+		if err := rows.Scan(&space, &service, &count); err != nil {
+			return result, err
+		}
+		if result.Services[space] == nil {
+			result.Services[space] = make(map[string]int)
+		}
+		result.Services[space][service] = count
+	}
+	return result, rows.Err()
 }
 
 type inboxBoundary struct{ local, remote int64 }

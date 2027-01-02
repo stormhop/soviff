@@ -136,7 +136,7 @@ export function AgentLaunchSubmenu({
       className="flex w-[304px] max-w-[min(304px,var(--radix-dropdown-menu-content-available-width),calc(100vw-16px))] flex-col"
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-2">
+      <div className="flex items-center gap-1.5 px-2.5 py-2">
         <Search className="size-3.5 shrink-0 text-muted-foreground" />
         <input
           aria-label={msg("Search {{agent}} models…", { agent: displayName })}
@@ -216,14 +216,14 @@ export function AgentLaunchSubmenu({
         />
       )}
       {!onPick && !onLaunchTerminal && onLaunchChat && (
-        <div className="border-t border-border p-2">
+        <div className="p-2">
           <Button type="button" className="w-full" onClick={() => onLaunchChat(buildOptions())}>
             {msg("Start chat")}
           </Button>
         </div>
       )}
       {!onPick && onLaunchTerminal && (
-      <div className="border-t border-border p-2">
+      <div className="p-2">
         <textarea
           rows={2}
           value={prompt}
@@ -236,7 +236,7 @@ export function AgentLaunchSubmenu({
             }
           }}
           placeholder={msg("Add prompt (optional): / for skills, @ for files")}
-          className="w-full resize-none rounded-md border border-border bg-background/60 px-2.5 py-1.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
+          className="w-full resize-none rounded-md bg-control px-2.5 py-1.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
         />
         <div className="mt-1 flex min-w-0 items-center gap-1.5">
           <Button
@@ -247,7 +247,7 @@ export function AgentLaunchSubmenu({
             onClick={() => onLaunchTerminal?.(buildOptions())}
           >
             <span className="truncate">{msg("Start terminal")}</span>
-            <kbd className="shrink-0 text-2xs opacity-70">{formatKeys(["mod"])}↩</kbd>
+            <kbd className="shrink-0 text-2xs text-muted-foreground">{formatKeys(["mod"])}↩</kbd>
           </Button>
           <Button
             type="button"
@@ -381,7 +381,7 @@ export function NewTabMenu(props: NewTabMenuActions) {
   };
   return (
     <div className="w-[19rem]">
-      <div className="tab-entry-omnibox relative -mx-1 -mt-1 flex items-center border-b border-border px-3 text-xs text-foreground">
+      <div className="tab-entry-omnibox relative -mx-1 -mt-1 flex items-center px-3 text-xs text-foreground">
         <input
           autoFocus
           aria-label={msg("Search open tabs, history, files, agents")}

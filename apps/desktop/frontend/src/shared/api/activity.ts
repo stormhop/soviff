@@ -46,6 +46,7 @@ export type Agent = {
 };
 export type ActivitySummary = {
   unread: number;
+  services: Record<string, Partial<Record<TaskSource, number>>>;
   waiting: Activity[];
   latest?: Activity;
 };

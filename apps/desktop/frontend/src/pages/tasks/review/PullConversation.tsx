@@ -140,7 +140,7 @@ export function PullSummary({
               {all ? msg("Show fewer") : msg("Show all")}
             </button>
           )}
-          <button type="button" className="ml-auto text-primary hover:text-primary/80" onClick={() => onChecks()}>
+          <button type="button" className="ml-auto text-primary hover:text-foreground" onClick={() => onChecks()}>
             {msg("View checks")}
           </button>
         </div>

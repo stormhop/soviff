@@ -115,7 +115,7 @@ export function WorkerDetailsDialog({
           <dl
             className={
               worker.role
-                ? "divide-y divide-border text-ui *:py-1.5"
+                ? "text-ui *:py-1.5"
                 : "space-y-2 text-sm"
             }
           >

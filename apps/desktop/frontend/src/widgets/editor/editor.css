@@ -15,7 +15,6 @@
   gap: 8px;
   min-height: 34px;
   padding: 4px 10px;
-  border-bottom: 1px solid var(--border);
   background: var(--card);
   font-size: var(--text-xs);
   flex-wrap: wrap;
@@ -202,7 +201,6 @@
   align-items: center;
   height: 34px;
   padding-inline: 14px;
-  border-bottom: 1px solid var(--border);
   background: var(--editor-surface);
 }
 

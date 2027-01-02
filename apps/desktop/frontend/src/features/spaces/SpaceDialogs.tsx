@@ -276,7 +276,7 @@ function CreateForm({ projectIds = [] }: { projectIds?: string[] }) {
       </div>
       <div className="grid gap-1.5">
         <span className="text-xs font-medium">{msg("Connections")}</span>
-        <div className="divide-y divide-border rounded-md border border-border">
+        <div className="rounded-md bg-control">
           {services.map((service) => {
             const Icon = serviceIcons[service];
             return (
@@ -339,7 +339,7 @@ function MoveForm({ projectIds, to }: { projectIds: string[]; to: Space }) {
           </thead>
           <tbody>
             {changed.map((service) => (
-              <tr key={service} className="border-t border-border">
+              <tr key={service}>
                 <td className="py-1.5 font-medium">{service}</td>
                 <td className="truncate py-1.5 pr-2 text-muted-foreground">{describe(of(from, service))}</td>
                 <td className="truncate py-1.5">{describe(of(to, service))}</td>

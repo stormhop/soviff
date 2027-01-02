@@ -1647,6 +1647,17 @@ export function NativeChatView({
       void start("Continue where you left off.", false, []);
   });
 
+  const goalStrip = currentThread?.goal && !preparation ? (
+    <GoalStrip
+      goal={currentThread.goal}
+      running={running}
+      clearWhileRunning={["codex", "fake"].includes(currentProvider?.kind ?? "")}
+      readOnly={readOnly || pathUnavailable}
+      disabled={busy || stopping}
+      onAction={(action) => void changeGoal(action)}
+    />
+  ) : null;
+
   return (
     <div
       className="relative flex h-full min-h-0 min-w-0 w-full"
@@ -1991,16 +2002,7 @@ export function NativeChatView({
             />
           </Suspense>
         )}
-        {currentThread?.goal && !preparation && (
-          <GoalStrip
-            goal={currentThread.goal}
-            running={running}
-            clearWhileRunning={["codex", "fake"].includes(currentProvider?.kind ?? "")}
-            readOnly={readOnly || pathUnavailable}
-            disabled={busy || stopping}
-            onAction={(action) => void changeGoal(action)}
-          />
-        )}
+        {readOnly && goalStrip}
         {workerSelf?.canClarify && !running && !readOnly && (
           <div className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-wrap items-center gap-2 px-3 py-1 text-xs">
             <span className="min-w-0 flex-1 text-muted-foreground">
@@ -2116,6 +2118,7 @@ export function NativeChatView({
             }}
           >
             <NativeChatComposer
+              goalStrip={goalStrip}
               threadId={id}
               teams={
                 canChooseTeam || currentThread?.team

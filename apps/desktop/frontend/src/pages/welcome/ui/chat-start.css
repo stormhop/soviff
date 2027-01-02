@@ -31,10 +31,6 @@
   padding-block: 14px 11px;
 }
 
-.chat-start .native-chat-prompt {
-  font-size: var(--text-base);
-}
-
 .chat-start [data-native-chat-prompt-editor] {
   min-height: 68px;
 }

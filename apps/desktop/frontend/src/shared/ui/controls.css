@@ -40,7 +40,7 @@
   border-radius: var(--radius-md);
 }
 .hk-window .btn {
-  @apply inline-flex items-center justify-center font-medium whitespace-nowrap flex-none gap-1.5 h-[26px] rounded-md border border-input text-foreground bg-card;
+  @apply inline-flex items-center justify-center font-medium whitespace-nowrap flex-none gap-1.5 h-[26px] rounded-md border border-transparent text-foreground bg-control;
   padding: 0 10px;
   font-size: var(--text-xs);
   transition:
@@ -49,7 +49,7 @@
     box-shadow 120ms;
 }
 .hk-window .btn:hover {
-  @apply bg-input;
+  @apply bg-control-hover;
 }
 .hk-window .btn.ghost {
   border-color: transparent;
@@ -59,23 +59,13 @@
 .hk-window .btn.ghost:hover {
   @apply bg-accent text-foreground;
 }
-.hk-window .btn.outline {
-  background: transparent;
-}
-.hk-window .btn.outline:hover {
-  @apply bg-accent;
-}
-.hk-window .btn.primary {
-  @apply border-primary bg-primary text-primary-foreground;
-}
-.hk-window .btn.primary:hover {
-  filter: brightness(1.08);
-}
+.hk-window .btn.primary,
 .hk-window .btn.accent {
   @apply border-primary bg-primary text-primary-foreground;
 }
+.hk-window .btn.primary:hover,
 .hk-window .btn.accent:hover {
-  filter: brightness(1.1);
+  background: var(--primary-hover);
 }
 .hk-window .btn.danger {
   @apply text-destructive;

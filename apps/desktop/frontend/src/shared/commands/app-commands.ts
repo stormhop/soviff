@@ -24,11 +24,11 @@ import {
   showChangesScreen,
   startNewThread,
 } from "../../entities/workspace/model/workspace-actions";
-import { nextSpace } from "../../entities/space/model/spaces";
+import { nextSpace, selectSpace } from "../../entities/space/model/spaces";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useRouterStore } from "../router/hash-router";
 import { createCommandRegistry } from "./registry";
-import type { CommandContext, CommandDefinition } from "./types";
+import type { CommandContext, CommandDefinition, CommandPlatform } from "./types";
 
 function settingsDialogActive() {
   return typeof document !== "undefined" && !document.querySelector(
@@ -73,6 +73,26 @@ function canUseRightSidebar(ctx: CommandContext) {
 function canUseDock(ctx: CommandContext) {
   return canUseRightSidebar(ctx) || (ctx.screen === "welcome" && !ctx.dialogOpen &&
     typeof document !== "undefined" && !!document.querySelector("[data-welcome-workspace]"));
+}
+
+export function spaceCommands(platform: CommandPlatform) {
+  return Array.from({ length: 9 }, (_, index): CommandDefinition => ({
+    id: "switch-space-" + (index + 1),
+    title: () => msg("Switch to space {{index}}", { index: index + 1 }),
+    group: "Navigation",
+    showInPalette: false,
+    shortcut: platform === "mac" ? ["ctrl", String(index + 1)] : ["alt", String(index + 1)],
+    enabled: (ctx) => {
+      if (ctx.dialogOpen || index >= useSettingsStore.getState().settings.spaces.length) return false;
+      const target = typeof document === "undefined" ? null : document.activeElement;
+      const typing = target?.closest("input, textarea, select, [contenteditable=true], [role=textbox], .monaco-editor, .xterm");
+      return !typing;
+    },
+    run: () => {
+      const space = useSettingsStore.getState().settings.spaces[index];
+      if (space) selectSpace(space.id);
+    },
+  }));
 }
 
 const APP_COMMANDS: CommandDefinition[] = [
@@ -163,6 +183,7 @@ const APP_COMMANDS: CommandDefinition[] = [
     enabled: (ctx) => !ctx.dialogOpen && useSettingsStore.getState().settings.spaces.length > 0,
     run: nextSpace,
   },
+  ...spaceCommands(osPlatform),
   {
     id: "open-project",
     title: "Open project…",

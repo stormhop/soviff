@@ -150,7 +150,7 @@ export function JiraBoardView({ siteId, boardId, selected, move, chatsFor, actio
             <JiraBoard issues={rows} columns={board.columns} config={board} totals={narrowed ? totals.data : undefined} laneByKey={data.laneByKey} selected={selected} movable={!stale} move={move} chatsFor={chatsFor} actions={actions} />
           )}
           {data && data.total > data.issues.length && (
-            <p className="shrink-0 border-t border-border px-(--rail-page-gutter) py-1.5 text-xs text-muted-foreground">
+            <p className="shrink-0 px-(--rail-page-gutter) py-1.5 text-xs text-muted-foreground">
               {msg("Showing {{shown}} of {{total}} issues. Use a filter to see the rest.", { shown: data.issues.length, total: data.total })}
             </p>
           )}

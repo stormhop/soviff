@@ -1,3 +1,4 @@
+import { ShellHistory } from "../../../shared/ui/shell-history";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CircleCheck, CircleDot, Maximize2, MessageSquare } from "lucide-react";
@@ -210,9 +211,10 @@ export function IssueDetail({
     <GitLabMedia value={media}>
       <section className="review-detail gl-detail issue-detail" data-provider={provider}>
         <header className="review-heading scrollbar-sleek">
-          <div className="gl-breadcrumbs">
+          <div className={onBack ? "gl-breadcrumbs section-header" : "gl-breadcrumbs"}>
+            {onBack && <ShellHistory />}
             {onBack && (
-              <Button variant="ghost-muted" size="xs" className="-ml-2" onClick={onBack} aria-label={msg("Back")}>
+              <Button variant="ghost-muted" size="xs" onClick={onBack} aria-label={msg("Back")}>
                 <ArrowLeft />
                 <span className="gl-back-label">{msg("Back")}</span>
               </Button>
@@ -220,7 +222,7 @@ export function IssueDetail({
             <span className="gl-path">{repo}</span>
             <button
               type="button"
-              className="text-primary hover:text-primary/80"
+              className="text-primary hover:text-foreground"
               onClick={() => void browse(item.url).catch(reportError)}
               aria-label={msg("Open {{id}} in {{provider}}", { id: item.id, provider })}
             >

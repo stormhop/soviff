@@ -562,7 +562,8 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   return (
     <section data-composer-field className="@container/composer-field shrink-0 bg-chat-pane">
       <div className={`native-chat-composer-gutter pb-2.5 ${joinedTop ? "pt-0" : "pt-2"}`}>
-        <div className="native-chat-composer-stack relative mx-auto w-full max-w-(--chat-content-max-width)">
+        <div data-joined-top={joinedTop || undefined} className="native-chat-composer-stack relative mx-auto w-full max-w-(--chat-content-max-width)">
+          {props.goalStrip}
           {props.needsSignIn && currentProvider && (
             <ChatSignIn key={currentProvider.id} threadId={threadId || undefined} provider={currentProvider} methods={modelCatalog?.authMethods}
               configure={() => props.onOpenSettings?.(currentProvider.id)} report={onAttachmentError} />
@@ -573,7 +574,6 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
             pauseReason={queuePauseReason}
             running={running}
             steerHeadPreview={steerHead}
-            joinedTop={joinedTop}
             onEdit={(id, prompt) => updateQueue({ id, prompt })}
             onReorder={(ids) => void updateQueue({ ids })}
             onRemove={onRemoveQueued}
@@ -593,9 +593,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                 focusComposer();
               }
             }}
-            className={`native-chat-composer-card group/composer border border-chat-composer-border bg-chat-composer-surface p-1.5 ${
-              joinedTop || queued.length > 0 ? "rounded-b-xl rounded-t-none" : "rounded-xl"
-            } ${glowing ? "native-chat-composer-glow" : ""}`}
+            className={`native-chat-composer-card group/composer p-1.5 ${glowing ? "native-chat-composer-glow" : ""}`}
           >
             <input
               type="file"

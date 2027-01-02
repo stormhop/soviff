@@ -14,6 +14,7 @@ var DarkThemes = map[string]string{
 	"one-dark":         "#282c34",
 	"tokyo-night":      "#1a1b26",
 	"nord":             "#2e3440",
+	"graphite":         "#181a1e",
 	"everforest":       "#2d353b",
 }
 

@@ -913,6 +913,7 @@ export function WorkspaceTabs({
                 key={group}
                 tabIndex={-1}
                 data-tab-pane={group}
+                data-focused={focused}
                 data-editor-active={t?.contentType === "editor" || t?.contentType === "diff" || undefined}
                 className="workspace-pane"
                 onPointerDownCapture={() => {
@@ -921,7 +922,8 @@ export function WorkspaceTabs({
               >
                 <TabBar
                   top={top && !nested}
-                  leading={topLeft && workspace && !nested ? <WorkspaceLead workspace={workspace} /> : undefined}
+                  topLeft={topLeft && !nested}
+                  leading={topLeft && workspace && !nested ? menu => <WorkspaceLead workspace={workspace} menu={menu} /> : undefined}
                   trailing={topRight && !nested ? <TabBarActions /> : undefined}
                   agents={agents}
                   groups={layout.groups}

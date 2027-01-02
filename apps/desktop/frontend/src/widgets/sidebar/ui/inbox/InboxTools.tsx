@@ -57,7 +57,6 @@ const sources: { value: Source; Icon: ComponentType }[] = [
 
 export type MarkAction = "read" | "unread" | "clear";
 export function InboxTools({
-  wide,
   unread,
   waiting,
   selectable,
@@ -66,7 +65,6 @@ export function InboxTools({
   onChange,
   busy,
 }: {
-  wide: boolean;
   unread?: number;
   waiting?: number;
   selectable: Activity[];
@@ -77,7 +75,6 @@ export function InboxTools({
 }) {
   const filter = useInbox((s) => s.filter);
   const { sources: chosen, status, unreadsOnly, query } = filter;
-  const [search, setSearch] = useState(false);
   const [term, setTerm] = useState(query);
   const input = useRef<HTMLInputElement>(null);
   const statusFiltered = status !== "All" && status !== "Needs you";
@@ -85,11 +82,9 @@ export function InboxTools({
   const reading = selectable.filter((item) => item.readAt);
   const unseen = selectable.filter((item) => !item.readAt);
   const all = picked.length === selectable.length;
-  const showSearch = wide || search || !!term;
   const change = (patch: Partial<Filter>) => resetInbox({ ...filter, ...patch });
   const closeSearch = () => {
     setTerm("");
-    setSearch(false);
     if (query) change({ query: "" });
   };
   useEffect(() => setTerm(query), [query]);
@@ -110,11 +105,9 @@ export function InboxTools({
         document.querySelector('[role="dialog"], [role="alertdialog"], .settings-layout')
       )
         return;
-      if (!wide && !(event.target as Element)?.closest?.(".ws-sidebar")) return;
       event.preventDefault();
       event.stopPropagation();
       setPicked([]);
-      setSearch(true);
       const focus = () => {
         input.current?.focus();
         input.current?.select();
@@ -124,7 +117,7 @@ export function InboxTools({
     }
     window.addEventListener("keydown", find, true);
     return () => window.removeEventListener("keydown", find, true);
-  }, [wide, setPicked]);
+  }, [setPicked]);
   return (
     <>
       <div className="inbox-tabs">
@@ -148,7 +141,7 @@ export function InboxTools({
           aria-pressed={status === "Needs you"}
           onClick={() => change({ status: "Needs you", unreadsOnly: false })}
         >
-          {msg(wide ? "Waiting for you" : "Waiting")}
+          {msg("Waiting for you")}
           {!!waiting && <span className="inbox-wait">{waiting}</span>}
         </button>
       </div>
@@ -216,88 +209,77 @@ export function InboxTools({
           </>
         ) : (
           <>
-            {(wide || !showSearch) && (
-              <>
-                <div className="inbox-sources" role="group" aria-label={msg("Sources")}>
-                  {sources.map(({ value, Icon }) => {
-                    const label = value === "Agents" ? msg("Agents") : value;
-                    const pressed = chosen.includes(value);
-                    return (
-                      <Hint key={value} label={label}>
-                        <button
-                          type="button"
-                          aria-label={label}
-                          aria-pressed={pressed}
-                          data-inbox-source={value}
-                          onClick={() =>
-                            change({ sources: pressed ? chosen.filter((item) => item !== value) : [...chosen, value] })
-                          }
-                        >
-                          <Icon />
-                        </button>
-                      </Hint>
-                    );
-                  })}
-                </div>
-                <DropdownMenu modal={false}>
-                  <DropdownMenuTrigger asChild>
+            <div className="inbox-sources" role="group" aria-label={msg("Sources")}>
+              {sources.map(({ value, Icon }) => {
+                const label = value === "Agents" ? msg("Agents") : value;
+                const pressed = chosen.includes(value);
+                return (
+                  <Hint key={value} label={label}>
                     <button
                       type="button"
-                      aria-label={msg("Filter activity")}
-                      className="inbox-filter"
-                      data-filtered={statusFiltered || undefined}
+                      aria-label={label}
+                      aria-pressed={pressed}
+                      data-inbox-source={value}
+                      onClick={() =>
+                        change({ sources: pressed ? chosen.filter((item) => item !== value) : [...chosen, value] })
+                      }
                     >
-                      <ListFilter />
-                      <ChevronDown />
+                      <Icon />
                     </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="min-w-40">
-                    {activityStatuses.map((value) => (
-                      <DropdownMenuItem key={value} onSelect={() => change({ status: value, unreadsOnly: false })}>
-                        <span className="flex-1">{msg(value === "All" ? "All statuses" : value)}</span>
-                        {status === value && <Check />}
-                      </DropdownMenuItem>
-                    ))}
-                    {(statusFiltered || chosen.length > 0) && (
-                      <DropdownMenuItem onSelect={() => resetInbox(initialFilter)}>
-                        {msg("Clear filters")}
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
-            )}
-            {showSearch ? (
-              <div className="inbox-search">
-                <Search />
-                <input
-                  ref={input}
-                  autoFocus={!wide}
-                  aria-label={msg("Search activity")}
-                  placeholder={msg("Search inbox")}
-                  value={term}
-                  onChange={(event) => setTerm(event.currentTarget.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") {
-                      event.stopPropagation();
-                      closeSearch();
-                      input.current?.blur();
-                    }
-                  }}
-                />
-                {term || !wide ? (
-                  <Tool label={msg("Clear search")} run={closeSearch}>
-                    <X />
-                  </Tool>
-                ) : (
-                  <kbd>{formatKeys(["mod", "F"])}</kbd>
+                  </Hint>
+                );
+              })}
+            </div>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={msg("Filter activity")}
+                  className="inbox-filter"
+                  data-filtered={statusFiltered || undefined}
+                >
+                  <ListFilter />
+                  <ChevronDown />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="min-w-40">
+                {activityStatuses.map((value) => (
+                  <DropdownMenuItem key={value} onSelect={() => change({ status: value, unreadsOnly: false })}>
+                    <span className="flex-1">{msg(value === "All" ? "All statuses" : value)}</span>
+                    {status === value && <Check />}
+                  </DropdownMenuItem>
+                ))}
+                {(statusFiltered || chosen.length > 0) && (
+                  <DropdownMenuItem onSelect={() => resetInbox(initialFilter)}>
+                    {msg("Clear filters")}
+                  </DropdownMenuItem>
                 )}
-              </div>
-            ) : (
-              <Tool label={msg("Search activity")} run={() => setSearch(true)}>
-                <Search />
-              </Tool>
-            )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <div className="inbox-search">
+              <Search />
+              <input
+                ref={input}
+                aria-label={msg("Search activity")}
+                placeholder={msg("Search inbox")}
+                value={term}
+                onChange={(event) => setTerm(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.stopPropagation();
+                    closeSearch();
+                    input.current?.blur();
+                  }
+                }}
+              />
+              {term ? (
+                <Tool label={msg("Clear search")} run={closeSearch}>
+                  <X />
+                </Tool>
+              ) : (
+                <kbd>{formatKeys(["mod", "F"])}</kbd>
+              )}
+            </div>
           </>
         )}
       </div>
@@ -321,27 +303,19 @@ export function Incoming({ count, head, page }: { count: number; head?: Activity
 }
 
 export function InboxPager({
-  wide,
   start,
   last,
   total,
   pages,
   busy,
-  arrival,
-  more,
-  previous,
   go,
   top,
 }: {
-  wide: boolean;
   start: number;
   last: number;
   total: number;
   pages: number;
   busy: boolean;
-  arrival?: ReactNode;
-  more: () => void;
-  previous: () => void;
   go: (page: number) => void;
   top: () => void;
 }) {
@@ -349,48 +323,25 @@ export function InboxPager({
   const first = (start - 1) * pageSize + 1;
   return (
     <div className="inbox-pager">
-      {arrival || (
-        <span className="inbox-range">
-          {(wide || start > 1) && end > 0 && first + "–"}
-          {msg("{{end}} of {{total}}", { end, total })}
-        </span>
-      )}
-      {wide ? (
-        <>
-          <Tool label={msg("First page")} disabled={busy || start <= 1} run={() => go(1)}>
-            <ChevronFirst />
-          </Tool>
-          <Tool label={msg("Previous page")} disabled={busy || start <= 1} run={() => go(start - 1)}>
-            <ChevronLeft />
-          </Tool>
-          <span>
-            {start} / {pages}
-          </span>
-          <Tool label={msg("Next page")} disabled={busy || start >= pages} run={() => go(start + 1)}>
-            <ChevronRight />
-          </Tool>
-          <Tool label={msg("Last page")} disabled={busy || start >= pages} run={() => go(pages)}>
-            <ChevronLast />
-          </Tool>
-        </>
+      <span className="inbox-range">
+        {end > 0 && first + "–"}
+        {msg("{{end}} of {{total}}", { end, total })}
+      </span>
+      {start === 1 && last === 1 ? (
+        <Tool label={msg("Back to top")} disabled={busy} run={top}><ArrowUp /></Tool>
       ) : (
-        <>
-          {start > 1 && (
-            <Tool label={msg("Show newer events")} disabled={busy} run={previous}>
-              <ChevronLeft />
-            </Tool>
-          )}
-          {end < total && (
-            <button type="button" className="inbox-more" disabled={busy} onClick={more}>
-              {msg("{{count}} more events", { count: Math.min(pageSize, total - end) })}
-              <ChevronDown />
-            </button>
-          )}
-          <Tool label={msg("Back to top")} disabled={busy} run={top}>
-            <ArrowUp />
-          </Tool>
-        </>
+        <Tool label={msg("First page")} disabled={busy} run={() => go(1)}><ChevronFirst /></Tool>
       )}
+      <Tool label={msg("Previous page")} disabled={busy || start <= 1} run={() => go(start - 1)}>
+        <ChevronLeft />
+      </Tool>
+      <span>{start === last ? start : start + "–" + last} / {pages}</span>
+      <Tool label={msg("Next page")} disabled={busy || last >= pages} run={() => go(last + 1)}>
+        <ChevronRight />
+      </Tool>
+      <Tool label={msg("Last page")} disabled={busy || last >= pages} run={() => go(pages)}>
+        <ChevronLast />
+      </Tool>
     </div>
   );
 }

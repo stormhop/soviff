@@ -7,6 +7,7 @@ export const appThemes = [
   { id: "github-dimmed", scheme: "dark", name: "GitHub Dark Dimmed" },
   { id: "one-dark", scheme: "dark", name: "One Dark" },
   { id: "tokyo-night", scheme: "dark", name: "Tokyo Night" },
+  { id: "graphite", scheme: "dark", name: "Graphite" },
   { id: "catppuccin-mocha", scheme: "dark", name: "Catppuccin Mocha" },
   { id: "nord", scheme: "dark", name: "Nord" },
   { id: "everforest", scheme: "dark", name: "Everforest" },

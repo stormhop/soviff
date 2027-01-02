@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Clock, Flag, LoaderCircle, MessageSquare } from "lucide-react";
 import type { Thread } from "../../../entities/session/model/types";
+import { JiraBoardGrid } from "./JiraBoardGrid";
 import { msg } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
 import { groupState, SidebarStatus } from "../../../widgets/sidebar/ui/SidebarStatus";
@@ -154,7 +155,7 @@ export function JiraBoard({
 
   return (
     <div ref={root} className="jira-board scrollbar-sleek">
-      <div className="jira-board-grid" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(208px, 1fr))`, minWidth: columns.length * 218 - 10 }}>
+      <JiraBoardGrid columns={columns.length} grouped={named}>
         {columns.map((column, index) => (
           <div key={index} className="jira-column-head" data-category={categories[index]}>
             <span className="truncate">{column.name}</span>
@@ -262,7 +263,7 @@ export function JiraBoard({
             }),
           ];
         })}
-      </div>
+      </JiraBoardGrid>
     </div>
   );
 }

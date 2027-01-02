@@ -86,7 +86,7 @@ export function AdmissionOptions({
     <div className="space-y-3 pt-2">
       {action(methods[0])}
       <div className="space-y-1.5">
-        <p className="text-xs font-medium uppercase tracking-[0.05em] text-muted-foreground">{msg("Other options")}</p>
+        <p className="text-xs text-muted-foreground">{msg("Other options")}</p>
         <div className="overflow-hidden rounded-md border border-input bg-background">
           {methods.slice(1).map(action)}
         </div>

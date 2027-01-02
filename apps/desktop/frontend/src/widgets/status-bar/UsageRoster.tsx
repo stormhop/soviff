@@ -344,7 +344,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
               />
             </div>
           )}
-          <div className="border-t border-border/70" />
+          <div />
           {[...rows]
             .sort(
               (a, b) => (b.top?.usedPercent ?? -1) - (a.top?.usedPercent ?? -1),
@@ -357,7 +357,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <div className="flex items-center gap-2.5">
-                      <span className="grid size-5 place-items-center rounded-md border border-border/70 bg-muted/40">
+                      <span className="grid size-5 place-items-center rounded-md bg-control">
                         <AgentIcon agent={id} className="size-3.5" />
                       </span>
                       <span className="min-w-0 truncate text-ui font-medium">
@@ -503,7 +503,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
             >
               <AgentIcon agent={id} className="size-3.5" />{msg("Enable ")}{name}{msg(" usage")}</DropdownMenuItem>
           ))}
-          <div className="border-t border-border/70" />
+          <div />
           <DropdownMenuItem
             className="px-3.5 py-2 text-ui"
             onSelect={() => openSettings("stats")}

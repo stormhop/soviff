@@ -1,3 +1,4 @@
+import { MovingPill } from "../../shared/ui/moving-pill";
 import { msg } from "../../shared/i18n/use-translate";
 import { comparisons, type FileEntry } from "../../entities/diff/model/types";
 import { useQuery } from "@tanstack/react-query";
@@ -5,6 +6,7 @@ import { chatDisplayTitle } from "../../entities/provider/model/types";
 import { SessionAgentIcon } from "../../shared/ui/agent-icon";
 import { sidebarState } from "../sidebar/ui/SidebarStatus";
 import { Input } from "../../shared/ui/input";
+import { ShellHistory } from "../../shared/ui/shell-history";
 import { Hint } from "../../shared/ui/Hint";
 import { CombinedDiff, Editor, FileDiff } from "../tab-group/file-views";
 import { fileDiffScopeLabel, parseFileDiffEntity } from "../diff/file-diff-entity";
@@ -68,7 +70,8 @@ export const tabIcons = {
 const colors = { None: "", Blue: "#3b82f6", Purple: "#a855f7", Pink: "#ec4899", Red: "#ef4444", Orange: "#f97316", Yellow: "#eab308", Green: "#22c55e", Teal: "#14b8a6", Gray: "#9ca3af" };
 type Props = {
   top?: boolean;
-  leading?: ReactNode;
+  topLeft?: boolean;
+  leading?: (menu: boolean) => ReactNode;
   trailing?: ReactNode;
   group: TabGroup;
   groups: TabGroup[];
@@ -308,7 +311,7 @@ function TabButton({
           )}
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent onCloseAutoFocus={event => { if (rename !== null) event.preventDefault(); }}>
+      <ContextMenuContent className="tab-menu" onCloseAutoFocus={event => { if (rename !== null) event.preventDefault(); }}>
         {item("Change Title", "rename", Pencil)}
         {item(tab.isPinned ? "Unpin" : "Pin", "pin", Pin)}
         <div className="px-2.5 py-1.5">
@@ -351,7 +354,7 @@ function TabButton({
   );
 }
 export function TabBar({
-  top, leading, trailing,
+  top, topLeft, leading, trailing,
   group,
   tabs,agents,groups,
   focused,
@@ -366,8 +369,10 @@ export function TabBar({
   const strip = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
   const [narrow, setNarrow] = useState(false);
-  const [room, setRoom] = useState<"mid" | "wide">();
-  const lead = !!leading;
+  const [room, setRoom] = useState<"tiny" | "tight" | "mid" | "wide">();
+  const lead = !!topLeft;
+  const historyInMenu = lead && room === "tiny";
+  const homeInMenu = lead && (room === "tight" || room === "tiny");
   const arrows = !narrow && tabs.length > 1 && overflow;
   const drop = useDroppable({ id: "strip:" + group.id });
   useEffect(() => {
@@ -391,15 +396,18 @@ export function TabBar({
     if (!bar) return;
     const measure = () => {
       if (!bar.clientWidth) return;
-      const width = (selector: string) => bar.querySelector<HTMLElement>(selector)?.offsetWidth ?? 0;
-      const inset = lead ? parseFloat(getComputedStyle(bar).paddingInlineStart) - 8 : 0;
-      const free = bar.clientWidth - Math.max(0, inset) - width(".workspace-home") - width(".tab-bar-actions");
+      const style = getComputedStyle(bar);
+      const inset = lead ? parseFloat(style.paddingInlineStart) - 8 : 0;
+      const actions = bar.querySelector<HTMLElement>(".tab-bar-actions");
+      const reserved = actions ? actions.offsetWidth + parseFloat(style.paddingInlineEnd) - 8 : 0;
+      const available = bar.clientWidth - inset - reserved;
+      const free = available - (lead ? 92 : 0);
       setNarrow(free < 280);
-      setRoom(free >= 680 ? "wide" : free >= 440 ? "mid" : undefined);
+      setRoom(available < 145 ? "tiny" : available < 200 ? "tight" : free >= 680 ? "wide" : free >= 440 ? "mid" : undefined);
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(bar, { box: "border-box" });
+    observer.observe(bar);
     return () => observer.disconnect();
   }, [lead]);
   useEffect(() => {
@@ -442,7 +450,8 @@ export function TabBar({
       data-focused={focused}
       ref={drop.setNodeRef}
     >
-      {leading}
+      {lead && !historyInMenu && <ShellHistory />}
+      {!homeInMenu && leading?.(false)}
       {arrows && (
         <button
           className="tab-scroll-button"
@@ -453,7 +462,7 @@ export function TabBar({
         </button>
       )}
       <div
-        className="workspace-tab-strip"
+        className="workspace-tab-strip pill-host"
         role="tablist"
         ref={strip}
       >
@@ -468,6 +477,7 @@ export function TabBar({
             canSplit={canSplit}
           />
         ))}
+        <MovingPill selector=':scope > [data-active="true"]' watch="data-active" />
       </div>
       {arrows && (
         <button
@@ -494,7 +504,9 @@ export function TabBar({
             <Ellipsis size={16} />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" side="bottom" sideOffset={4}>
+        <DropdownMenuContent align="end" side="bottom" sideOffset={4} className="tab-menu">
+          {historyInMenu && <ShellHistory menu />}
+          {homeInMenu && <>{leading?.(true)}<DropdownMenuSeparator /></>}
           {narrow && tabs.length > 1 && (
             <>
               <DropdownMenuLabel>{msg("Tabs")}</DropdownMenuLabel>

@@ -1,19 +1,28 @@
 .shell-status {
   grid-column: 1 / -1;
   display: flex;
+  flex: none;
+  height: 32px;
   align-items: center;
   overflow: clip;
   overflow-clip-margin: 3px;
-  padding: 0 12px;
+  padding: 0 10px;
   gap: 5px;
   white-space: nowrap;
-  border-top: 1px solid var(--border);
   background: var(--status-bar-background);
   color: var(--muted-foreground);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   -webkit-user-select: none;
   user-select: none;
+}
+.shell-status button {
+  height: 24px;
+  border-radius: var(--radius-md);
+}
+.shell-status button:is(:hover, [data-state="open"]) {
+  background: var(--frame-hover);
+  color: var(--foreground);
 }
 :is(.shell-status-right, .shell-status-scroll, .shell-status-segments) {
   display: flex;
@@ -66,10 +75,6 @@
 }
 @media (width < 940px) {
   .status-resource-values, .status-agent-label { display: none; }
-}
-.shell-status-limits button:hover, .shell-status-limits button[data-state="open"] {
-  background: var(--accent);
-  color: var(--foreground);
 }
 .resource-manager-tabs [role="tab"]::after {
   content: "";
@@ -151,8 +156,7 @@
   gap: 3px;
 }
 .shell-status-limits > button {
-  height: 22px;
-  width: 22px;
+  width: 24px;
   display: grid;
   place-items: center;
   flex: none;
@@ -167,7 +171,6 @@
   width: max-content;
   flex: none;
   padding: 0 4px;
-  height: 23px;
 }
 :is(.usage-roster-trigger[data-format="bar"], .usage-preview[data-format="bar"]) {
   gap: 14px;

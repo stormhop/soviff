@@ -109,6 +109,7 @@ export function matchesShortcut(
       ? event.metaKey || event.ctrlKey
       : platform === "win" ? event.ctrlKey : event.ctrlKey || event.metaKey;
   if (platform === "win" && event.metaKey) return false;
+  if (platform === "mac" && needMod && !event.metaKey && /^[1-9]$/.test(mainKey)) return false;
   if (needCtrl && (!event.ctrlKey || event.metaKey)) return false;
   if (!needCtrl && needMod !== hasMod) return false;
   if (needShift !== event.shiftKey) return false;
@@ -210,15 +211,9 @@ export function createCommandRegistry(
     platform: CommandPlatform = "mac",
   ) => {
     for (const cmd of list()) {
-      if (!cmd.enabled(ctx)) continue;
-      if (cmd.shortcut && matchesShortcut(cmd.shortcut, event, platform)) {
-        return cmd;
-      }
-      if (
-        cmd.altShortcuts?.some((alt) => matchesShortcut(alt, event, platform))
-      ) {
-        return cmd;
-      }
+      const matches = (cmd.shortcut && matchesShortcut(cmd.shortcut, event, platform)) ||
+        cmd.altShortcuts?.some(alt => matchesShortcut(alt, event, platform));
+      if (matches && cmd.enabled(ctx)) return cmd;
     }
     return undefined;
   };

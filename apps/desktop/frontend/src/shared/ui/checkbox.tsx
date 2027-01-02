@@ -11,7 +11,7 @@ export function Checkbox({ className, checked, size, ...props }: ComponentProps<
       data-slot="checkbox"
       checked={checked}
       className={cn(
-        "grid shrink-0 place-items-center rounded-row border border-muted-foreground/60 bg-background disabled:cursor-not-allowed disabled:opacity-50",
+        "grid shrink-0 place-items-center rounded-row border border-muted-foreground/80 bg-background disabled:cursor-not-allowed disabled:opacity-50",
         "not-data-[state=unchecked]:border-primary not-data-[state=unchecked]:bg-primary not-data-[state=unchecked]:text-primary-foreground",
         size ? "size-3" : "size-4",
         focusRing,

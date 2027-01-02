@@ -145,7 +145,7 @@ export function HandoffDialog({
               <button
                 type="button"
                 aria-label={msg("Agent")}
-                className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-transparent px-3 text-left text-ui outline-none transition-colors hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30"
+                className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md bg-control px-3 text-left text-ui outline-none transition-colors hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-composer-ring disabled:opacity-50 dark:bg-input/30"
               >
                 {agent ? (
                   <>

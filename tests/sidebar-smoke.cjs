@@ -200,19 +200,20 @@ async function smoke() {
       [openChats.child[0], "failed"],
       [openChats.retry[0], "idle"],
     ]) {
-      const badge = session(thread).locator('.session-agent-icon [data-agent-state="' + state + '"]');
+      const badge = session(thread).locator('.ws-chat-trailing [data-agent-state="' + state + '"]');
       await badge.waitFor();
       assert.equal(await badge.evaluate(el => getComputedStyle(el).opacity), "1");
-      assert.equal(await session(thread).locator(".ws-chat-trailing .ws-dot").count(), 0);
+      assert.equal(await session(thread).locator("[data-agent-state], .ws-dot").count(), 1);
     }
     const background = openChats.layout[0];
     const location = page.url();
     await post("thread/send", { id: background.id, repo: background.repo, provider: "fake", prompt: "Check layout" });
     await session(background).locator('[data-agent-state="working"]').waitFor();
-    await session(background).locator('[data-agent-state="done"]').waitFor();
+    await session(background).locator('.ws-chat-trailing [data-state="unread"]').waitFor();
+    assert.equal((await post("thread/get", { id: background.id })).thread.status, "completed");
     assert.equal(page.url(), location);
     await session(background).hover();
-    await session(background).locator('[data-agent-state="done"]').waitFor();
+    await session(background).locator('.ws-chat-trailing [data-state="unread"]').waitFor();
     await card("palette").hover();
     const previewCard = page.locator(".ws-preview:visible").first();
     await previewCard.locator("dt").filter({ hasText: "Folder" }).waitFor();

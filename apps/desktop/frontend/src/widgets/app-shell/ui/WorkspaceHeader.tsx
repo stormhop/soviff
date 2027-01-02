@@ -130,14 +130,16 @@ function WorkspacePath({ workspace, project }: { workspace: Workspace; project: 
   );
 }
 
-export function WorkspaceLead({ workspace }: { workspace: Workspace }) {
+export function WorkspaceLead({ workspace, menu = false }: { workspace: Workspace; menu?: boolean }) {
   const project = useProjectsStore(s => s.byId[workspace.projectId]);
   const navigate = useRouterStore(s => s.navigate);
   const sidebarOpen = useWorkspaceStore(s => s.sidebarOpen);
+  const home = () => navigate({ screen: "welcome", homeWorkspaceId: workspace.id });
+  if (menu) return <DropdownMenuItem onSelect={home}><House />{msg("Home")}</DropdownMenuItem>;
   return <>
     <Hint label={msg("Home")}>
       <button type="button" className="workspace-home" aria-label={msg("Home")}
-        onClick={() => navigate({ screen: "welcome", homeWorkspaceId: workspace.id })}>
+        onClick={home}>
         <House size={16} />
       </button>
     </Hint>

@@ -1,7 +1,7 @@
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useEffect } from "react";
-import { openActivity } from "../../entities/ui-layout/model/sidebar-panel";
+import { openActivity, toggleActivity } from "../../entities/ui-layout/model/sidebar-panel";
 import { tasksWindow, useRouterStore } from "../../shared/router/hash-router";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { api } from "../../shared/api/client";
@@ -26,7 +26,7 @@ export function useActivityNavigation() {
     const stops = [
       registerWorkspaceAction("show-activity", {
         enabled: () => !tasksWindow,
-        run: openActivity,
+        run: toggleActivity,
       }),
     ];
     if (tasksWindow) return () => stops.forEach((stop) => stop());
@@ -41,8 +41,8 @@ export function useActivityNavigation() {
       void api<Activity | null>("activity/service", { id }, pending.signal)
         .then((event) => {
           if (current !== request || pending.signal.aborted) return;
+          openActivity();
           if (event) openServiceEvent(event);
-          else openActivity();
         })
         .catch((error) => {
           if (!pending.signal.aborted && current === request) reportError(error);

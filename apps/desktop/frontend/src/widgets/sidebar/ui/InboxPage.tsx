@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useRef, useEffect, useLayoutEffect } from "react";
-import { CheckCheck, CircleCheck, Inbox, Layers, Maximize2, PanelLeft, X } from "lucide-react";
+import { CheckCheck, CircleCheck, Inbox, Layers, X } from "lucide-react";
 import { toast } from "sonner";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
@@ -16,7 +16,6 @@ import { EventDetails } from "./inbox/EventDetails";
 import { EventRow } from "./inbox/EventRow";
 import { Incoming, InboxTools, InboxPager, Tool, type MarkAction } from "./inbox/InboxTools";
 import {
-  expandInbox,
   groupActivity,
   launchActivity,
   leaveInbox,
@@ -82,9 +81,9 @@ async function editEvents(action: MarkAction, items: Activity[]) {
   });
 }
 
-function ActivityInbox({ wide }: { wide: boolean }) {
+export function InboxPage() {
   const { filter, page, selected, generation, anchor } = useInbox();
-  const { query, items, first, start, last, pages } = useInboxPages(wide);
+  const { query, items, first, start, last, pages } = useInboxPages();
   const { data: summary } = useActivitySummary();
   const [pickedIds, setPickedIds] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -99,24 +98,19 @@ function ActivityInbox({ wide }: { wide: boolean }) {
   const picking = picked.length > 0;
   const groups = useMemo(() => groupActivity(items, expanded, picking), [items, expanded, picking]);
   const selectedIndex = groups.findIndex((row) => row.item.id === selected);
-  const index =
-    selectedIndex >= 0
-      ? selectedIndex
-      : wide
-        ? Math.max(
-            0,
-            groups.findIndex((row) => !row.item.readAt),
-          )
-        : -1;
+  const index = selectedIndex >= 0 ? selectedIndex : Math.max(0, groups.findIndex(row => !row.item.readAt));
   const active = groups[index]?.item;
   const detail = inspected || active;
   useEffect(() => {
-    if (wide && active && !query.isPlaceholderData && selected !== active.id)
+    if (active && !query.isPlaceholderData && selected !== active.id)
       useInbox.setState({ selected: active.id });
-  }, [active, query.isPlaceholderData, selected, wide]);
+  }, [active, query.isPlaceholderData, selected]);
   const blocked = query.isPlaceholderData || readBusy;
   const hasFilters = filter.sources.length > 0 || filter.status !== "All" || !!filter.query;
   const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (document.activeElement?.closest(".ws-nav")) scroll.current?.focus({ preventScroll: true });
+  }, []);
   const reading = useRef<{ top: number; rows: { id: string; top: number }[] }>({ top: 0, rows: [] });
   const location = page + "-" + generation;
   const revealed = useRef("");
@@ -221,10 +215,9 @@ function ActivityInbox({ wide }: { wide: boolean }) {
       }
       useInbox.setState({ selected: item.id });
       setInspected(undefined);
-      if (wide) setShowDetail(true);
-      else launchActivity(item);
+      setShowDetail(true);
     },
-    [blocked, picking, onTogglePick, wide],
+    [blocked, picking, onTogglePick],
   );
   const move = useCallback(
     (step: number) => {
@@ -238,29 +231,14 @@ function ActivityInbox({ wide }: { wide: boolean }) {
     [index, groups, open, moveTo],
   );
   function go(target: number) {
-    useInbox.setState({ page: target, selected: "" });
-  }
-  function expand() {
-    const node = scroll.current;
-    const shown = node
-      ? eventRows(node)
-          .filter((row) => row.offsetTop + row.offsetHeight > node.scrollTop && row.offsetTop < node.scrollTop + node.clientHeight)
-          .map((row) => row.dataset.activityInboxKey)
-      : [];
-    const selectedVisible = active && shown.includes(active.id);
-    const item = selectedVisible ? active : groups.find((row) => row.item.id === shown[0])?.item;
-    const pos = item ? items.findIndex((e) => e.id === item.id) : 0;
-    expandInbox(
-      selectedVisible || start > 1 || pos > 0 ? (item?.id ?? "") : "",
-      start + Math.floor(Math.max(0, pos) / pageSize),
-    );
+    useInbox.setState(s => ({ page: target, selected: "", generation: s.generation + 1 }));
   }
   const back = useCallback(() => {
     if (inspected) setInspected(undefined);
     else setShowDetail(false);
   }, [inspected]);
   useEffect(() => {
-    if (!wide || blocked) return;
+    if (blocked) return;
     function keys(e: KeyboardEvent) {
       if (
         e.defaultPrevented ||
@@ -282,7 +260,7 @@ function ActivityInbox({ wide }: { wide: boolean }) {
         if (picking) setPicked([]);
         else if (inspected || (showDetail && document.querySelector(".inbox-detail-back")?.getClientRects().length))
           back();
-        else leaveInbox(false);
+        else leaveInbox();
       } else if (picking || !current) return;
       else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         if (inspected && focusedIndex === -1) return;
@@ -301,7 +279,7 @@ function ActivityInbox({ wide }: { wide: boolean }) {
     }
     window.addEventListener("keydown", keys, true);
     return () => window.removeEventListener("keydown", keys, true);
-  }, [wide, blocked, picking, detail, move, toggle, inspected, showDetail, back, setPicked, open, groups, moveTo]);
+  }, [blocked, picking, detail, move, toggle, inspected, showDetail, back, setPicked, open, groups, moveTo]);
   const readAll = async () => {
     setReadBusy(true);
     try {
@@ -321,7 +299,6 @@ function ActivityInbox({ wide }: { wide: boolean }) {
       item={item}
       {...contextOf(item)}
       now={now}
-      wide={wide}
       selected={item.id === active?.id}
       picked={pickedIds.has(item.id)}
       picking={picking}
@@ -335,9 +312,8 @@ function ActivityInbox({ wide }: { wide: boolean }) {
     />
   );
   const feed = (
-    <section className="inbox-feed" aria-label={title} role="region" data-wide={wide || undefined}>
+    <section className="inbox-feed" aria-label={title} role="region" data-wide>
       <InboxTools
-        wide={wide}
         unread={first?.unread}
         waiting={first?.waiting}
         selectable={selectable}
@@ -357,6 +333,7 @@ function ActivityInbox({ wide }: { wide: boolean }) {
       <div
         className="inbox-scroll scrollbar-sleek"
         ref={scroll}
+        tabIndex={-1}
         onScroll={remember}
         aria-busy={query.isFetching}
         inert={blocked}
@@ -384,48 +361,29 @@ function ActivityInbox({ wide }: { wide: boolean }) {
             aria-label={msg("Activity")}
             className="inbox-list"
           >
+            {start > 1 && <button className="inbox-more" disabled={query.isFetching} onClick={() => append(true)}>
+              {msg("Show newer events")}
+            </button>}
             {groups.map(renderRow)}
+            {last < pages && <button className="inbox-more" disabled={query.isFetching} onClick={() => append(false)}>
+              {msg("{{count}} more events", { count: Math.min(pageSize, (first?.total ?? 0) - last * pageSize) })}
+            </button>}
           </div>
         )}
       </div>
       {first && (
         <InboxPager
-          wide={wide}
           start={start}
           last={last}
           total={first.total}
           pages={pages}
           busy={blocked || query.isFetching}
-          arrival={!wide && arrival}
-          more={() => append(false)}
-          previous={() => append(true)}
           go={go}
-          top={() => {
-            if (start > 1) resetInbox(filter);
-            else scroll.current?.scrollTo(0, 0);
-          }}
+          top={() => scroll.current?.scrollTo(0, 0)}
         />
       )}
     </section>
   );
-  if (!wide)
-    return (
-      <>
-        <header className="ws-heading inbox-heading">
-          <span className="ws-heading-title">{title}</span>
-          <Tool label={msg("Mark all read")} disabled={disableRead} run={readAll}>
-            <CheckCheck />
-          </Tool>
-          <Tool label={msg("Expand inbox")} disabled={blocked} run={expand}>
-            <Maximize2 />
-          </Tool>
-          <Tool label={msg("Close")} run={() => leaveInbox(false)}>
-            <X />
-          </Tool>
-        </header>
-        {feed}
-      </>
-    );
   return (
     <RailPage className="inbox-screen">
       <RailPageHeader
@@ -449,16 +407,7 @@ function ActivityInbox({ wide }: { wide: boolean }) {
           <CheckCheck />
           <span className="inbox-read-all">{msg("Read all events")}</span>
         </Button>
-        <Tool
-          label={msg("Collapse to sidebar")}
-          run={() => {
-            useInbox.setState({ selected: active?.id ?? "" });
-            leaveInbox(true);
-          }}
-        >
-          <PanelLeft />
-        </Tool>
-        <Tool label={msg("Close")} run={() => leaveInbox(false)}>
+        <Tool label={msg("Close")} run={() => leaveInbox()}>
           <X />
         </Tool>
       </RailPageHeader>
@@ -488,11 +437,4 @@ function ActivityInbox({ wide }: { wide: boolean }) {
       </div>
     </RailPage>
   );
-}
-
-export function SidebarActivityInbox() {
-  return <ActivityInbox wide={false} />;
-}
-export function InboxPage() {
-  return <ActivityInbox wide />;
 }

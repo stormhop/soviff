@@ -66,8 +66,8 @@ export function SkeletonCode({ label, lines = 14, className }: { label?: string;
 export function SkeletonPage() {
   return (
     <Skeleton className="flex h-full flex-1 flex-col">
-      <div className="section-header flex items-center gap-3 border-b border-border"><Bone className="h-3.5 w-24" /><Bone className="h-6 w-32" /></div>
-      <div className="flex h-10 items-center gap-4 border-b border-border px-(--rail-page-gutter)"><Bone className="h-3 w-16" /><Bone className="h-3 w-16" /><span className="flex-1" /><Bone className="h-6 w-48" /></div>
+      <div className="section-header flex items-center gap-3"><Bone className="h-3.5 w-24" /><Bone className="h-6 w-32" /></div>
+      <div className="flex h-10 items-center gap-4 px-(--rail-page-gutter)"><Bone className="h-3 w-16" /><Bone className="h-3 w-16" /><span className="flex-1" /><Bone className="h-6 w-48" /></div>
       <div className="grid gap-5 px-(--rail-page-gutter) py-4">
         {widths.map((width, index) => <span key={index} className="grid gap-2"><Bone className={cn("h-3", width)} /><Bone className="h-2.5 w-1/4 opacity-60" /></span>)}
       </div>

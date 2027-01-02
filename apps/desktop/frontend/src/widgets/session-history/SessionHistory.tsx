@@ -61,16 +61,19 @@ import { needsRestore, SessionHistoryRow, type WorktreeStatus } from "./SessionH
 import {
   groupSessions,
   mergeSessions,
+  splitHistoryRows,
   type AgentSession,
   type ChatHit,
+  type Group,
   type Row,
 } from "./session-library";
 import type { ScanStatus } from "./SessionScanStrip";
 import { SessionOptions, useSessionView } from "./SessionViewOptions";
 import "./session-history.css";
 
+type HistoryDisplayRow = Row | Group;
 const displayRowKey = (row: { key: string }) => row.key;
-const estimateRowHeight = (row: { kind: string }) => row.kind === "group" ? 28 : 45;
+const estimateRowHeight = (row: HistoryDisplayRow) => row.kind === "group" ? (row.section ? 38 : 28) : 45;
 const validResumeId = (id: string) => /^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/.test(id);
 
 export function resumeCommand(s: Pick<AgentSession, "agent" | "id">) {
@@ -204,10 +207,39 @@ export function SessionHistory({ ws }: { ws: string }) {
         a.key.localeCompare(b.key),
     );
   }, [rows, view, query, area, projects, space?.id]);
-  const display = useMemo(
-    () => groupSessions(filtered, view, projects, workspaces, agentChoices, collapsed, query),
-    [language, filtered, projects, view, agentChoices, collapsed, query, workspaces],
-  );
+  const display = useMemo<HistoryDisplayRow[]>(() => {
+    const partitions = splitHistoryRows(filtered, openPaneByChatId);
+    const groups = [
+      { id: "open" as const, label: msg("Open conversations"), items: partitions.open },
+      { id: "closed" as const, label: msg("Closed conversations"), items: partitions.closed },
+    ];
+    const result: HistoryDisplayRow[] = [];
+    for (const section of groups) {
+      if (!section.items.length) continue;
+      const key = "session-state:" + section.id;
+      result.push({
+        kind: "group",
+        key,
+        label: section.label,
+        count: section.items.length,
+        first: section.items[0],
+        section: section.id,
+      });
+      if (!collapsed.has(key))
+        result.push(...groupSessions(
+          section.items,
+          view,
+          projects,
+          workspaces,
+          agentChoices,
+          collapsed,
+          query,
+          undefined,
+          key + ":",
+        ));
+    }
+    return result;
+  }, [language, filtered, projects, view, agentChoices, collapsed, query, workspaces, openPaneByChatId]);
 
   async function openChat(
     id: string,
@@ -712,6 +744,7 @@ export function SessionHistory({ ws }: { ws: string }) {
                 key={row.key}
                 type="button"
                 data-history-group=""
+                data-history-section={row.section || undefined}
                 className="history-group"
                 aria-expanded={!collapsed.has(row.key)}
                 onClick={() =>
@@ -723,11 +756,11 @@ export function SessionHistory({ ws }: { ws: string }) {
                 }
               >
                 <ChevronRight data-open={!collapsed.has(row.key) || undefined} />
-                {(view.group === "project" || view.group === "workspace") && projects[row.first.projectId] && (
+                {!row.section && (view.group === "project" || view.group === "workspace") && projects[row.first.projectId] && (
                   <ProjectBadge project={projects[row.first.projectId]} className="size-4" />
                 )}
                 <span className="truncate">{row.label}</span>
-                {row.workspace && <WorkspaceKind workspace={row.workspace} />}
+                {!row.section && row.workspace && <WorkspaceKind workspace={row.workspace} />}
                 <span className="grow" />
                 <small>{row.count}</small>
               </button>

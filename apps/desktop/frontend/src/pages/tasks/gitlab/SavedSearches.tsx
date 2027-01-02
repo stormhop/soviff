@@ -87,7 +87,7 @@ export function SavedSearches({
           </div>
         )}
         <form
-          className="grid gap-2 border-t p-3"
+          className="grid gap-2 p-3"
           onSubmit={(event) => {
             event.preventDefault();
             if (title)

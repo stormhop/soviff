@@ -128,8 +128,6 @@
   margin-bottom: 2px;
   font-size: var(--text-2xs);
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--muted-foreground);
 }
 .review-note textarea {
@@ -140,9 +138,9 @@
   overflow-y: auto;
   overscroll-behavior: none;
   resize: none;
-  border: 1px solid color-mix(in srgb, var(--foreground) 12%, var(--border));
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: var(--background);
+  background: var(--control-fill);
   color: var(--foreground);
   font: inherit;
   outline: none;
@@ -176,8 +174,8 @@
 .diff-note-actions {
   display: flex;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--card);
+  border: 1px solid transparent;
+  background: var(--control-fill);
   color: var(--muted-foreground);
 }
 .diff-note-actions button {
@@ -219,10 +217,11 @@
   gap: 4px;
   height: 24px;
   padding-inline: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-row);
   color: var(--muted-foreground);
   font-size: var(--text-xs);
+  background: var(--control-fill);
 }
 .combined-pref[aria-pressed="true"] {
   background: var(--accent);
@@ -260,10 +259,10 @@
   pointer-events: auto;
   font-family: var(--app-font-family);
   font-size: var(--text-xs);
-  background: var(--card);
+  background: var(--control-fill);
   color: var(--foreground);
   padding: 2px 6px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-row);
 }
 

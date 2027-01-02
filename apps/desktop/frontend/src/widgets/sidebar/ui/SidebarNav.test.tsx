@@ -1,26 +1,26 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { TooltipProvider } from "../../../shared/ui/tooltip";
 import { ShellTitlebar } from "../../app-shell/ui/ShellChrome";
+import { RailPageHeader } from "../../../pages/rail-page/RailPage";
 import { accountsKey, jiraKey, reportAccount, useAccountHealth } from "../../../features/spaces/connections";
-import { SidebarFooter, SidebarNav } from "./SidebarNav";
+import { SidebarNav } from "./SidebarNav";
 
-const toggleActivity = vi.fn();
 const titlebar = () => render(<TooltipProvider><ShellTitlebar /></TooltipProvider>);
-const footer = (unread = 0, waiting = 0) =>
-  render(<TooltipProvider><SidebarFooter unread={unread} waiting={waiting} activityOpen={false} toggleActivity={toggleActivity} /></TooltipProvider>);
-const nav = (accounts: Record<string, string>, pausedAccounts?: Record<string, string>) => {
+const nav = (accounts: Record<string, string>, pausedAccounts?: Record<string, string>, unread = 0, waiting = 0) => {
   const { settings } = useSettingsStore.getState();
   useSettingsStore.setState({ settings: { ...settings, spaces: [{ id: "work", name: "Work", color: "blue", icon: "briefcase", accounts, pausedAccounts }] } });
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   client.setQueryData(accountsKey, { accounts: [{ id: "lab", provider: "GitLab", host: "gitlab.work.test", login: "me" }] });
   client.setQueryData(jiraKey, { connected: true, sites: [{ id: "site", siteUrl: "https://jira.work.test", email: "", displayName: "jira" }] });
-  return render(<QueryClientProvider client={client}><SidebarNav /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><TooltipProvider><SidebarNav waiting={waiting} summary={{
+    unread, waiting: [], services: { work: { GitLab: 3, GitHub: 101 }, other: { GitLab: 77 } },
+  }} /></TooltipProvider></QueryClientProvider>);
 };
 const labels = () => screen.getAllByRole("button").map((item) => item.getAttribute("aria-label"));
 
@@ -35,20 +35,22 @@ describe("Sidebar navigation", () => {
 
   it("shows the same title bar on workspaces and tasks", () => {
     titlebar();
-    expect(labels()).toEqual(["Toggle sidebar", "Go back", "Go forward"]);
+    expect(labels()).toEqual(["Toggle sidebar"]);
     cleanup();
     useRouterStore.setState({ route: { screen: "tasks" } });
     titlebar();
-    expect(labels()).toEqual(["Toggle sidebar", "Go back", "Go forward"]);
+    expect(labels()).toEqual(["Toggle sidebar"]);
   });
 
-  it("keeps a way back from tasks when the sidebar is hidden", () => {
+  it("keeps history on the section when the sidebar is hidden", () => {
     useWorkspaceStore.setState({ sidebarOpen: false });
     titlebar();
     expect(labels()).toEqual(["Toggle sidebar"]);
     cleanup();
     useRouterStore.setState({ route: { screen: "tasks" } });
     titlebar();
+    expect(labels()).toEqual(["Toggle sidebar"]);
+    render(<TooltipProvider><RailPageHeader title="Jira">{null}</RailPageHeader></TooltipProvider>);
     expect(labels()).toEqual(["Toggle sidebar", "Go back", "Go forward"]);
   });
 
@@ -69,9 +71,11 @@ describe("Sidebar navigation", () => {
 
   it("lists the services of the space with their servers", () => {
     nav({ GitLab: "lab", GitHub: "cli" });
-    expect(labels()).toEqual(["GitLab", "GitHub"]);
-    expect(screen.getByRole("button", { name: "GitLab" }).textContent).toContain("gitlab.work.test");
-    expect(screen.getByRole("button", { name: "GitHub" }).textContent).toContain("github.com");
+    expect(labels()).toEqual(["Activity inbox", "GitLab", "GitHub", "Settings"]);
+    expect(screen.getByRole("button", { name: "GitLab" }).textContent).toBe("3");
+    expect(screen.getByRole("button", { name: "GitHub" }).textContent).toBe("99+");
+    expect(screen.getByRole("button", { name: "GitLab" }).getAttribute("aria-description")).toContain("gitlab.work.test");
+    expect(screen.getByRole("button", { name: "GitHub" }).getAttribute("aria-description")).toContain("github.com");
   });
 
   it("offers to connect services in a space without them", () => {
@@ -92,12 +96,12 @@ describe("Sidebar navigation", () => {
     expect(screen.queryByRole("img", { name: "Token rejected" })).toBeNull();
   });
 
-  it("hides services that are off and does not ask to connect them", () => {
+  it("offers the space settings when all services are off", () => {
     nav({ Jira: "site" }, { GitLab: "lab" });
-    expect(labels()).toEqual(["Jira"]);
+    expect(labels()).toEqual(["Activity inbox", "Jira", "Settings"]);
     cleanup();
     nav({}, { Jira: "site", GitLab: "lab" });
-    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(labels()).toEqual(["Activity inbox", "Connect Jira, GitLab or GitHub…", "Settings"]);
   });
 
   it("ignores a cached error that is older than the new token", () => {
@@ -111,19 +115,32 @@ describe("Sidebar navigation", () => {
     expect(useAccountHealth.getState().rejected["GitLab:lab"]).toBe(true);
   });
 
-  it("keeps both waiting chats and unread events visible", () => {
-    footer(2, 1);
-    expect(screen.getByRole("button", { name: "1 needs you" }).textContent).toBe("1");
-    expect(screen.getByRole("button", { name: "Unread: 2" }).textContent).toBe("2");
-    fireEvent.click(screen.getByRole("button", { name: "Activity inbox" }));
-    expect(toggleActivity).toHaveBeenCalledOnce();
+  it("prioritizes waiting chats and opens the inbox without replacing the sidebar", async () => {
+    useRouterStore.getState().navigate({ screen: "workspaces", workspaceId: "w-1" });
+    nav({ Jira: "site" }, undefined, 2, 1);
+    const inbox = screen.getByRole("button", { name: "Activity inbox" });
+    expect(inbox.textContent).toBe("1");
+    expect(inbox.querySelector("[data-waiting]")).toBeTruthy();
+    fireEvent.click(inbox);
+    expect(useRouterStore.getState().route.screen).toBe("inbox");
+    expect(inbox.getAttribute("aria-current")).toBe("page");
+    await act(async () => {
+      const changed = new Promise<void>(resolve => window.addEventListener("hashchange", () => resolve(), { once: true }));
+      fireEvent.click(inbox);
+      await changed;
+      useRouterStore.getState().syncFromLocation();
+    });
+    expect(useRouterStore.getState().route.screen).toBe("workspaces");
     cleanup();
-    footer(120, 0);
-    expect(screen.getByRole("button", { name: "Unread: 120" }).textContent).toBe("99+");
+    nav({}, undefined, 120);
+    const unread = screen.getByRole("button", { name: "Activity inbox" });
+    expect(unread.textContent).toBe("99+");
+    expect(unread.getAttribute("aria-description")).toBe("Unread: 120");
+    expect(unread.querySelector("[data-waiting]")).toBeNull();
   });
 
-  it("labels settings at the bottom of the sidebar", () => {
-    footer();
-    expect(screen.getByRole("button", { name: "Settings" }).textContent).toContain("Settings");
+  it("keeps settings last when every service is connected", () => {
+    nav({ Jira: "site", GitLab: "lab", GitHub: "cli" });
+    expect(labels()).toEqual(["Activity inbox", "Jira", "GitLab", "GitHub", "Settings"]);
   });
 });

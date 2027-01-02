@@ -68,7 +68,7 @@ export function WorkspaceEmojiPicker({ emoji, onChange, disabled }: {
           </Suspense>
         </div>
         {emoji && (
-          <div className="border-t border-border p-1">
+          <div className="p-1">
             <Button type="button" variant="ghost-muted" size="sm" className="w-full text-ui" onClick={() => choose("")}>
               <X />{msg("Remove emoji")}
             </Button>

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Space, Thread } from "../../../entities/session/model/generated";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
-import { collectSpaceChats, visibleSpaces, type SpaceChat } from "./space-chats";
+import { collectSpaceChats } from "./space-chats";
 
 const space = (id: string): Space => ({ id, name: id, icon: "code", color: "blue" });
 const thread = (id: string, workspaceId: string, status: string, extra: Partial<Thread> = {}) =>
@@ -36,19 +36,4 @@ test("groups chats by space and puts the ones that need you first", () => {
   ]);
   expect(chats.get("work")?.[0].question).toBe("Which option?");
   expect(chats.get("study")?.map((chat) => chat.state)).toEqual(["unread"]);
-});
-
-test("the other spaces keep their order, and those that do not fit are hidden", () => {
-  const spaces = ["a", "b", "c", "d", "e", "f"].map(space);
-  const chats = (ids: string, state = "working") => new Map([...ids].map((id) => [id, [{ thread: thread(id, id, "running"), state }] as SpaceChat[]]));
-  const ids = (active: string, slots: number, busy = chats("abcdef")) => {
-    const { shown, hidden } = visibleSpaces(spaces, active, busy, slots);
-    return [shown, hidden].map((list) => list.map((item) => item.id).join(""));
-  };
-  expect(ids("b", 5)).toEqual(["acdef", ""]);
-  expect(ids("b", 4)).toEqual(["acd", "ef"]);
-  expect(ids("f", 4)).toEqual(["abc", "de"]);
-  expect(ids("a", 1)).toEqual(["", "bcdef"]);
-  expect(ids("a", 4, chats("adf"))).toEqual(["df", ""]);
-  expect(ids("a", 4, chats("bcd", "idle"))).toEqual(["", ""]);
 });

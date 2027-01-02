@@ -4,14 +4,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const iconPath = join(root, 'apps', 'desktop', 'packaging', 'icon.svg');
 const assetsDir = join(root, 'apps', 'web', 'src', 'assets');
 const publicDir = join(root, 'apps', 'web', 'public');
 
 mkdirSync(assetsDir, { recursive: true });
 mkdirSync(publicDir, { recursive: true });
 
-const iconSvg = readFileSync(iconPath);
+const iconSvg = readFileSync(join(assetsDir, 'site-logo.svg'));
 
 await sharp(iconSvg).resize(128, 128).png().toFile(join(assetsDir, 'logo.png'));
 await sharp(iconSvg).resize(32, 32).png().toFile(join(publicDir, 'favicon-32.png'));

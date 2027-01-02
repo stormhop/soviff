@@ -104,7 +104,7 @@ export function EditWorkspaceDetails({ workspace, close }: { workspace: Workspac
           {links.length > 0 && (
             <fieldset className="min-w-0">
               <legend className="mb-1.5 font-medium">{msg("Linked work")}</legend>
-              <ul className="divide-y divide-border">
+              <ul>
                 {links.map((link) => {
                   const Icon = /review|pull|merge|^(pr|mr)$/i.test(link.type) ? GitPullRequest : CircleDot;
                   const reference = link.identifier || (link.number ? "#" + link.number : link.provider);

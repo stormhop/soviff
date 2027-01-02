@@ -84,6 +84,12 @@ async function smoke() {
     await button("Files").click();
     await button("README.md").waitFor();
     assert.equal(await side.locator(".rs-files .rs-scroll").evaluate(el => getComputedStyle(el).isolation), "isolate");
+    const fileSheet = side.locator(".rs-panels .rs-files");
+    const fileSheetStyle = await fileSheet.evaluate(el => {
+      const style = getComputedStyle(el);
+      return [style.borderRadius, style.backgroundColor, style.boxShadow];
+    });
+    assert.deepEqual(fileSheetStyle, ["0px", "rgba(0, 0, 0, 0)", "none"], "files lie on the window frame");
     const provider = (await post("settings/get", {})).provider;
     const defaultProvider = provider === "antigravity" ? "Antigravity" : provider || "Unknown agent";
     await page.locator('.workspace-tab[data-kind="agent-session"][data-active="true"]').getByRole("img", {name: defaultProvider, exact: true}).waitFor();
@@ -194,6 +200,21 @@ async function smoke() {
     await button("Stage Files").click();
     const commitMessage = "Add notes\n\nInclude the notebook guide.";
     await side.getByRole("textbox", { name: "Commit message", exact: true }).fill(commitMessage);
+    const commitStyle = await side.locator(".scm-composer textarea").evaluate(el => {
+      const style = getComputedStyle(el);
+      return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth, style.borderRadius];
+    });
+    assert.deepEqual(commitStyle, ["0px", "0px", "0px", "0px", "0px"]);
+    const commitBlock = await side.locator(".scm-composer").evaluate(el => {
+      const surface = (node) => getComputedStyle(node).backgroundColor;
+      const probe = document.createElement("i");
+      probe.style.background = "var(--workspace-body)";
+      el.append(probe);
+      const body = surface(probe);
+      probe.remove();
+      return [getComputedStyle(el).borderRadius, surface(el) === body, surface(el.querySelector("textarea"))];
+    });
+    assert.deepEqual(commitBlock, ["12px", true, "rgba(0, 0, 0, 0)"], "the commit block is a single sheet");
     await button("Commit").click();
     await button("Push").click();
     const remoteHead = () => execFileSync("git", ["--git-dir", remote, "rev-parse", "main"], { encoding: "utf8" }).trim();

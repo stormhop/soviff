@@ -1,7 +1,6 @@
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { MessageSquare, Plus, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { chatDisplayTitle } from "../../../entities/provider/model/types";
 import { chatStatus } from "../../../entities/session/model/chat-status";
 import { isProjectless, openProjectless } from "../../../entities/session/model/projectless";
@@ -9,15 +8,25 @@ import type { Thread } from "../../../entities/session/model/types";
 import { api } from "../../../shared/api/client";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
-import { underlyingRoute, useRouterStore } from "../../../shared/router/hash-router";
-import { Hint } from "../../../shared/ui/Hint";
-import { SkeletonRows } from "../../../shared/ui/skeleton";
-import { ProjectlessCreate } from "./ProjectlessCreate";
 import { ProjectlessActions } from "./ProjectlessActions";
-import { sidebarState, SidebarStatus } from "./SidebarStatus";
+import { AgentIcon } from "../../../shared/ui/agent-icon";
+import { SkeletonRows } from "../../../shared/ui/skeleton";
 import "./projectless-history.css";
+import { sidebarState, SidebarStatus } from "./SidebarStatus";
+
 
 type Hit = { id: string; evidence?: string };
+export type ProjectlessSidebarItem = { chat: Thread; header: string; date: Date; evidence?: string };
+export type ProjectlessSidebarData = {
+  search: string | undefined;
+  setSearch: (value: string | undefined) => void;
+  term: string;
+  searching: boolean;
+  error: boolean;
+  items: ProjectlessSidebarItem[];
+  count: number;
+  retry: () => void;
+};
 
 function excerpt(text: string, query: string) {
   const word = query.split(/\s+/)[0];
@@ -33,126 +42,15 @@ function excerpt(text: string, query: string) {
   );
 }
 
-function ChatList({
-  chats,
-  selected,
-  now,
-  term,
-  hits,
-}: {
-  chats: Thread[];
-  selected?: string;
-  now: number;
-  term: string;
-  hits: Map<string, string | undefined>;
-}) {
+export function useProjectlessSidebarData(threads: Record<string, Thread>, now: number): ProjectlessSidebarData {
   const language = useLanguage();
-  const scroll = useRef<HTMLDivElement>(null);
-  const { rows, clock, dates, yesterday } = useMemo(() => {
-    const today = new Date(now);
-    today.setHours(0, 0, 0, 0);
-    const yesterday = new Date(today);
-    yesterday.setDate(today.getDate() - 1);
-    const week = new Date(today);
-    week.setDate(today.getDate() - 6);
-    const months = new Intl.DateTimeFormat(language, { month: "long", year: "numeric" });
-    const clock = new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", hour12: false });
-    const dates = new Intl.DateTimeFormat(language, { day: "numeric", month: "short" });
-    let prior = "";
-    const rows = chats.map((chat) => {
-      const date = new Date(chat.updatedAt);
-      const group =
-        date >= today
-          ? msg("Today")
-          : date >= yesterday
-            ? msg("Yesterday")
-            : date >= week
-              ? msg("Last 7 days")
-              : months.format(date);
-      const header = prior === group ? "" : group;
-      prior = group;
-      return { chat, date, header };
-    });
-    return { rows, clock, dates, yesterday };
-  }, [chats, now, language]);
-  const large = rows.length > 40;
-  const list = useVirtualizer({
-    enabled: large,
-    count: rows.length,
-    getScrollElement: () => scroll.current,
-    getItemKey: (index) => rows[index].chat.id,
-    estimateSize: (index) => (rows[index].header ? 28 : 0) + (term && hits.get(rows[index].chat.id) ? 49 : 35),
-    overscan: 6,
-  });
-  const selectedIndex = selected ? chats.findIndex((chat) => chat.id === selected) : -1;
-  const revealed = useRef<string | undefined>(undefined);
-  useLayoutEffect(() => {
-    if (selectedIndex < 0 || !scroll.current) {
-      revealed.current = undefined;
-      return;
-    }
-    if (revealed.current === selected) return;
-    revealed.current = selected;
-    if (large) list.scrollToIndex(selectedIndex, { align: "auto" });
-    else scroll.current.querySelector("[data-current]")?.scrollIntoView?.({ block: "nearest" });
-  }, [selectedIndex, selected, large, list]);
-  const render = ({ chat, header, date }: (typeof rows)[number]) => {
-    const current = selected === chat.id;
-    const status = sidebarState(chatStatus(chat), chat.unread);
-    const evidence = term && hits.get(chat.id);
-    return (
-      <>
-        {header && <h3>{header}</h3>}
-        <div className="projectless-row" data-current={current || undefined}>
-          <button type="button" aria-current={current ? "page" : undefined} onClick={() => openProjectless(chat.id)}>
-            <span className="ws-status-slot">{status === "idle" ? <MessageSquare size={13} /> : <SidebarStatus state={status} />}</span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{chatDisplayTitle(chat.title)}</span>
-              {evidence && <small className="block truncate">{excerpt(evidence, term)}</small>}
-            </span>
-            <time dateTime={chat.updatedAt}>{date >= yesterday ? clock.format(date) : dates.format(date)}</time>
-          </button>
-          <ProjectlessActions thread={chat} />
-        </div>
-      </>
-    );
-  };
-  return (
-    <div className="projectless-list scrollbar-sleek" ref={scroll}>
-      {large ? (
-        <div className="relative" style={{ height: list.getTotalSize() }}>
-          {list.getVirtualItems().map((item) => (
-            <div
-              key={item.key}
-              data-index={item.index}
-              ref={list.measureElement}
-              className="projectless-entry absolute inset-x-0 top-0"
-              style={{ transform: "translateY(" + item.start + "px)" }}
-            >
-              {render(rows[item.index])}
-            </div>
-          ))}
-        </div>
-      ) : (
-        rows.map((row) => <div className="projectless-entry" key={row.chat.id}>{render(row)}</div>)
-      )}
-    </div>
-  );
-}
-
-export function ProjectlessHistory({ threads, now }: { threads: Record<string, Thread>; now: number }) {
-  const route = useRouterStore(underlyingRoute);
-  const selected = route.screen === "projectless" ? route.threadId || "" : undefined;
   const [search, setSearch] = useState<string>();
   const [query, setQuery] = useState("");
+  const term = search?.trim() || "";
   const chats = useMemo(
-    () =>
-      Object.values(threads)
-        .filter(isProjectless)
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)),
+    () => Object.values(threads).filter(isProjectless).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)),
     [threads],
   );
-  const term = search?.trim() || "";
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(term), term ? 180 : 0);
     return () => clearTimeout(timer);
@@ -161,77 +59,98 @@ export function ProjectlessHistory({ threads, now }: { threads: Record<string, T
     queryKey: ["projectless-search", query, chats[0]?.updatedAt, chats.length],
     queryFn: ({ signal }) => api<Hit[]>("sessions/search", { action: "projectless", query }, signal),
     enabled: !!query && query === term,
-    placeholderData: (previous, last) => (last?.queryKey[1] === query ? previous : undefined),
+    placeholderData: (previous, last) => last?.queryKey[1] === query ? previous : undefined,
     gcTime: 0,
     retry: false,
   });
-  const hits = useMemo(() => new Map(results.data?.map((hit) => [hit.id, hit.evidence])), [results.data]);
+  const hits = useMemo(() => new Map(results.data?.map(hit => [hit.id, hit.evidence])), [results.data]);
   const visible = useMemo(() => (term ? chats.filter((chat) => hits.has(chat.id)) : chats), [term, chats, hits]);
-  const searching = !!term && (query !== term || results.isPending);
-  const heading = msg("Without a project");
+  const items = useMemo(() => {
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    const week = new Date(today);
+    week.setDate(today.getDate() - 6);
+    const months = new Intl.DateTimeFormat(language, { month: "long", year: "numeric" });
+    let prior = "";
+    return visible.map((chat) => {
+      const date = new Date(chat.updatedAt);
+      const header = date >= today ? msg("Today") : date >= yesterday ? msg("Yesterday") : date >= week ? msg("Last 7 days") : months.format(date);
+      const next = prior === header ? "" : header;
+      prior = header;
+      return { chat, date, header: next, evidence: term ? hits.get(chat.id) : undefined };
+    });
+  }, [visible, now, language, term, hits]);
+  return {
+    search, setSearch, term, items, count: chats.length,
+    searching: !!term && (query !== term || results.isPending),
+    error: !!term && results.isError,
+    retry: () => void results.refetch(),
+  };
+}
+
+export function ProjectlessSearch({ data }: { data: ProjectlessSidebarData }) {
+  const close = () => data.setSearch(undefined);
   return (
-    <section
-      className="projectless"
-      aria-label={heading}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && search !== undefined && !e.defaultPrevented && !e.nativeEvent.isComposing) {
-          setSearch(undefined);
-          e.stopPropagation();
-        }
-      }}
-    >
-      <header className="ws-heading">
-        <h2 className="ws-heading-title">
-          {heading}
-        </h2>
-        {(chats.length > 0 || search !== undefined) && <Hint label={msg("Search chats")}>
-          <button
-            type="button"
-            aria-label={msg("Search chats")}
-            aria-pressed={search !== undefined}
-            onClick={() => setSearch(search === undefined ? "" : undefined)}
-          >
-            <Search size={14} />
-          </button>
-        </Hint>}
-        <ProjectlessCreate side="right" onStart={() => setSearch(undefined)}>
-          <button type="button" aria-label={msg("New chat without a project")}>
-            <Plus size={16} />
-          </button>
-        </ProjectlessCreate>
-      </header>
-      {search !== undefined && (
-            <div className="ws-filter-summary ws-list-search">
-              <Search size={13} />
-              <input
-                autoFocus
-                aria-label={msg("Search chats")}
-                placeholder={msg("Search chats")}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing) return;
-                  if (e.key === "Enter" && !searching && visible[0]) openProjectless(visible[0].id);
-                }}
-              />
-              <button type="button" aria-label={msg("Close search")} onClick={() => setSearch(undefined)}>
-                <X size={13} />
-              </button>
-            </div>
-          )}
-          {searching ? (
-            <SkeletonRows rows={2} icon />
-          ) : term && results.isError ? (
-            <button type="button" className="ws-nav-row" onClick={() => void results.refetch()}>
-              {msg("Retry")}
-            </button>
-          ) : term && !visible.length ? (
-            <p className="ws-space-empty">{msg("No results")}</p>
-          ) : !chats.length ? (
-            <p className="ws-space-empty">{msg("No chats without a project yet")}</p>
-          ) : (
-            <ChatList key={term} chats={visible} selected={selected} now={now} term={term} hits={hits} />
-          )}
-    </section>
+    <div className="ws-filter-summary ws-list-search">
+      <Search size={13} />
+      <input
+        autoFocus
+        aria-label={msg("Search chats")}
+        placeholder={msg("Search chats")}
+        value={data.search}
+        onChange={event => data.setSearch(event.target.value)}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            close();
+          } else if (event.key === "Enter" && !data.searching && data.items[0]) {
+            openProjectless(data.items[0].chat.id);
+          }
+        }}
+      />
+      <button type="button" aria-label={msg("Close search")} onClick={close}><X size={13} /></button>
+    </div>
+  );
+}
+
+export function ProjectlessEmpty({ data }: { data: ProjectlessSidebarData }) {
+  if (data.searching) return <SkeletonRows rows={2} icon />;
+  if (data.error) return <button className="ws-list-more" onClick={data.retry}>{msg("Retry")}</button>;
+  return <p className="ws-list-empty">{msg(data.term ? "No results" : "No chats without a project yet")}</p>;
+}
+
+export function ProjectlessSidebarRow({ item, selected, now, term }: {
+  item: ProjectlessSidebarItem;
+  selected: boolean;
+  now: number;
+  term: string;
+}) {
+  const { chat, date, header, evidence } = item;
+  const status = sidebarState(chatStatus(chat), chat.unread);
+  const yesterday = new Date(now);
+  yesterday.setHours(0, 0, 0, 0);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const language = useLanguage();
+  const clock = useMemo(() => new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", hour12: false }), [language]);
+  const dates = useMemo(() => new Intl.DateTimeFormat(language, { day: "numeric", month: "short" }), [language]);
+  return (
+    <>
+      {header && <h3 className="projectless-date">{header}</h3>}
+      <div className="projectless-row" data-current={selected || undefined}>
+        <button type="button" aria-current={selected ? "page" : undefined} onClick={() => openProjectless(chat.id)}>
+          <AgentIcon agent={chat.provider} className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{chatDisplayTitle(chat.title)}</span>
+            {evidence && <small className="block truncate">{excerpt(evidence, term)}</small>}
+          </span>
+          {status === "idle" ? <time dateTime={chat.updatedAt}>{date >= yesterday ? clock.format(date) : dates.format(date)}</time> :
+            <span className="ws-chat-trailing"><SidebarStatus state={status} /></span>}
+        </button>
+        <ProjectlessActions thread={chat} />
+      </div>
+    </>
   );
 }

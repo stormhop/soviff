@@ -257,6 +257,14 @@ if(command==="acp --login"){
     assert.equal(await statusBar.getByText(/CPU|0 working/).count(), 0);
     const positions = await Promise.all([awake, resourceManager, ports].map((item) => item.boundingBox()));
     assert.ok(positions[0].x < positions[1].x && positions[1].x < positions[2].x);
+    const footer = await statusBar.boundingBox();
+    assert.equal(footer.height, 32);
+    assert.equal(footer.y + footer.height, page.viewportSize().height);
+    assert.equal(await statusBar.evaluate(el => getComputedStyle(el).borderTopWidth), "0px");
+    for (const button of positions) {
+      assert.equal(button.height, 24);
+      assert.equal(button.y, footer.y + 4);
+    }
     await resourceManager.hover();
     await page.getByRole("tooltip").getByText(/CPU/).waitFor();
     await resourceManager.press("Enter");
@@ -856,7 +864,7 @@ if(command==="acp --login"){
     await activity.getByText("Working", { exact: true }).waitFor();
     assert.equal(await activity.getByText("1", { exact: true }).count(), 2);
     await activity.click();
-    await activityPage.locator(".ws-heading-title", { hasText: "Activity inbox" }).waitFor();
+    await activityPage.locator(".inbox-screen .section-header", { hasText: "Activity inbox" }).waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

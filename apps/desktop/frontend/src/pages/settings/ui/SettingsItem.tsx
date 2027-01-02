@@ -6,8 +6,8 @@ const dots = { connected: "bg-status-success", attention: "bg-status-warning", e
 
 export type StatusTone = keyof typeof dots;
 
-export const settingsSubrow = "flex items-center gap-3 border-t border-border/40 py-2 first:border-t-0";
-export const settingsCommand = "flex items-center gap-2 border-t border-border/40 py-2 font-mono text-xs";
+export const settingsSubrow = "flex items-center gap-3 py-2 first:border-t-0";
+export const settingsCommand = "flex items-center gap-2 py-2 font-mono text-xs";
 
 export function SettingsStatus({ tone, className, children }: { tone: StatusTone; className?: string; children: ReactNode }) {
   return (

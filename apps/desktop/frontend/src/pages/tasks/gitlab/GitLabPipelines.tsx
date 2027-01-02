@@ -108,7 +108,7 @@ function JobLog({
         {job.webUrl ? (
           <button
             type="button"
-            className="text-xs text-primary hover:text-primary/80"
+            className="text-xs text-primary hover:text-foreground"
             aria-label={reviewWords(request.provider).openJob}
             onClick={() => void browse(job.webUrl)}
           >

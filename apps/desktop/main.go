@@ -191,6 +191,14 @@ func main() {
 	for _, event := range []events.WindowEventType{events.Common.WindowRuntimeReady, events.Common.WindowFullscreen, events.Common.WindowUnFullscreen} {
 		window.OnWindowEvent(event, syncFullscreen)
 	}
+	if customFrame {
+		syncMaximized := func(*application.WindowEvent) {
+			window.ExecJS(fmt.Sprintf("document.documentElement.dataset.maximized = '%t'", window.IsMaximised()))
+		}
+		for _, event := range []events.WindowEventType{events.Common.WindowRuntimeReady, events.Common.WindowMaximise, events.Common.WindowUnMaximise} {
+			window.OnWindowEvent(event, syncMaximized)
+		}
+	}
 	memory := &webMemory{}
 	window.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { memory.blur(time.Now()) })
 	window.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {

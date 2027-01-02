@@ -179,7 +179,7 @@ function CommitMessageTextarea({
   return (
     <textarea
       ref={ref}
-      className="w-full resize-none appearance-none rounded-md border border-input bg-card px-2 py-1.5 pr-8 text-xs text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+      className="w-full resize-none appearance-none rounded-md bg-control px-2 py-1.5 pr-8 text-xs text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
       placeholder={placeholder}
       disabled={disabled}
       aria-label={ariaLabel}
@@ -2202,7 +2202,7 @@ export function SourceControl({
                 onApply={selectCommitTemplate}
               />
             )}
-            <div className="scm-primary-split flex min-w-0 flex-1 items-stretch">
+            <div className="scm-primary-split flex min-w-0 flex-1 items-stretch" data-accent={(primary !== "Stage Files" && !disabledPrimary) || undefined}>
               <Hint label={disabledPrimaryReason}>
                 <span className="flex min-w-0 flex-1">
                   <Button
@@ -2226,7 +2226,7 @@ export function SourceControl({
                   <Button
                     variant="default"
                     size="xs"
-                    className="shrink-0 rounded-l-none border-l border-border px-1.5"
+                    className="shrink-0 rounded-l-none px-1.5"
                     aria-label={translate("More Git actions")}
                     disabled={!!busy}
                   >

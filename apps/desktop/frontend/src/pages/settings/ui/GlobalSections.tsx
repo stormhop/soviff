@@ -328,6 +328,11 @@ export function GlobalSections({
     case "appearance":
       return (
         <>
+          <SettingsGroup title={msg("Interface")}>
+            {row("uiFontSize", {
+              number: { min: 10, max: 14, unit: "px" },
+            })}
+          </SettingsGroup>
           <ThemeChoices />
           <SettingsGroup title={msg("Status bar")} id="status-bar" action={<span className="text-xs text-muted-foreground">{msg("Sample")}</span>}>
             <StatusPreview />
@@ -422,6 +427,9 @@ export function GlobalSections({
         <>
           <ChatPreview />
           <SettingsGroup title={msg("Appearance")}>
+            {row("chatFontSize", {
+              number: { min: 10, max: 18, unit: "px" },
+            })}
             {row("chatWidth", {
               options: [
                 ["comfortable", "Comfortable"],

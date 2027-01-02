@@ -341,7 +341,6 @@ export function AntigravityAccounts({
     >
       <div
         id={auth.isError || (state && !googleMethod) ? "antigravity-rate-limits" : undefined}
-        className="divide-y divide-border"
       >
         {auth.isPending && (
           <p role="status" className="loading-cue py-2 text-sm text-muted-foreground">
@@ -500,7 +499,7 @@ export function AntigravityAccounts({
           </SettingRow>
         )}
         {state && googleMethod && (
-          <div className="divide-y divide-border">
+          <div>
             <div className="flex flex-wrap items-center justify-between gap-3 py-2">
               <h3
                 id="antigravity-rate-limits"
@@ -596,7 +595,7 @@ export function AntigravityAccounts({
         {error && (
           <p
             role="alert"
-            className="border-t border-border py-2 text-sm text-destructive"
+            className="py-2 text-sm text-destructive"
           >
             {error}
           </p>

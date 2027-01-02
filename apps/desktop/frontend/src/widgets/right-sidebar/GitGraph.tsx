@@ -183,7 +183,7 @@ const GitGraphRow = memo(function GitGraphRow({
                 </span>
               )}
               {refs.length > 1 && (
-                <span className="inline-flex h-[18px] shrink-0 items-center rounded border border-border bg-muted px-1 font-mono text-2xs leading-none text-muted-foreground">
+                <span className="inline-flex h-[18px] shrink-0 items-center rounded bg-control px-1 font-mono text-2xs leading-none text-muted-foreground">
                   +{refs.length - 1}
                 </span>
               )}

@@ -31,9 +31,3 @@ export function collectSpaceChats({ threads, workspaces, projects, spaces, openC
     chats.sort((a, b) => statusPriority(b.state) - statusPriority(a.state) || b.thread.updatedAt.localeCompare(a.thread.updatedAt));
   return result;
 }
-
-export function visibleSpaces(spaces: Space[], activeId: string, chats: ReadonlyMap<string, SpaceChat[]>, slots: number) {
-  const others = spaces.filter((space) => space.id !== activeId && chats.get(space.id)?.some((chat) => chat.state !== "idle"));
-  const shown = others.length <= slots ? others : others.slice(0, Math.max(0, slots - 1));
-  return { shown, hidden: others.slice(shown.length) };
-}

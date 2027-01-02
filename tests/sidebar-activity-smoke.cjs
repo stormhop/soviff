@@ -61,7 +61,7 @@ async function run() {
       await page.goto(preview.url + "/#screen=workspaces&ws=pagination");
       const button = (name) => page.getByRole("button", { name, exact: true });
       const toggle = button(ru ? "Показать или скрыть боковую панель" : "Toggle sidebar");
-      const inbox = page.locator(".ws-catalog [role=region]");
+      const inbox = page.locator(".inbox-screen .inbox-feed");
       const bar = inbox.locator(".inbox-toolbar");
       const checkScrollbar = async (selector) => {
         const area = page.locator(selector);
@@ -89,7 +89,7 @@ async function run() {
       const panel = (name) => rail.getByRole("button", { name, exact: true });
       async function openInbox() {
         await panel(ru ? "Входящие" : "Activity inbox").click();
-        await page.locator(".ws-heading-title", { hasText: ru ? "Входящие" : "Activity inbox" }).waitFor();
+        await page.locator(".inbox-screen .section-header h1", { hasText: ru ? "Входящие" : "Activity inbox" }).waitFor();
         await inbox.getByText("Activity event 1", { exact: true }).waitFor();
         await page.evaluate(() => document.fonts.ready);
       }
@@ -110,13 +110,15 @@ async function run() {
       }
       await openInbox();
       if (width === 220) {
-        assert.deepEqual(await rail.locator(".ws-footer .inbox-wait, .ws-footer .inbox-count").allTextContents(), ["99+", "99+"]);
+        assert.deepEqual(await rail.locator(".ws-nav .dock-count[data-waiting]").allTextContents(), ["99+"]);
+        assert.deepEqual(await inbox.locator(".inbox-tabs .inbox-wait, .inbox-tabs .inbox-count").allTextContents(), ["112", "101"]);
       }
-      const clippedLabels = await rail.locator(".ws-footer .ws-nav-row > span").evaluateAll((labels) =>
+      const clippedLabels = await rail.locator(".ws-nav .ws-nav-row > span").evaluateAll((labels) =>
         labels.filter((label) => label.clientWidth < label.scrollWidth - 1).map((label) => label.innerText));
       assert.deepEqual(clippedLabels, [], "Footer at " + width + "px");
       await page.mouse.move(0, 0);
-      await page.locator('[data-workspace-layout="pagination"]').waitFor();
+      assert.match(page.url(), /screen=inbox/);
+      await page.locator(".ws-scroll").waitFor();
       await fits();
       await shot("inbox");
       const listWidth = await checkScrollbar(".inbox-scroll");
@@ -125,7 +127,10 @@ async function run() {
       await question.hover();
       assert.equal(await question.locator("[data-inbox-pick]").count(), 0);
       assert.equal(await question.locator(".inbox-row-actions").count(), 0);
-      await question.locator(".activity-actions input").waitFor();
+      await question.locator(".inbox-row").click();
+      await page.locator(".inbox-detail-approval input").waitFor();
+      const backToList = page.locator(".inbox-detail-back");
+      if (await backToList.isVisible()) await backToList.click();
       for (const id of ["activity-0", "activity-2", "activity-3"]) {
         const row = inbox.locator('[data-activity-inbox-key="' + id + '"]');
         await row.hover();
@@ -172,7 +177,8 @@ async function run() {
       await bar.getByRole("button", { name: ru ? "Выбрать по" : "Select by" }).click();
       await page.getByRole("menuitem", { name: /Unread|Непрочитанные/ }).click();
       await bar.getByRole("button", { name: ru ? "Отметить прочитанным" : "Mark as read" }).click();
-      await bar.getByRole("button", { name: ru ? "Поиск по событиям" : "Search activity" }).click();
+      await page.keyboard.press("ControlOrMeta+f");
+      await bar.locator("input:focus").waitFor();
       await bar.getByRole("textbox").fill("event 23");
       await inbox.getByText("Activity event 23", { exact: true }).waitFor();
       assert.equal(await checkScrollbar(".inbox-scroll"), listWidth, "Filtering must preserve the list width");
@@ -184,14 +190,16 @@ async function run() {
       await fits();
       await bar.getByRole("textbox").press("Escape");
       await panel(ru ? "Входящие" : "Activity inbox").click();
-      await page.locator(".ws-filter").waitFor();
+      await page.locator('[data-workspace-layout="pagination"]').waitFor();
+      await inbox.waitFor({ state: "detached" });
       await openInbox();
       await toggle.click();
       await page.locator(".ws-catalog").waitFor({ state: "detached" });
       assert.equal((await page.locator(".col-side").boundingBox()).width, 0);
       await toggle.click();
       await inbox.waitFor();
-      await button(ru ? "Развернуть входящие" : "Expand inbox").click();
+      assert.match(page.url(), /screen=inbox/);
+      await page.setViewportSize({ width: 1400, height: 720 });
       await checkScrollbar(".inbox-screen .inbox-scroll");
       await checkScrollbar(".inbox-details-scroll");
       await shot("inbox-expanded");

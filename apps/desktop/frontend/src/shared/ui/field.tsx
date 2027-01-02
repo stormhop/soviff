@@ -26,7 +26,7 @@ export function FieldTrigger({ className, placeholder, icon, children, ...props 
     <button
       type="button"
       className={cn(
-        "flex min-h-7.5 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-card px-2.5 text-left text-ui shadow-xs hover:border-ring disabled:cursor-not-allowed disabled:opacity-50",
+        "flex min-h-7.5 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-transparent bg-control px-2.5 text-left text-ui hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-50",
         focusRing, invalid, icons, className,
       )}
       {...props}

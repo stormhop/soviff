@@ -1,5 +1,4 @@
 .right-sidebar {
-  --sidebar: var(--workspace-side);
   --foreground: var(--workspace-ink);
   --muted-foreground: var(--workspace-hint);
   --tertiary-foreground: var(--workspace-hint);
@@ -9,8 +8,8 @@
   --rs-row: 24px;
   --rs-head: var(--workspace-tab-bar-height);
   --rs-radius: var(--radius-md);
-  --rs-hover: var(--workspace-hover);
-  --rs-selected: var(--workspace-active);
+  --rs-hover: var(--frame-hover);
+  --rs-selected: var(--frame-active);
   --rs-meta: var(--tertiary-foreground, var(--muted-foreground));
   display: flex;
   flex-direction: column;
@@ -44,9 +43,9 @@
   }
   .right-sidebar textarea:not(.scm-composer textarea),
   .right-sidebar input:not([type="search"]) {
-    background: var(--chat-composer-surface);
+    background: var(--control-fill);
     color: inherit;
-    border: 1px solid var(--input);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     padding: 6px 8px;
     font: inherit;
@@ -77,7 +76,6 @@
   flex: none;
   gap: 4px;
   padding-inline: 8px;
-  border-bottom: 1px solid var(--border);
 }
 .rs-bar > button {
   position: relative;
@@ -106,10 +104,10 @@
   height: 14px;
 }
 .rs-bar > button:hover {
-  background: var(--workspace-hover);
+  background: var(--rs-hover);
 }
 .rs-bar > button[aria-pressed="true"] {
-  background: var(--workspace-active);
+  background: var(--rs-selected);
   color: var(--workspace-ink);
 }
 .right-sidebar header,
@@ -162,11 +160,12 @@
   gap: 6px;
   height: 24px;
   padding: 0 8px;
-  border: 1px solid var(--input);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   font-weight: 500;
   white-space: nowrap;
+  background: var(--control-fill);
 }
 .rs-btn:hover {
   background: var(--rs-hover);
@@ -177,8 +176,7 @@
   color: var(--primary-foreground);
 }
 .rs-btn.primary:hover {
-  filter: brightness(1.08);
-  background: var(--primary);
+  background: var(--primary-hover);
 }
 .rs-btn.danger {
   color: var(--destructive);
@@ -188,7 +186,8 @@
 .rph .rs-btn {
   height: 22px;
   padding: 0 8px;
-  border: 1px solid var(--input);
+  border: 1px solid transparent;
+  background: var(--control-fill);
 }
 .rs-scroll {
   isolation: isolate;
@@ -221,6 +220,9 @@
   background: var(--rs-hover);
 }
 .rs-row:is([data-selected="true"], [data-current]) {
+  --workspace-hint: var(--workspace-sub);
+  --muted-foreground: var(--workspace-sub);
+  --rs-meta: var(--workspace-sub);
   background: var(--rs-selected);
 }
 :where(:root:not([data-pointer-focus])) .rs-row:focus-visible {
@@ -370,7 +372,8 @@
   flex: none;
 }
 button.rs-chip:hover {
-  filter: brightness(1.15);
+  color: var(--foreground);
+  background: var(--frame-active);
 }
 
 .rs-chip.green {
@@ -394,9 +397,8 @@ button.rs-chip:hover {
   gap: 8px;
   margin: 8px var(--rs-x) 0;
   padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--card);
+  border-radius: var(--radius-panel);
+  background: var(--workspace-card);
   overflow-wrap: anywhere;
 }
 .rs-banner > *,
@@ -405,10 +407,10 @@ button.rs-chip:hover {
   overflow-wrap: anywhere;
 }
 .rs-banner.warn {
-  border-color: color-mix(in srgb, var(--status-warning-foreground) 40%, transparent);
+  box-shadow: inset 3px 0 var(--status-warning-foreground);
 }
 .rs-banner.error {
-  border-color: color-mix(in srgb, var(--destructive) 40%, transparent);
+  box-shadow: inset 3px 0 var(--destructive);
 }
 .rs-banner .rs-line {
   flex-wrap: wrap;
@@ -438,7 +440,7 @@ button.rs-chip:hover {
   color: var(--muted-foreground);
 }
 .rs-error-dismiss:hover {
-  background: var(--accent);
+  background: var(--frame-hover);
   color: var(--foreground);
 }
 .rs-error-reason {
@@ -485,9 +487,9 @@ button.rs-chip:hover {
   min-width: 0;
   height: 26px;
   padding: 0 8px;
-  border: 1px solid var(--input);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--background);
+  background: var(--control-fill);
   font-size: var(--text-xs);
   color: var(--foreground);
 }
@@ -530,7 +532,7 @@ button.rs-chip:hover {
   text-align: left;
 }
 .rs-menu > button:hover {
-  background: var(--accent);
+  background: var(--frame-hover);
 }
 .rs-row .rs-btn {
   height: 20px;
@@ -609,12 +611,11 @@ button.rs-chip:hover {
   flex-direction: column;
   gap: 6px;
   padding: 6px 12px 8px;
-  border-bottom: 1px solid var(--border);
 }
 .scm-head-row {
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: var(--card);
+  background: var(--control-fill);
   padding-inline: 6px;
   display: flex;
   align-items: center;
@@ -683,7 +684,7 @@ button.rs-chip:hover {
   background: transparent;
 }
 .scm-panel .explorer-toolbar [data-filtered="true"] {
-  background: var(--accent);
+  background: var(--rs-selected);
   color: var(--foreground);
 }
 .scm-folder {
@@ -822,8 +823,6 @@ button.rs-chip:hover {
   height: auto;
   width: 40px;
   padding: 0;
-  border-bottom: 0;
-  border-left: 1px solid var(--border);
   flex-direction: column;
 }
 .rs-bar-side > button {
@@ -837,13 +836,10 @@ button.rs-chip:hover {
   justify-content: space-between;
   height: var(--workspace-tab-bar-height);
   padding: 0 12px;
-  border-bottom: 1px solid var(--border);
 }
 .rs-side-title > span {
   font-size: var(--text-2xs);
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 .right-sidebar .explorer-toolbar {
   min-height: var(--rs-head);
@@ -851,7 +847,6 @@ button.rs-chip:hover {
   padding: 0 6px 0 var(--rs-x);
   flex: none;
   gap: 0;
-  border-bottom: 1px solid var(--workspace-subline);
 }
 .right-sidebar .explorer-toolbar b {
   color: var(--foreground);
@@ -865,9 +860,9 @@ button.rs-chip:hover {
   margin: 2px var(--rs-x) 6px;
   padding: 2px 3px 2px 8px;
   min-height: 28px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--card);
+  background: var(--control-fill);
 }
 .explorer-queries:focus-within {
   border-color: var(--ring);
@@ -941,8 +936,12 @@ button.rs-chip:hover {
   place-content: center;
   border-radius: var(--radius-sm);
 }
-.explorer-options button:is(:hover, [aria-pressed="true"], [aria-expanded="true"]) {
-  background: var(--accent);
+.explorer-options button:hover {
+  background: var(--rs-hover);
+  color: var(--foreground);
+}
+.explorer-options button:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--rs-selected);
   color: var(--foreground);
 }
 .explorer-globs {
@@ -958,7 +957,6 @@ button.rs-chip:hover {
 .explorer-search-summary {
   flex: none;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--border);
   color: var(--muted-foreground);
   font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
@@ -976,7 +974,7 @@ button.rs-chip:hover {
   white-space: nowrap;
 }
 .explorer-search-file:hover {
-  background: var(--accent);
+  background: var(--frame-hover);
 }
 .explorer-search-file > svg:first-child {
   width: 14px;
@@ -1027,7 +1025,7 @@ button.rs-chip:hover {
   white-space: nowrap;
 }
 .explorer-search-match:hover {
-  background: var(--accent);
+  background: var(--frame-hover);
 }
 .explorer-search-line {
   flex: none;
@@ -1041,11 +1039,11 @@ button.rs-chip:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: color-mix(in srgb, var(--foreground) 85%, transparent);
+  color: var(--foreground);
   font-size: var(--text-xs);
 }
 .explorer-search-mark {
-  background: color-mix(in srgb, var(--status-warning-foreground) 28%, transparent);
+  background: color-mix(in srgb, var(--status-warning-foreground) 14%, var(--workspace-body));
   color: var(--foreground);
   border-radius: 3px;
   padding: 0 1px;
@@ -1149,7 +1147,8 @@ button.rs-chip:hover {
   border-radius: var(--radius-icon);
 }
 .scm-scope-options > button[aria-pressed="true"] {
-  background: var(--card);
+  background: var(--rs-selected);
+  color: var(--workspace-ink);
   box-shadow: var(--shadow-xs);
 }
 .scm-base {
@@ -1236,7 +1235,9 @@ button.rs-chip:hover {
   min-width: 0;
   overflow: hidden;
 }
-.rs-panels { position: relative; }
+.rs-panels {
+  position: relative;
+}
 .right-sidebar svg { stroke-width: 1.65; }
 .explorer-toolbar .scm-branch {
   font: 400 var(--text-xs)/1.3 var(--font-sans);
@@ -1273,9 +1274,15 @@ button.rs-chip:hover {
 .scm-panel[data-tree] .scm-file .scm-file-icon[data-s="M"] { color: var(--status-warning-foreground); }
 .scm-panel[data-tree] .scm-file .scm-file-icon:is([data-s="?"], [data-s="A"]) { color: var(--status-success); }
 .scm-composer {
-  border-top: 1px solid var(--workspace-line);
-  padding: 9px 11px 11px;
+  margin: 8px 8px 4px;
+  padding: 10px;
+  border-radius: var(--sheet-radius);
+  background: var(--workspace-body);
+  box-shadow: 0 0 0 1px var(--sheet-ring);
   flex: none;
+}
+.scm-composer:has(textarea:focus-visible) {
+  box-shadow: 0 0 0 3px var(--composer-ring);
 }
 .scm-composer textarea {
   display: block;
@@ -1285,14 +1292,21 @@ button.rs-chip:hover {
   overflow-y: hidden;
   overscroll-behavior: none;
   scrollbar-gutter: auto;
-  border-color: var(--workspace-outline);
-  border-radius: var(--radius-control);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 2px 26px 2px 4px;
+  box-shadow: none;
+}
+.scm-composer textarea:is(:focus, :focus-visible) {
+  outline: none;
+  box-shadow: none;
 }
 .scm-composer .rs-msg { margin-bottom: 7px; }
 .scm-msg-actions {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 0;
+  right: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1307,11 +1321,11 @@ button.rs-chip:hover {
   color: var(--muted-foreground);
 }
 .scm-msg-action:hover {
-  background: var(--workspace-hover);
+  background: var(--rs-hover);
   color: var(--foreground);
 }
 .scm-msg-action[data-unsaved] {
-  background: var(--workspace-active);
+  background: var(--rs-selected);
   color: var(--workspace-ink);
 }
 .scm-msg-action[data-saved] {
@@ -1321,42 +1335,40 @@ button.rs-chip:hover {
   gap: 5px;
 }
 .scm-primary-split button {
-  height: 26px;
+  height: 28px;
   box-shadow: none;
   font-size: var(--text-xs);
-  background: var(--workspace-active);
+  background: var(--control-fill);
   color: var(--workspace-ink);
 }
-.scm-primary-split button:disabled { opacity: .8; color: var(--workspace-sub); }
-.scm-primary-split button:enabled:hover {
-  background: var(--workspace-solid);
-  color: var(--primary-foreground);
-}
+.scm-primary-split { gap: 1px; }
+.scm-primary-split button:disabled { opacity: 1; color: var(--workspace-hint); }
+.scm-primary-split button:enabled:is(:hover, [data-state="open"]) { background: var(--control-hover); }
+.scm-primary-split[data-accent] button { background: var(--workspace-solid); color: var(--primary-foreground); }
+.scm-primary-split[data-accent] button:enabled:is(:hover, [data-state="open"]) { background: color-mix(in srgb, var(--workspace-solid) 88%, var(--workspace-ink)); }
 .scm-tpl-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   flex: none;
-  height: 26px;
+  height: 28px;
   min-width: 28px;
   padding-inline: 7px;
-  border: 1px solid var(--workspace-outline);
   border-radius: var(--radius-md);
-  background: var(--card);
+  background: transparent;
   color: var(--workspace-sub);
   font-size: var(--text-2xs);
   font-weight: 500;
 }
 .scm-tpl-trigger:enabled:hover {
-  background: var(--workspace-hover);
+  background: var(--control-fill);
   color: var(--workspace-ink);
 }
 .scm-tpl-trigger[data-state="open"],
 .scm-tpl-trigger[aria-expanded="true"] {
-  background: var(--workspace-active);
+  background: var(--control-hover);
   color: var(--workspace-ink);
-  border-color: transparent;
 }
 .scm-tpl-count {
   font-family: var(--font-mono);
@@ -1379,7 +1391,6 @@ button.rs-chip:hover {
   align-items: center;
   gap: 6px;
   padding: 7px 9px;
-  border-bottom: 1px solid var(--workspace-line);
 }
 .scm-tpl-search input {
   flex: 1;
@@ -1402,7 +1413,7 @@ button.rs-chip:hover {
   gap: 6px;
   width: 100%;
   padding: 6px 9px;
-  border-bottom: 1px solid var(--workspace-line);
+  border-radius: var(--radius-panel);
   background: var(--workspace-active);
   color: var(--workspace-ink);
   font-size: var(--text-2xs);
@@ -1440,7 +1451,6 @@ button.rs-chip:hover {
 .scm-tpl-group + .scm-tpl-group {
   margin-top: 4px;
   padding-top: 4px;
-  border-top: 1px solid var(--workspace-subline);
 }
 .scm-tpl-group-label {
   display: flex;
@@ -1450,8 +1460,6 @@ button.rs-chip:hover {
   color: var(--workspace-hint);
   font-size: var(--text-3xs);
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 .scm-tpl-item {
   display: flex;
@@ -1489,9 +1497,9 @@ button.rs-chip:hover {
 .scm-tpl-mode {
   flex: none;
   padding: 1px 4px;
-  border: 1px solid var(--workspace-line);
+  border: 1px solid transparent;
   border-radius: var(--radius-row);
-  background: var(--workspace-side);
+  background: var(--control-fill);
   color: var(--workspace-hint);
   font-size: var(--text-3xs);
   font-weight: 500;
@@ -1542,8 +1550,8 @@ button.rs-chip:hover {
   align-items: center;
   justify-content: space-between;
   padding: 5px 8px;
-  border-top: 1px solid var(--workspace-line);
-  background: var(--workspace-side);
+  border-top: 0;
+  background: var(--workspace-card);
 }
 .scm-tpl-new-btn {
   display: inline-flex;
@@ -1595,9 +1603,9 @@ button.rs-chip:hover {
 }
 .scm-tpl-var {
   padding: 2px 5px;
-  border: 1px solid var(--workspace-line);
+  border: 1px solid transparent;
   border-radius: var(--radius-row);
-  background: var(--workspace-side);
+  background: var(--control-fill);
   color: var(--workspace-accent);
   font-family: var(--font-mono);
   font-size: var(--text-3xs);
@@ -1780,7 +1788,10 @@ button.rs-chip:hover {
   flex-direction: column;
   overflow: hidden;
   color: var(--workspace-ink);
-  background: var(--workspace-side);
+  padding: 8px;
+  border-radius: var(--sheet-radius);
+  background: var(--workspace-body);
+  box-shadow: 0 0 0 1px var(--sheet-ring), var(--sheet-shadow);
   scrollbar-gutter: auto;
 }
 .scm-compare-picker [data-slot="dialog-title"] {
@@ -1800,15 +1811,15 @@ button.rs-chip:hover {
   flex: none;
   margin: 0 10px 8px;
   height: 29px;
-  border: 1px solid var(--workspace-line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--workspace-card);
+  background: var(--control-fill);
 }
 .scm-compare-picker [data-cmdk-input-wrapper]:focus-within { border-color: var(--workspace-accent); }
 .scm-compare-picker [cmdk-list] {
   padding: 4px;
   max-height: min(280px, 50vh);
-  border-top: 1px solid var(--workspace-line);
+  border-top: 0;
   overscroll-behavior: none;
   scrollbar-gutter: auto;
 }
@@ -1831,14 +1842,14 @@ button.rs-chip:hover {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 10px 6px 14px;
-  border-top: 1px solid var(--workspace-line);
+  border-top: 0;
   color: var(--workspace-hint);
   font-size: var(--text-2xs);
 }
 :is(.rs-bar, .rs-side-title)[data-top] {
-  height: var(--app-header-height);
+  height: var(--frame-header-height);
+  padding-top: var(--sheet-top);
   padding-inline-end: calc(var(--reserve-r) + 8px);
-  background: var(--workspace-body);
   --wails-draggable: drag;
 }
 :is(.rs-bar, .rs-side-title)[data-top] button {

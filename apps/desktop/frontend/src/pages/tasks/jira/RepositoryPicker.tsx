@@ -50,7 +50,7 @@ export function RepositoryPicker({ items, value, onChange }: {
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
-        <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-2">
+        <div className="flex items-center gap-1.5 px-2.5 py-2">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <Input
             surface="embedded"

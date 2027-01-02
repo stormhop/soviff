@@ -72,6 +72,7 @@ export type AppSettings = {
   agentDefaultArgs: Record<string, string>;
   disabledAgents: string[];
   chatWidth: "comfortable" | "wide" | "full";
+  chatFontSize: number;
   generatedChatTitles: boolean;
   keepComputerAwake: string;
   agentWorkspaceTrustEnabled: boolean;
@@ -92,6 +93,7 @@ export type AppSettings = {
   automaticAgent: boolean;
   retry: boolean;
   uiLanguage: import("../../../shared/i18n/language").LanguagePreference;
+  uiFontSize: number;
   themeMode: ThemeMode;
   lightTheme: LightTheme;
   darkTheme: DarkTheme;
@@ -221,6 +223,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   agentDefaultArgs: {},
   disabledAgents: [],
   chatWidth: "comfortable",
+  chatFontSize: 12,
   sourceControlGroupOrder: "changes-first",
   sourceControlCompareAgainstUpstream: false,
   generatedChatTitles: true,
@@ -237,6 +240,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   automaticAgent: false,
   retry: true,
   uiLanguage: "system",
+  uiFontSize: 11,
   themeMode: "system",
   lightTheme: "light",
   darkTheme: "dark",

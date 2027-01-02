@@ -12,12 +12,19 @@ static BOOL checkIcon(NSImage *icon, NSInteger size) {
     NSInteger left = 0;
     while (left < size / 2 && [bitmap colorAtX:left y:size / 2].alphaComponent < 0.85) left++;
     NSInteger x = left + (size - 2 * left) / 10;
-    NSColor *color = [[bitmap colorAtX:x y:size / 2] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-    if (left > size / 6 || color.redComponent < 0.7 || color.greenComponent < 0.4 || color.blueComponent > 0.4) {
-        NSLog(@"Expected yellow near the left edge of the %ldpx app icon, got %@ at x=%ld", size, color, x);
+    NSColor *color = [[bitmap colorAtX:x y:size / 3] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    if (left > size / 6 || color.alphaComponent < 0.95 || MAX(MAX(color.redComponent, color.greenComponent), color.blueComponent) > 0.32) {
+        NSLog(@"Expected a dark tile near the left edge of the %ldpx app icon, got %@ at x=%ld", size, color, x);
         return NO;
     }
-    return YES;
+    NSInteger lightPixels = 0;
+    for (NSInteger i = x; i < size - x; i++) {
+        NSColor *pixel = [[bitmap colorAtX:i y:size / 2] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+        if (pixel.alphaComponent > 0.95 && MIN(MIN(pixel.redComponent, pixel.greenComponent), pixel.blueComponent) > 0.7) lightPixels++;
+    }
+    if (lightPixels >= size / 6) return YES;
+    NSLog(@"Missing light owl on the %ldpx app icon", size);
+    return NO;
 }
 
 int main(int argc, const char *argv[]) {

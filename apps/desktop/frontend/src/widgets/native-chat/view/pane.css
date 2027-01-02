@@ -67,7 +67,6 @@
   align-items: center;
   gap: 6px;
   padding: 4px 12px;
-  border-bottom: 1px solid var(--border);
   font-size: var(--text-chat-code);
   color: var(--muted-foreground);
   user-select: none;
@@ -179,9 +178,8 @@
   margin-block: 6px;
   padding: 4px 6px 4px 10px;
   min-height: 32px;
-  border: 1px solid var(--border);
   border-radius: var(--radius-panel);
-  background: var(--muted);
+  background: var(--workspace-card);
   color: var(--muted-foreground);
   font-size: var(--text-chat-code);
 }

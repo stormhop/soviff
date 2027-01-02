@@ -139,7 +139,7 @@ export default function Editor({ tab }: { tab: Tab }) {
             <span className="editor-header-path-file">{portablePath(tab.entityId).split("/").pop()}</span>
           </button>
         </div>
-        {hasSourceToggle && !doc.disk?.binary && <div role="group" aria-label={msg("Editor view")} className="flex overflow-hidden rounded-md border border-border">
+        {hasSourceToggle && !doc.disk?.binary && <div role="group" aria-label={msg("Editor view")} className="flex overflow-hidden rounded-md bg-control">
           {(markdown && !externalLink && !sourceOnly ? ["Rich", "Source", "Preview"] : ["Source", "Preview"]).map((v) => {
             const Icon = v === "Rich" ? Pencil : v === "Source" ? Code : Eye;
             return <Hint key={v} label={msg(v)}><button aria-label={msg(v)} aria-pressed={mode === v}

@@ -19,21 +19,35 @@
 .native-chat-composer-card {
   --primary: var(--workspace-solid);
   --muted-foreground: var(--workspace-hint);
-  box-shadow: var(--composer-shadow);
   padding-block: 8px;
-  border-bottom-left-radius: 15px;
-  border-bottom-right-radius: 15px;
+  border-radius: inherit;
   padding-inline: clamp(
     0px,
     calc((100cqi - var(--composer-atomic-width) - 2px) / 4),
     calc(var(--spacing) * 2)
   );
 }
-.native-chat-composer-card.rounded-xl {
-  border-radius: 15px;
+.native-chat-composer-stack {
+  background: var(--chat-composer-surface);
+  border-radius: var(--radius-composer);
+  box-shadow: var(--composer-shadow);
 }
-.native-chat-composer-card:focus-within {
-  border-color: color-mix(in srgb, var(--workspace-accent) 52%, var(--workspace-outline));
+.native-chat-composer-stack[data-joined-top] {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+.native-chat-composer-stack:focus-within {
+  box-shadow: 0 0 0 1px var(--composer-ring), var(--composer-shadow);
+}
+.native-chat-composer-stack .goal-strip {
+  width: 100%;
+  margin: 0;
+  padding: 8px 12px 4px;
+  background: transparent;
+}
+.native-chat-composer-gutter[data-joined-bottom] > * {
+  background: var(--chat-composer-surface);
+  border-radius: var(--radius-composer) var(--radius-composer) 0 0;
 }
 .native-chat-composer-card [data-native-chat-prompt-editor] {
   min-height: 45px;
@@ -41,8 +55,8 @@
 }
 .native-chat-prompt {
   will-change: transform;
-  font-size: var(--text-sm);
-  line-height: 1.55;
+  font-size: var(--chat-font-size);
+  line-height: var(--chat-line-height);
 }
 .native-chat-prompt [contenteditable="true"] { cursor: text; }
 .native-chat-prompt-hint {
@@ -122,6 +136,25 @@
   [data-composer-control="model"] .native-chat-composer-chip { max-width: 46cqi; }
 }
 .native-chat-hint-short { display: none; }
+@container composer-field (width < 15rem) {
+  [data-queued-message-id] {
+    padding-inline: 2px;
+  }
+  [data-queued-message-id] > div {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  [data-queued-message-id] form {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+  [data-queued-message-id] form input {
+    flex-basis: 100%;
+  }
+  [data-queued-message-id] button {
+    padding-inline: 4px;
+  }
+}
 @container composer-field (width < 18rem) {
   .native-chat-hint-long { display: none; }
   .native-chat-hint-short { display: inline; }

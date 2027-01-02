@@ -1,3 +1,4 @@
+import { ShellHistory } from "../../shared/ui/shell-history";
 import React, { forwardRef } from "react";
 import { ListFilter, Search, X } from "lucide-react";
 import { msg } from "../../shared/i18n/use-translate";
@@ -74,7 +75,8 @@ export function RailPageHeader({
       data-rail-page-header=""
       className="section-header"
     >
-      <div className="flex min-h-7 min-w-0 flex-1 items-center gap-2.5">
+      <ShellHistory />
+      <div className="rail-page-title flex min-h-7 min-w-0 flex-1 items-center gap-2.5">
         <h1 className="truncate">{title}</h1>
         {scope && (
           <div className="flex min-w-0 max-w-max grow shrink-0 basis-[min(calc(var(--spacing)*64),70%)] items-center gap-1.5">
@@ -102,7 +104,7 @@ export function RailPageToolbar({
     <div
       data-rail-page-toolbar=""
       className={cn(
-        "flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-border",
+        "flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-x-2",
         RAIL_PAGE_GUTTER_X,
         className,
       )}
@@ -318,7 +320,7 @@ export function RailPageSearchInput({
       ) : shortcut ? (
         <kbd
           aria-hidden
-          className="pointer-events-none absolute right-1.5 top-1/2 inline-flex h-4 min-w-4 -translate-y-1/2 items-center justify-center rounded border border-border/80 bg-muted/60 px-1 font-sans text-3xs leading-none text-muted-foreground group-focus-within/rail-search:hidden @max-[48rem]/rail-page:hidden"
+          className="pointer-events-none absolute right-1.5 top-1/2 inline-flex h-4 min-w-4 -translate-y-1/2 items-center justify-center rounded bg-control px-1 font-sans text-3xs leading-none text-muted-foreground group-focus-within/rail-search:hidden @max-[48rem]/rail-page:hidden"
         >
           {formatKeys(["mod", "F"])}
         </kbd>

@@ -207,11 +207,11 @@ export function ReviewInbox({
           scrollElement={viewport}
           activeRowKey={item.url}
           getRowKey={reviewKey}
-          estimateRowHeightPx={74}
+          estimateRowHeightPx={78}
           renderRow={(x) => (
             <button
               key={x.url}
-              className="review-row"
+              className="review-row review-queue-row"
               data-ci={
                 /failed|failure|error/i.test(x.checks ?? "")
                   ? "failed"

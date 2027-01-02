@@ -14,6 +14,8 @@
   object-fit: cover;
 }
 
+.home-context-badge { width: 28px; height: 28px; border-radius: var(--radius-panel); }
+
 .home-context-label,
 .home-context-trigger {
   display: inline-flex;
@@ -50,12 +52,13 @@
   max-width: 100%;
   font-size: var(--text-xs);
   color: var(--workspace-sub);
-  background: transparent;
-  border-color: var(--workspace-line);
+  background: var(--workspace-card);
+  border: 0;
+  box-shadow: none;
 }
 
 .home-actions button:hover {
-  background: var(--workspace-card);
+  background: var(--workspace-hover);
   color: var(--workspace-ink);
 }
 
@@ -81,7 +84,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  border-top: 1px solid var(--workspace-line);
   padding-top: 14px;
   color: var(--workspace-hint);
 }

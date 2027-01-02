@@ -1,4 +1,4 @@
-import { Minus, Square, X } from "lucide-react";
+import { Copy, Minus, Square, X } from "lucide-react";
 import { api } from "../../../shared/api/client";
 import { msg } from "../../../shared/i18n/use-translate";
 
@@ -19,7 +19,8 @@ export function WindowButtons() {
           data-caption={action}
           onClick={() => void api("window/action", { action })}
         >
-          <Icon size={action === "maximize" ? 11 : 15} strokeWidth={1.5} />
+          <Icon size={10} strokeWidth={2} />
+          {action === "maximize" && <Copy className="caption-restore" size={10} strokeWidth={2} />}
         </button>
       ))}
     </div>

@@ -3,7 +3,7 @@ import * as Radix from "radix-ui/switch";
 import { cn } from "../lib/utils";
 import { focusRing } from "./overlay";
 
-const track = "inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors data-[state=checked]:bg-primary data-[state=unchecked]:bg-muted-foreground/30";
+const track = "inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors data-[state=checked]:bg-primary data-[state=unchecked]:bg-switch-track";
 const thumb = "block aspect-square h-full rounded-full bg-switch-thumb shadow-sm transition-transform data-[state=checked]:translate-x-full";
 const sizes = { default: "h-5 w-9", compact: "h-3.5 w-6" };
 

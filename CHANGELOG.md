@@ -1,5 +1,29 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Adjust the interface font size in Settings → Appearance and the message and input font size in Settings → Chat. Both start one pixel smaller.
+- Graphite is a new dark theme for the app, code editor and terminal.
+- Jump directly to a space with Control+1–9 on macOS or Alt+1–9 on Windows and Linux.
+
+### Changed
+
+- The sidebars and status bar now share a single background. The workspace sits on a rounded sheet that narrows when you open the right sidebar. Chats opened beside Jira, GitLab or GitHub get their own sheet.
+- Each split pane has its own rounded sheet. Drag the gap between panes to resize them. Back and Forward now sit next to the tabs.
+- Tasks, projects and chats share one scrolling sidebar. Expand tasks or chats with More and return to the short list with Show less. The current item stays visible.
+- The dock at the bottom of the sidebar shows the inbox, connected services and settings. Unread counts are shown for each service, and the inbox opens as a full page.
+- The message box groups queued messages, plans and requests with the current draft and has a thinner focus ring. History separates open and closed chats.
+- The space menu shows activity or connected services next to each space, with a check mark for the current space.
+- Jira board columns have rounded backgrounds that extend to the bottom of the board, including empty columns.
+- Updated the app icon on macOS, Windows and phones, along with the owl in the sidebar and menu bar. Claude Code, Codex and Antigravity have new icons throughout the app.
+
+### Fixed
+
+- The Jira logo stays blue in every theme. Improved contrast for links, status labels, search hints, switches and keyboard focus across all 12 themes.
+- Opening a chat no longer shows a Git error for an unrelated project whose folder was removed.
+
 ## [0.1.6] - 2027-01-01
 
 ### Added

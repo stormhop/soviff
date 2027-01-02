@@ -38,7 +38,7 @@ export function EmptyState({
       >
         <div
           className={cn(
-            "grid place-items-center border border-border bg-muted/50 text-muted-foreground",
+            "grid place-items-center bg-card text-muted-foreground",
             panel ? "mb-3 size-10 rounded-xl" : "mb-4 size-12 rounded-2xl",
           )}
           aria-hidden

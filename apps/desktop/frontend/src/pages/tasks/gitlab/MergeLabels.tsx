@@ -211,7 +211,7 @@ function EditLabels({ item, request, close }: Props & { close: () => void }) {
   }
   return (
     <div className="gl-edit-labels">
-      <div className="flex items-center justify-between border-b px-3 py-2">
+      <div className="flex items-center justify-between px-3 py-2">
         <h4 className="font-medium">
           {msg("Labels")} <span className="review-count">{selected.size}</span>
         </h4>
@@ -233,7 +233,7 @@ function EditLabels({ item, request, close }: Props & { close: () => void }) {
           {formatHostedError(request.provider, save.error)}
         </p>
       )}
-      <div className="flex items-center justify-end gap-2 border-t p-2">
+      <div className="flex items-center justify-end gap-2 p-2">
         <Button size="toolbar" variant="ghost-muted" disabled={busy} onClick={close}>
           {msg("Cancel")}
         </Button>

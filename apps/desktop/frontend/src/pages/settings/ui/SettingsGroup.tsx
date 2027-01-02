@@ -44,7 +44,7 @@ export function SettingsGroup({
         </div>
       )}
       {children && (
-        <div data-settings-group-card="" className="border-y border-border">
+        <div data-settings-group-card="" className="rounded-xl bg-card px-3">
           {children}
         </div>
       )}
@@ -62,7 +62,7 @@ export function SettingsEmpty({
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-8 text-center text-sm text-muted-foreground">
       <span
-        className="grid size-10 place-items-center rounded-xl border border-border bg-card text-foreground"
+        className="grid size-10 place-items-center rounded-xl bg-card text-foreground"
         aria-hidden
       >
         {icon}

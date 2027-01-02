@@ -58,14 +58,12 @@ async function smoke() {
     page.on("pageerror", (error) => errors.push(error.message));
     const button = (name, scope = page) => scope.getByRole("button", { name, exact: true });
     const editor = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
-    const tasks = page.locator(".ws-tasks");
-    const showList = (list) => page.locator(`[data-sidebar-list="${list}"]`).click();
+    const tasks = page.locator(".ws-task-row");
     const strip = page.locator(".task-strip:visible");
     const dialog = page.getByRole("dialog");
     await page.goto(url + "/#/welcome");
     await editor.waitFor();
     await shot("01-home");
-    await showList("tasks");
     await button("New task in several repositories").click();
     const picker = page.locator(".task-picker");
     await picker.waitFor();
@@ -97,6 +95,9 @@ async function smoke() {
     const members = Object.fromEntries(all.filter((workspace) => workspace.taskId === task.id).map((workspace) => [list.find((project) => project.id === workspace.projectId).displayName, workspace]));
     assert.deepEqual(Object.keys(members).sort(), ["billing-api", "charts", "orders"]);
     await page.waitForFunction(() => document.querySelector("[data-native-chat-working='true']"));
+    const baselineSaved = (name) => git(members[name].path, "for-each-ref", "--format=%(refname)", "refs/soviff/checkpoints").includes("-before");
+    for (let i = 0; i < 60 && !Object.keys(members).every(baselineSaved); i++) await page.waitForTimeout(25);
+    assert.ok(Object.keys(members).every(baselineSaved), "the turn baseline is saved before files change");
     for (const name of ["billing-api", "orders"]) await fs.writeFile(path.join(members[name].path, "service.go"), "package service\n\nvar Refund = true\n");
     await chat.getByText("Done in every repository").waitFor();
     const changes = chat.locator(".task-changes");
@@ -104,6 +105,25 @@ async function smoke() {
     assert.equal(await changes.locator(":scope > div").count(), 2);
     assert.equal(await page.locator(".right-sidebar").count(), 0, "the shared chat has no right sidebar");
     await shot("04-shared-done");
+    const taskPane = page.locator(".task-pane:visible");
+    const sheetStyle = el => {
+      const style = getComputedStyle(el);
+      return [style.borderRadius, style.boxShadow !== "none"];
+    };
+    assert.deepEqual(await taskPane.evaluate(sheetStyle), ["12px", true]);
+    assert.deepEqual(await taskPane.locator(".workspace-pane").evaluate(sheetStyle), ["0px", false]);
+    assert.equal(await strip.locator(".shell-history").count(), 1);
+    await button("Pane actions", taskPane).click();
+    await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
+    await taskPane.locator(".workspace-divider").waitFor();
+    assert.deepEqual(await taskPane.evaluate(sheetStyle), ["0px", false]);
+    assert.deepEqual(await taskPane.locator(".workspace-pane").evaluateAll(items =>
+      items.map(el => getComputedStyle(el).borderRadius)), ["12px", "12px"]);
+    assert.equal(await taskPane.locator(".shell-history").count(), 1);
+    await shot("04-shared-split");
+    await button("Close split pane", taskPane).click();
+    await taskPane.locator(".workspace-divider").waitFor({ state: "detached" });
+    assert.deepEqual(await taskPane.evaluate(sheetStyle), ["12px", true]);
 
     await changes.getByRole("button", { name: /^billing-api/ }).click();
     await page.locator(".scm-panel:visible").getByText("service.go").waitFor();
@@ -135,7 +155,7 @@ async function smoke() {
     await strip.getByRole("tab", { name: "Whole task" }).click();
     await page.getByRole("tab", { name: "Overview" }).click();
     const overview = page.locator(".task-overview:visible");
-    await overview.getByText("uncommitted: 1 file").waitFor();
+    await overview.locator("[data-task-member]").filter({ hasText: "orders" }).getByText("uncommitted: 1 file").waitFor();
     assert.equal(await overview.locator("[data-task-member]").count(), 3);
     await shot("08-overview");
     await button("Open everything locally", overview).click();
@@ -170,10 +190,15 @@ async function smoke() {
     await dialog.waitFor({ state: "detached" });
     assert.equal(git(path.join(source, "pay-sdk"), "branch", "--show-current"), "feature/add-partial-refunds");
     await page.locator(".task-strip").waitFor({ state: "detached" });
-    assert.equal(await tasks.count(), 0, "opening a project shows the list of projects");
-    await showList("tasks");
+    assert.equal(await tasks.count(), 1, "deleting one worktree keeps the task in the combined sidebar list");
     await tasks.getByText("3 repositories", { exact: false }).waitFor();
     await shot("12a-tasks-list");
+    const taskTitle = tasks.locator("button").first();
+    const firstProject = page.locator(".ws-project-title").first();
+    await taskTitle.press("ArrowDown");
+    assert.ok(await firstProject.evaluate(el => document.activeElement === el));
+    await firstProject.press("ArrowUp");
+    assert.ok(await taskTitle.evaluate(el => document.activeElement === el));
 
     await tasks.getByText("Add partial refunds").click();
     await strip.waitFor();
@@ -182,9 +207,7 @@ async function smoke() {
     await button("Delete task", dialog).click();
     await dialog.waitFor({ state: "detached" });
     await tasks.getByText("Add partial refunds").waitFor({ state: "detached" });
-    await showList("projects");
     await page.locator(".ws-branch-heading").filter({ hasText: "feature/add-partial-refunds" }).first().waitFor();
-    await showList("tasks");
     await button("Undo").click();
     await tasks.getByText("Add partial refunds").click();
     await strip.getByRole("tab", { name: "orders" }).waitFor();
@@ -200,6 +223,7 @@ async function smoke() {
     await dialog.waitFor({ state: "detached" });
     assert.equal(git(repos.orders, "branch", "--format=%(refname:short)"), "main");
     await assert.rejects(fs.stat(members.orders.path));
+    await tasks.waitFor({ state: "detached" });
 
     await page.goto(url + "/#/welcome");
     await button("Without a project", page.locator(".task-modes")).click();
@@ -220,7 +244,6 @@ async function smoke() {
       git(repos[name], "push", "-q", "origin", "main:refs/heads/" + release);
       git(repos[name], "update-ref", "-d", "refs/remotes/origin/" + release);
     }
-    await showList("tasks");
     await button("New task in several repositories").click();
     const formHeight = () => page.locator(".chat-start-body:visible").evaluate((element) => element.offsetHeight);
     const emptyHeight = await formHeight();
@@ -293,21 +316,19 @@ async function smoke() {
     await editor.fill("Check the release");
     await button("Send").click();
     await tasks.getByText("waiting for you", { exact: false }).waitFor();
-    assert.equal(await page.locator(".ws-waiting").count(), 0, "the open chat already shows the request");
+    assert.equal(await page.locator(".ws-waiting").count(), 0, "an approval visible in the open chat must not be duplicated");
     await page.goto(url + "/#/welcome");
-    await showList("projects");
     const waiting = page.locator(".ws-waiting");
     await waiting.getByText("EFA-111111 is waiting for you").waitFor();
     await shot("14i-waiting");
-    await waiting.click();
+    await waiting.getByRole("button").click();
     await strip.waitFor();
-    assert.equal(await page.locator('[data-sidebar-list="tasks"]').getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator('[data-section="tasks"] .ws-list-heading-title').getAttribute("aria-expanded"), "true");
     await page.getByRole("button", { name: /^(Allow|Allow once)/ }).first().click();
     await page.getByText("Done in every repository").first().waitFor({ timeout: 15000 });
     await waiting.waitFor({ state: "detached" });
     await fs.writeFile(scenario, plain);
     await page.goto(url + "/#/welcome");
-    await showList("tasks");
     await button("New task in several repositories").click();
     await picker.getByText("orders", { exact: true }).click();
     await picker.getByText(release + " → ").waitFor();
@@ -317,7 +338,6 @@ async function smoke() {
     await fs.writeFile(path.join(repos.notifications, "soviff.yaml"), "scripts: {setup: 'echo ready'}\n");
     git(repos.notifications, "add", ".");
     git(repos.notifications, "commit", "-qm", "Setup");
-    await showList("tasks");
     await button("New task in several repositories").click();
     await editor.fill("Notify about refunds");
     await button("Select all", picker).click();
@@ -348,14 +368,12 @@ async function smoke() {
       await shot("20-narrow");
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(url + "/#/welcome");
-      await showList("tasks");
       await button("Новая задача на несколько репозиториев").click();
       for (const name of ["billing-api", "orders", "gateway"]) await picker.getByText(name, { exact: true }).click();
       await branches.getByRole("button", { name: /^Исходная ветка для всех репозиториев: Разные ветки/ }).click();
       await page.getByRole("option", { name: release + " в 2 из 3" }).waitFor();
       await shot("21-dark-branches");
       await page.keyboard.press("Escape");
-      await showList("tasks");
       await tasks.getByText("EFA-111111").click();
       await page.getByRole("tab", { name: "Обзор" }).click();
       await button("Завершить задачу…", overview).click();

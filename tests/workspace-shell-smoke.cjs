@@ -78,7 +78,7 @@ COMMIT;`;
 
 const manyProjects = `
 BEGIN;
-WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<150)
+WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<200)
 INSERT INTO projects(id,data)
 SELECT 'folder-'||n,json_object('id','folder-'||n,'kind','folder','path',path||'/pkg-'||n,'displayName','Project '||n,'sortOrder',n+4,'addedAt',added_at) FROM seq CROSS JOIN projects WHERE id='harbor';
 INSERT INTO workspaces(id,data)
@@ -90,8 +90,8 @@ async function revealCurrent(page) {
   await page.getByRole("menuitem", { name: "Show current session", exact: true }).click();
 }
 
-async function checkTitlebar(side, names) {
-  const buttons = await side.evaluate(side => [...side.querySelectorAll(".shell-titlebar button")].map((button) => {
+async function checkTitlebar(page, header) {
+  const buttons = await page.locator(`.shell-titlebar button, ${header} .shell-history button`).evaluateAll(items => items.map((button) => {
     const box = button.getBoundingClientRect();
     const icon = button.querySelector("svg")?.getBoundingClientRect();
     return {
@@ -102,7 +102,8 @@ async function checkTitlebar(side, names) {
       dy: icon ? icon.y + icon.height / 2 - box.y - box.height / 2 : 0,
     };
   }));
-  assert.deepEqual(buttons.map(button => button.name), names);
+  assert.deepEqual(buttons.map(button => button.name), ["Space: My space", "Search", "Toggle sidebar", "Go back", "Go forward"]);
+  assert.equal(await page.locator(".ws-sidebar .shell-history").count(), 0);
   for (const button of buttons.filter(button => button.name)) {
     assert.ok(button.size >= 28 && button.height >= 28, JSON.stringify(button));
     if (Math.abs(button.size - button.height) < 1)
@@ -195,8 +196,11 @@ async function smoke(engine) {
     await chat("search").waitFor();
     await side.waitFor({ state: "attached" });
     const sidebarBox = await side.boundingBox();
-    assert.equal(sidebarBox?.width, 271);
+    assert.equal(sidebarBox?.width, 272);
     assert.equal((await side.locator(".ws-catalog").boundingBox()).x, 0);
+    assert.equal((await page.locator(".shell-titlebar").boundingBox()).height, 52);
+    assert.equal((await page.locator(".shell-titlebar").boundingBox()).y, 0);
+    assert.equal((await page.locator(".col-main").boundingBox()).x, sidebarBox.width);
     const dock = page.locator(".right-sidebar");
     const panels = await dock.getByRole("navigation", { name: "Workspace panels" }).locator("[data-panel]").evaluateAll(items =>
       items.map(item => [item.getAttribute("aria-label"), item.textContent]));
@@ -205,7 +209,7 @@ async function smoke(engine) {
     await dock.locator(".scm-scroll").waitFor();
     assert.ok(gitAttempts >= 2);
     await page.unroute("**/api/git/state");
-    await checkTitlebar(side, ["Toggle sidebar", "Go back", "Go forward"]);
+    await checkTitlebar(page, ".workspace-tab-bar[data-lead]:visible");
     assert.equal(await btn(nav, "Limits and resources").count(), 0);
     const atlasActions = side.locator('[data-row="atlas"] :is(.ws-project-more, .ws-project-new)');
     const chevron = project("atlas").locator(".ws-project-chevron");
@@ -222,19 +226,22 @@ async function smoke(engine) {
     assert.ok(await chevron.isVisible());
     assert.notEqual(await chevron.evaluate(el => getComputedStyle(el).transform), "none");
     assert.equal(await project("harbor").locator(".ws-project-chevron").count(), 0);
-    assert.equal(await side.locator(".ws-chat-age").count(), 5);
-    await chat("search").locator('[data-agent-state="done"]').waitFor();
-    await chat("search").hover();
+    assert.equal(await side.locator(".ws-chat-age, .ws-chat-model").count(), 0);
+    assert.equal(await chat("search").locator(".ws-dot").count(), 0);
+    await chat("search").locator(".ws-chat-title").hover();
     await page.waitForTimeout(720);
-    assert.equal(await page.getByRole("tooltip").count(), 0);
-    assert.ok(await chat("search").getAttribute("aria-description"));
+    const description = await chat("search").getAttribute("aria-description");
+    assert.match(description, /gpt-5.5/);
+    await page.getByRole("tooltip").filter({ hasText: "gpt-5.5" }).waitFor();
     const working = chat("shortcuts").locator('.ws-dot[data-state="working"]');
     const branchWorking = side.locator('[data-row="agents:pagination"] .ws-branch-heading .ws-dot[data-state="working"]');
     assert.ok(await branchWorking.isVisible());
     assert.equal(await side.locator('[data-row="agents:beacon-main"] .ws-branch-heading .ws-dot').count(), 0);
     await chat("shortcuts").hover();
+    assert.equal(await working.isVisible(), false);
+    await page.mouse.move(900, 420);
     assert.ok(await working.isVisible());
-    assert.ok((await working.boundingBox()).x < (await chat("shortcuts").locator(".ws-chat-line > svg").boundingBox()).x);
+    assert.ok((await working.boundingBox()).x > (await chat("shortcuts").locator(".ws-chat-line > img").boundingBox()).x);
     assert.equal(await working.evaluate((el) => getComputedStyle(el).animationName), "none");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.waitForFunction(() => {
@@ -266,48 +273,53 @@ async function smoke(engine) {
     assert.equal(await side.locator("[data-sidebar-chat]").count(), 5);
     assert.equal(await chat("history").count(), 0);
     const active = page.url();
-    const projectText = async id => (await project(id).locator(".ws-project-name .truncate").boundingBox()).x;
-    const chatIcon = async id => (await chat(id).locator(".ws-chat-line > :is(img, svg)").first().boundingBox()).x;
-    const statusX = async id => (await chat(id).locator(".ws-chat-status").boundingBox()).x;
-    assert.equal(await statusX("quota"), await statusX("search"));
-    assert.ok(await chatIcon("quota") > await statusX("quota"));
-    assert.equal(await chatIcon("search"), await chatIcon("quota"));
+    for (const [id, provider] of [["search", "codex"], ["shortcuts", "claude"], ["quota", "antigravity"]]) {
+      const icon = chat(id).locator(".ws-chat-line > img");
+      assert.equal(await icon.getAttribute("src"), "/agents/" + provider + ".svg");
+      await icon.evaluate(img => img.decode());
+    }
+    const chatIcon = async id => (await chat(id).locator(".ws-chat-line > img").boundingBox()).x;
+    assert.equal(await chat("shortcuts").locator(".ws-chat-trailing .ws-dot").count(), 1);
+    assert.equal(await chat("quota").locator(".ws-chat-trailing .ws-dot").count(), 0);
+    assert.equal(await chatIcon("search"), await chatIcon("quota") + 14, "worktree chats sit one step deeper than chats of the main folder");
     const branch = side.locator('[data-row="agents:pagination"] .ws-branch-heading');
     assert.equal(await branch.locator(".ws-chat-branch").innerText(), "pagination");
     assert.equal(await branch.locator(".ws-review").innerText(), "#42");
     assert.ok((await branch.boundingBox()).y < (await chat("search").boundingBox()).y);
     const titleX = async id => Math.round((await chat(id).locator(".ws-chat-title").boundingBox()).x);
     assert.equal(await titleX("search"), await titleX("shortcuts"));
-    assert.equal(await titleX("search"), await titleX("quota"));
+    assert.equal(await titleX("search"), await titleX("quota") + 14);
     assert.match(await chat("shortcuts").getAttribute("aria-description"), /pagination/);
-    const projectParts = () => side.locator("[data-workspace-part]").evaluateAll(rows =>
-      rows.map(row => [row.dataset.row, row.dataset.workspacePart]));
-    assert.deepEqual(await projectParts(), [
-      ["agents:pagination", "start"], ["chat:search", "middle"], ["chat:shortcuts", "end"],
-    ]);
+    const selectedRows = () => side.locator(".ws-chat-row[data-current] [data-sidebar-chat]").evaluateAll(items =>
+      items.map(item => item.dataset.sidebarChat));
+    assert.deepEqual(await selectedRows(), ["search"]);
+    assert.equal(await side.locator("[data-workspace-part]").count(), 0);
     const checkProjectScroll = async () => {
       const header = side.locator('[data-row="atlas"]');
       const first = side.locator('[data-row="agents:pagination"]');
       const last = side.locator('[data-row="chat:shortcuts"]');
       const row = await last.boundingBox();
       const height = row.y + row.height - (await header.boundingBox()).y;
-      await scroll.evaluate((el, height) => {
+      const start = (await header.boundingBox()).y - (await scroll.boundingBox()).y + await scroll.evaluate(el => el.scrollTop);
+      await scroll.evaluate((el, { height, start }) => {
         el.style.maxHeight = Math.ceil(height) + "px";
-        el.scrollTop = 14;
-      }, height);
+        el.scrollTop = start + 14;
+      }, { height, start });
       await waitFrame();
       const projectHeader = await header.boundingBox();
-      assert.equal(await scroll.evaluate(el => el.scrollTop), 14);
-      assert.equal(projectHeader.y, (await scroll.boundingBox()).y);
+      assert.equal(await scroll.evaluate(el => el.scrollTop), Math.round(start + 14));
+      const heading = scroll.locator("[data-sticky-parent]");
+      const inset = await heading.count() ? (await heading.boundingBox()).height : 0;
+      assert.equal(projectHeader.y, (await scroll.boundingBox()).y + inset);
       assert.ok(projectHeader.y + projectHeader.height <= (await first.boundingBox()).y);
-      await scroll.evaluate((el, height) => {
+      await scroll.evaluate((el, { height, start }) => {
         el.style.maxHeight = Math.floor(height - 30) + "px";
-        el.scrollTop = height - 39;
-      }, height);
+        el.scrollTop = start + height - 39;
+      }, { height, start });
       await waitFrame();
       assert.equal(await header.getAttribute("data-sticky-section"), "true");
-      assert.equal(await last.getAttribute("data-workspace-part"), "end");
-      await scroll.evaluate(el => { el.scrollTop = 0; });
+      assert.equal(await last.getAttribute("data-workspace-end"), "true");
+      await scroll.evaluate((el, y) => { el.scrollTop = y; }, start);
       await waitFrame();
       assert.equal(await header.getAttribute("data-sticky-section"), "true");
       await scroll.evaluate(el => {
@@ -350,14 +362,15 @@ async function smoke(engine) {
     assert.ok(panel.y >= heading.y + heading.height);
     assert.ok(panel.y + panel.height <= (await chat("import").boundingBox()).y);
     const label = await beaconToggle.locator("span").boundingBox();
-    const cardLabelX = await side.locator('[data-row="agents:beacon-main"] .ws-chat-branch').evaluate(el => el.getBoundingClientRect().x);
-    assert.ok(Math.abs(label.x - cardLabelX) <= 4, JSON.stringify({ label: label.x, card: cardLabelX }));
+    assert.equal(await side.locator('[data-row="agents:beacon-main"] .ws-branch-heading').count(), 0, "chats of the main folder follow the project without a branch heading");
+    const projectNameX = await project("beacon").locator(".truncate").evaluate(el => el.getBoundingClientRect().x);
+    assert.ok(Math.abs(label.x - projectNameX) <= 1, JSON.stringify({ label: label.x, project: projectNameX }));
     const positions = id => chat(id).evaluate(el =>
-      [".ws-chat-status", ".ws-chat-line > svg", ".ws-chat-title", ".lucide-bell-off", ".ws-chat-model"]
+      [".ws-chat-line > img", ".ws-chat-title", ".lucide-bell-off"]
         .map(selector => el.querySelector(selector).getBoundingClientRect().x));
-    assert.equal(await chat("import").locator(".ws-chat-model").innerText(), "gpt-5.5");
-    assert.equal(await chat("notes").locator(".ws-chat-model").innerText(), "sonnet");
-    assert.equal(await chat("notes").locator(".ws-chat-status > *").count(), 0);
+    assert.match(await chat("import").getAttribute("aria-description"), /gpt-5.5/);
+    assert.match(await chat("notes").getAttribute("aria-description"), /sonnet/);
+    assert.equal(await chat("notes").locator(".ws-chat-trailing > *").count(), 0);
     const beforeHover = await positions("import");
     assert.ok(Math.abs(beforeHover[0] - label.x) <= 1);
     assert.ok(beforeHover.every((x, index) => !index || x > beforeHover[index - 1]));
@@ -389,7 +402,7 @@ async function smoke(engine) {
     await page.mouse.move(900, 400);
     const tab = engine === webkit && process.platform === "darwin" ? "Alt+Tab" : "Tab";
     await key(btn(side, "New chat in Beacon"), tab);
-    assert.ok(await side.locator('[data-row="agents:beacon-main"] .ws-branch-heading').evaluate(el => el === document.activeElement));
+    assert.ok(await beaconToggle.evaluate(el => el === document.activeElement));
     await key(beaconToggle, "ArrowLeft");
     await chat("import").waitFor({ state: "detached" });
     await key(beaconToggle, "ArrowRight");
@@ -496,9 +509,9 @@ async function smoke(engine) {
     await page.locator(".tasks-page").waitFor();
     await page.setViewportSize({ width: 1360, height: 610 });
     await waitFrame();
-    await checkTitlebar(side, ["Toggle sidebar", "Go back", "Go forward"]);
+    await checkTitlebar(page, ".section-header");
     await page.setViewportSize({ width: 1360, height: 844 });
-    await btn(nav, "Go back").click();
+    await btn(page.locator(".section-header"), "Go back").click();
     await page.waitForURL(active);
     await checkExpanded();
     await patch.getByRole("button", { expanded: true }).click();
@@ -510,10 +523,10 @@ async function smoke(engine) {
     assert.equal(await project("atlas").getAttribute("aria-expanded"), "false");
     assert.equal(await chat("import").count(), 1);
     assert.equal(page.url(), active);
-    assert.deepEqual(await projectParts(), []);
+    assert.deepEqual(await selectedRows(), []);
     assert.equal(await project("beacon").locator(".ws-project-badge").innerText(), "BE");
     assert.equal(await project("atlas").locator(".ws-project-preview").count(), 0);
-    assert.equal(await side.locator('[data-row="atlas"]').evaluate(el => el.offsetHeight), 36);
+    assert.equal(await side.locator('[data-row="atlas"]').evaluate(el => el.offsetHeight), 32);
     assert.equal(await prompt.innerText(), "Draft while the project is folded");
     assert.equal(await side.locator('[data-row="atlas"] .ws-project-count').count(), 0);
     const atlasPanel = side.locator('[data-row="agents:pagination"] .ws-agents-toggle');
@@ -793,9 +806,9 @@ async function smoke(engine) {
     await prompt.waitFor();
     const projectHeight = await side.locator(".ws-project").first().evaluate(el => el.offsetHeight);
     const sessionHeight = await chat("session-001").evaluate(el => el.closest(".ws-session").offsetHeight);
-    assert.equal(projectHeight, 36);
+    assert.equal(projectHeight, 32);
     await page.waitForFunction(minHeight => document.querySelector(".ws-scroll").scrollHeight >= minHeight,
-      150 * projectHeight + 120 * sessionHeight);
+      200 * projectHeight + 120 * sessionHeight);
     await checkProjectScroll();
     const stats = await scroll.evaluate(async (el) => {
       let empty = 0, max = 0, maxOverflow = 0;
@@ -815,13 +828,17 @@ async function smoke(engine) {
       return { empty, max, maxOverflow };
     });
     assert.ok(stats.empty <= 1 && stats.max < 62 && !stats.maxOverflow, JSON.stringify(stats));
-    await project("folder-150").waitFor();
+    await project("folder-200").waitFor();
     assert.deepEqual(layouts, ["pagination"]);
     assert.ok(lists.length <= 2 && lists.every((p) => !p.repo), JSON.stringify(lists));
     const startup = { ...stats, layouts: [...layouts], lists: [...lists] };
     await revealCurrent(page);
     await chat("search").waitFor();
-    await page.waitForFunction(() => document.querySelector(".ws-scroll").scrollTop < 120);
+    await page.waitForFunction(() => {
+      const row = document.querySelector('[data-sidebar-chat="search"]')?.getBoundingClientRect();
+      const bounds = document.querySelector(".ws-scroll").getBoundingClientRect();
+      return row && row.top >= bounds.top && row.bottom <= bounds.bottom;
+    });
     seed(readingHistory);
     const pendingKey = "soviff.pendingWorkspaceLayout.atlas-main";
     const readMain = async () => {

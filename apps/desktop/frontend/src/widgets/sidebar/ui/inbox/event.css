@@ -16,7 +16,6 @@
   border-radius: var(--radius-control);
   background: var(--workspace-card);
   color: var(--workspace-ink);
-  box-shadow: inset 0 0 0 1px var(--workspace-line);
 }
 .inbox-brand-boxed :is(svg, img) {
   width: 65%;
@@ -34,8 +33,7 @@
   --x: 18px;
   --y: 11px;
   margin: 0;
-  padding-bottom: 0;
-  border-bottom: 1px solid var(--workspace-line);
+  padding-bottom: 3px;
 }
 .inbox-row {
   display: flex;
@@ -48,37 +46,19 @@
   position: relative;
 }
 [data-wide] .inbox-row {
-  border-radius: 0;
+  border-radius: var(--radius-panel);
   gap: 11px;
 }
-.inbox-row-unread {
-  background: var(--inbox-new);
-}
 .inbox-row:hover {
-  background: var(--workspace-hover);
+  background: color-mix(in srgb, var(--workspace-card) 60%, transparent);
 }
 :is(.inbox-row-picked, .inbox-row-selected),
 :is(.inbox-row-picked, .inbox-row-selected):hover {
-  background: var(--workspace-active);
+  background: var(--workspace-card);
 }
 .inbox-row:focus-visible {
   outline: 2px solid var(--inbox-blue);
   outline-offset: -2px;
-}
-.inbox-row-selected::before {
-  content: "";
-  position: absolute;
-  top: var(--y);
-  bottom: var(--y);
-  width: 3px;
-  left: 0;
-  border-radius: 2px;
-  background: var(--inbox-blue);
-}
-[data-wide] .inbox-row-selected::before {
-  top: 0;
-  bottom: 0;
-  border-radius: 0;
 }
 .inbox-row-mark {
   display: grid;
@@ -226,7 +206,7 @@
   background: color-mix(in srgb, var(--workspace-hint) 14%, transparent);
 }
 .inbox-status-transition strong {
-  background: color-mix(in srgb, var(--inbox-blue) 19%, var(--workspace-body));
+  background: color-mix(in srgb, var(--inbox-blue) 14%, var(--workspace-body));
   color: var(--inbox-accent);
 }
 .inbox-status-transition strong[data-final] {
@@ -284,9 +264,6 @@
   background: var(--workspace-active);
   color: var(--workspace-ink);
 }
-.inbox-row-approval {
-  padding-top: 2px;
-}
 .inbox-details {
   display: flex;
   flex-direction: column;
@@ -316,7 +293,6 @@
   flex: none;
   padding: 0 14px 0 22px;
   color: var(--workspace-sub);
-  border-bottom: 1px solid var(--workspace-line);
 }
 .inbox-detailbar button {
   display: inline-flex;
@@ -400,7 +376,7 @@
   border-radius: 50%;
   font-weight: 600;
   color: var(--inbox-violet);
-  background: color-mix(in srgb, var(--inbox-violet) 16%, var(--workspace-body));
+  background: color-mix(in srgb, var(--inbox-violet) 14%, var(--workspace-body));
 }
 .inbox-detail-author-copy {
   display: flex;
@@ -422,7 +398,7 @@
   border-radius: var(--radius-panel);
   padding: 16px 18px;
   margin-top: 18px;
-  border: 1px solid var(--workspace-line);
+  background: var(--workspace-card);
   background: var(--workspace-card);
 }
 .inbox-detail-transition .inbox-status-transition {
@@ -451,7 +427,6 @@
 .inbox-detail-approval input {
   flex: 1;
   min-width: 110px;
-  border: 1px solid var(--workspace-outline);
   padding: 6px 9px;
   border-radius: var(--radius-md);
   background: var(--workspace-card);
@@ -466,8 +441,7 @@
   padding: 0 12px;
   height: 31px;
   border-radius: var(--radius-md);
-  background: var(--workspace-card);
-  border: 1px solid var(--workspace-line);
+  background: var(--control-fill);
   font-weight: 500;
 }
 .inbox-detail-actions button svg {
@@ -480,12 +454,14 @@
   color: var(--inbox-on-solid);
 }
 .inbox-detail-actions button:hover {
-  filter: brightness(1.09);
+  background: var(--control-hover);
+}
+.inbox-detail-actions .inbox-detail-primary:hover {
+  background: color-mix(in srgb, var(--inbox-solid) 88%, var(--foreground));
 }
 .inbox-related {
   margin-top: 28px;
-  padding-top: 22px;
-  border-top: 1px solid var(--workspace-line);
+
 }
 .inbox-related h3 {
   font-size: var(--text-sm);
@@ -519,7 +495,7 @@
   place-items: center;
   height: 24px;
   border-radius: 50%;
-  border: 1px solid var(--workspace-line);
+  background: var(--control-fill);
   background: var(--workspace-card);
 }
 .inbox-related-row:not(:last-child)::before {
@@ -560,7 +536,6 @@
 }
 .inbox-shortcuts {
   justify-content: center;
-  border-top: 1px solid var(--workspace-line);
   gap: 22px;
   height: 40px;
   flex: none;
@@ -574,7 +549,7 @@
   min-width: 18px;
   text-align: center;
   border-radius: var(--radius-row);
-  border: 1px solid var(--workspace-line);
+  background: var(--control-fill);
   background: var(--workspace-card);
   font: inherit;
 }

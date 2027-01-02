@@ -134,7 +134,7 @@ export function NativeChatSubagentPanel({ threadId, itemId }: { threadId: string
       aria-label={msg("Subagent {{v0}}", { v0: view.name })}
       className="absolute inset-0 z-30 flex flex-col bg-chat-canvas"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2 text-xs">
+      <div className="flex items-center justify-between gap-2 px-4 py-2 text-xs">
         <nav aria-label={msg("Subagent path")} className="flex min-w-0 items-center gap-1">
           <button
             type="button"
@@ -191,7 +191,7 @@ export function NativeChatSubagentPanel({ threadId, itemId }: { threadId: string
           )}
           {error && <p role="alert" className="text-destructive">{error}</p>}
           {view.prompt && (
-            <section className="rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5">
+            <section className="rounded-xl bg-card px-3.5 py-2.5">
               <div className="mb-1 flex items-center justify-between gap-2">
                 <span className="font-medium text-chat-foreground-faint">{msg("Prompt")}</span>
                 {view.prompt.split("\n").length > 4 || view.prompt.length > 400 ? (
@@ -224,7 +224,7 @@ export function NativeChatSubagentPanel({ threadId, itemId }: { threadId: string
             ) : null}
           </section>
           {view.result ? (
-            <section className="border-t border-border pt-3">
+            <section className="pt-3">
               <div className="mb-1 font-medium text-chat-foreground-faint">{msg("Result")}</div>
               <div className="text-sm">
                 <MarkdownContent text={view.result} />

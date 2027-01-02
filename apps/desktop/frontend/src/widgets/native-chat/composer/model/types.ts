@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { ChatReply } from "../../../../entities/session/model/threads-store";
 import type { Usage } from "../../../../entities/session/model/types";
 import type { ApprovalMode, AttachmentChip, QueuedPrompt } from "../../../../entities/harness/model/types";
@@ -77,6 +77,7 @@ export type NativeChatComposerProps = {
   onSendAllQueued?: () => void;
   onRetryQueued?: (id: string) => void;
   onOpenSettings?: (providerId?: string) => void;
+  goalStrip?: ReactNode;
   joinedTop?: boolean;
   glowing?: boolean;
   inputRef?: RefObject<HTMLElement | null>;

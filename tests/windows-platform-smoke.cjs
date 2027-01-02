@@ -58,10 +58,32 @@ async function smoke() {
         if (name !== "popout") {
           await page.locator(".windows-caption [data-caption=maximize]").waitFor();
           assert.equal(await page.locator(".windows-caption button").count(), 3);
+          const caption = await page.locator(".windows-caption").boundingBox();
+          assert.deepEqual(caption, { x: width - 138, y: 0, width: 138, height: 40 });
+          const collisions = await page.locator(".cols button:visible, .cols [role=combobox]:visible").evaluateAll((buttons, x) =>
+            buttons.filter(button => {
+              const box = button.getBoundingClientRect();
+              if (box.top >= 40 || box.bottom <= 0 || box.right <= x) return false;
+              const clip = button.closest(".workspace-tab-strip, .rail-page, .workspace-pane");
+              return !clip || clip.getBoundingClientRect().right > x;
+            }).map(el => el.outerHTML.slice(0, 120)), caption.x);
+          assert.deepEqual(collisions, [], name);
           if (name === "chat") {
             const [owl, toggle] = await Promise.all([".owl-mark svg", '[aria-expanded] .lucide-panel-left'].map((item) => page.locator(".shell-titlebar " + item).first().boundingBox()));
             assert.ok(owl.x + owl.width <= toggle.x);
-            const caption = await page.locator(".windows-caption").boundingBox();
+            const tabs = page.locator(".workspace-tab-bar[data-top]").first();
+            assert.equal((await tabs.boundingBox()).height, 40);
+            assert.equal(await tabs.evaluate(el => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
+            const body = page.locator(".workspace-pane-body").first();
+            assert.equal((await body.boundingBox()).y, 40);
+            assert.equal(await body.evaluate(el => getComputedStyle(el).borderRadius), "12px");
+            const maximize = page.locator('[data-caption="maximize"]');
+            assert.equal(await maximize.evaluate(el => getComputedStyle(el).getPropertyValue("--wails-non-client-region").trim()), "maximize");
+            await page.evaluate(() => { document.documentElement.dataset.maximized = "true"; });
+            assert.equal(await maximize.locator(".caption-restore").isVisible(), true);
+            assert.equal((await maximize.locator("svg:visible").boundingBox()).width, 10);
+            await page.evaluate(() => { document.documentElement.dataset.maximized = "false"; });
+            assert.equal(await maximize.locator(".caption-restore").isVisible(), false);
             const dock = await page.locator(".rs-bar[data-top]").count();
             if (dock) {
               const last = await page.locator(".rs-bar[data-top] .dock-toggle").boundingBox();
@@ -80,7 +102,15 @@ async function smoke() {
         assert.deepEqual(errors, [], lang + " " + name + " " + JSON.stringify(errors) + " " + (await Promise.all(failed)).join(" | "));
         await page.close();
       }
-      console.log(lang, colorScheme, pages.length, "Windows UI states passed");
+      const system = await ctx.newPage();
+      await system.route("**/api/app/info", (route) => route.fulfill({ json: { os: "windows", arch: "amd64", version: "dev", packaged: false, customFrame: false } }));
+      await system.goto(preview.url + "/#screen=workspaces&ws=pagination&tab=chat%3Asearch");
+      await system.locator('.hk-window[data-frame="system"] .workspace-tab-bar[data-top]').first().waitFor();
+      assert.equal(await system.locator(".windows-caption").count(), 0);
+      assert.equal(await system.locator(".hk-window").evaluate(el => getComputedStyle(el).getPropertyValue("--reserve-r").trim()), "0px");
+      if (shots) await system.screenshot({path: path.join(shots, lang + "-system.png"), animations: "disabled"});
+      await system.close();
+      console.log(lang, colorScheme, pages.length, "Windows UI states and system frame passed");
       await ctx.close();
     }
   } finally {

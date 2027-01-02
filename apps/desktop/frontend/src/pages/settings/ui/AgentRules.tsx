@@ -100,7 +100,7 @@ export function AgentRules() {
         </p>
       )}
       {rules.length ? (
-        <ul aria-label={msg("Agent rules")} className="divide-y divide-border border-t border-border">
+        <ul aria-label={msg("Agent rules")}>
           {rules.map((rule) => (
             <li key={[rule.tool, rule.pattern, rule.project].join(":")} className="flex min-w-0 items-center gap-2 py-2 text-xs">
               {rule.tool === "Bash" ? <Terminal className="size-3.5 shrink-0" /> : <FileLock className="size-3.5 shrink-0" />}
@@ -123,7 +123,7 @@ export function AgentRules() {
       ) : (
         <SettingsEmpty icon={<ShieldBan className="size-5" />}>{msg("No rules yet.")}</SettingsEmpty>
       )}
-      <p className="border-t border-border py-3 text-xs text-muted-foreground">
+      <p className="py-3 text-xs text-muted-foreground">
         {msg("“git push” also blocks “git push origin main” and chained commands. Use * for any text and ** for nested folders. File rules cover edits made with agent tools; a script or a shell command can still change the file. Codex runs commands it considers read-only without asking Soviff, and in Auto mode it asks you about the rest while rules apply.")}
       </p>
     </SettingsGroup>

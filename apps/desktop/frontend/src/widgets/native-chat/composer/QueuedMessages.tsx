@@ -27,7 +27,6 @@ export function QueuedMessages({
   paused = false,
   running = false,
   steerHeadPreview = false,
-  joinedTop = false,
   onEdit,
   onReorder,
   onRemove,
@@ -42,7 +41,6 @@ export function QueuedMessages({
   pauseReason?: string;
   running?: boolean;
   steerHeadPreview?: boolean;
-  joinedTop?: boolean;
   onEdit: (id: string, text: string) => Promise<boolean>;
   onReorder: (ids: string[]) => void;
   onRemove: (id: string) => void;
@@ -87,10 +85,7 @@ export function QueuedMessages({
   return (
     <div
       data-native-chat-queue="true"
-      className={cn(
-        "border border-b-0 border-chat-composer-border bg-chat-composer-surface text-xs text-muted-foreground",
-        !joinedTop && "rounded-t-xl",
-      )}
+      className="text-xs text-muted-foreground"
     >
       <div className={cn("flex items-center gap-1 px-1.5", sendAll || paused ? "min-h-8 flex-wrap" : "h-8")}>
         <button
@@ -205,7 +200,7 @@ export function QueuedMessages({
                     <input
                       autoFocus
                       aria-label={msg("Queued message")}
-                      className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-0.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="min-w-0 flex-1 rounded-md bg-control px-2 py-0.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       value={text}
                       onChange={(e) => setText(e.target.value)}
                       onKeyDown={(e) => {
@@ -231,7 +226,7 @@ export function QueuedMessages({
 
                 {isSending && <span role="status" className="shrink-0 text-xs text-muted-foreground">{msg("Sending…")}</span>}
                 {!editing && !isSending && (
-                  <div className="relative flex shrink-0 items-center gap-px">
+                  <div className="relative flex shrink-0 items-center gap-px @max-[15rem]/composer-field:col-span-full @max-[15rem]/composer-field:justify-end">
                     <div className={cn("flex items-center gap-px transition-opacity motion-reduce:transition-none", ROW_REVEAL)}>
                       <Hint label={msg("Edit message")}>
                         <Button
@@ -265,7 +260,7 @@ export function QueuedMessages({
                         onClick={() => onRetry(message.id)}
                       >
                         <AlertCircle className="size-3 text-destructive" />
-                        {msg("Retry")}
+                        <span className="@max-[15rem]/composer-field:hidden">{msg("Retry")}</span>
                       </Button>
                     ) : running && onSteer ? (
                       <Hint label={msg("Send now, while the agent keeps working")} keys={isHead ? "mod,shift,enter" : undefined}>
@@ -278,7 +273,7 @@ export function QueuedMessages({
                           onClick={() => onSteer(message.id)}
                         >
                           <CornerDownRight className="size-3" />
-                          {msg("Steer")}
+                          <span className="@max-[15rem]/composer-field:hidden">{msg("Steer")}</span>
                         </Button>
                       </Hint>
                     ) : !running && onRetry ? (
@@ -292,7 +287,7 @@ export function QueuedMessages({
                           onClick={() => onRetry(message.id)}
                         >
                           <Send className="size-3" />
-                          {msg("Send")}
+                          <span className="@max-[15rem]/composer-field:hidden">{msg("Send")}</span>
                         </Button>
                       </Hint>
                     ) : null}

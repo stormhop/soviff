@@ -46,7 +46,7 @@ func TestIconCoversWindowsScaling(t *testing.T) {
 		}
 		sizes[size] = true
 	}
-	for _, size := range []int{16, 20, 24, 32, 40, 48, 64, 256} {
+	for _, size := range []int{16, 20, 24, 32, 40, 48, 64, 128, 256} {
 		if !sizes[size] {
 			t.Errorf("icon.ico has no %d px image", size)
 		}

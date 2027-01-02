@@ -60,7 +60,7 @@
   outline: none;
 }
 .jira-fields-dialog { container: jira-edit / inline-size; color: var(--workspace-ink); background: var(--workspace-body); }
-.jira-fields-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 50px 15px 22px; background: var(--workspace-side); border-bottom: 1px solid var(--workspace-line); }
+.jira-fields-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 50px 15px 22px; background: var(--workspace-card); border-bottom: 0; border-radius: var(--radius-panel); }
 .jira-fields-head + :is([role=alert], [role=status], .loading-cue) { margin: 14px 22px 0; }
 .jira-fields-dialog > [data-slot=dialog-close] { top: 17px; right: 14px; }
 .jira-field-search {

@@ -87,18 +87,31 @@ async function smoke() {
         const strip = el.querySelector(".workspace-tab-strip");
         const tab = strip.querySelector('[data-active="true"]');
         return el.scrollWidth <= el.clientWidth && strip.scrollWidth <= strip.clientWidth + 1 &&
-          tab.offsetWidth > 60 && tab.offsetWidth <= strip.clientWidth + 1;
+          tab.offsetWidth > 60 && tab.offsetWidth <= strip.clientWidth + 1 && tab.offsetHeight === 30;
       }));
       await bar.getByRole("button", { name: "Pane actions" }).click();
+      if (width === 155) await page.getByRole("menuitem", { name: "Home", exact: true }).waitFor();
       await page.getByRole("menuitem", { name: "Split right", exact: true }).waitFor();
       await page.getByRole("menuitem", { name: "Plan release", exact: true }).click();
       await bar.getByRole("tab", { name: "Plan release", selected: true }).waitFor();
       await bar.getByRole("button", { name: "Pane actions" }).click();
       await page.getByRole("menuitem", { name: "Review changes", exact: true }).click();
+      assert.equal(await bar.locator(".shell-history button:visible").count(), 2);
     }
     await resizePane(0);
     await bar.locator(".workspace-tab").nth(1).waitFor();
     assert.equal(await bar.getByRole("tab").count(), 2);
+    assert.ok(await bar.locator(".workspace-tab").evaluateAll(items => items.every(tab =>
+      tab.offsetWidth >= 104 && tab.offsetWidth <= 210 && tab.offsetHeight === 30)));
+    assert.equal((await bar.boundingBox()).height, 44);
+    assert.equal(await bar.evaluate(el => getComputedStyle(el).borderBottomWidth), "0px");
+    assert.equal(await page.locator(".shell-history").count(), 1);
+    assert.equal(await page.locator(".workspace-tab-bar[data-lead] .shell-history").count(), 1);
+    const sheetStyle = await panes.first().evaluate(el => {
+      const style = getComputedStyle(el);
+      return [style.borderRadius, style.overflow, style.boxShadow !== "none"];
+    });
+    assert.deepEqual(sheetStyle, ["12px", "hidden", true]);
     const shot = async (name, beforeCapture, afterCapture) => {
       if (!process.env.REVIEW_SCREENSHOTS) return;
       await fs.mkdir(process.env.REVIEW_SCREENSHOTS, { recursive: true });
@@ -154,6 +167,10 @@ async function smoke() {
     };
     await open("New Terminal");
     const terminal = page.locator('.workspace-tab[data-kind="terminal"] [role="tab"]');
+    await page.locator(".xterm-screen").waitFor();
+    const runningShell = async () => (await post("pty/list", { workspaceId: w.id }))[0]?.pid;
+    const pid = await runningShell();
+    assert.ok(pid > 0);
     const pressTab = async (tab) => {
       const source = await tab.boundingBox();
       await page.mouse.move(source.x + 12, source.y + 12);
@@ -166,6 +183,9 @@ async function smoke() {
     };
     const hoverDrop = async (pane, zone, x, y, steps = 10) => {
       const body = await pane.locator(".workspace-pane-body").boundingBox();
+      const gutter = 8;
+      const splitWidth = (body.width - gutter) / 2;
+      const splitHeight = (body.height - gutter) / 2;
       await page.mouse.move(body.x + body.width * x, body.y + body.height * y, { steps });
       const overlay = pane.locator(`.workspace-drop.${zone}[data-over=true] .workspace-drop-overlay`);
       await overlay.waitFor({ timeout: 1000 });
@@ -184,10 +204,10 @@ async function smoke() {
       }, {
         pointer: { x: body.x + body.width * x, y: body.y + body.height * y },
         target: {
-          x: body.x + (zone === "right" ? body.width / 2 : 0),
-          y: body.y + (zone === "down" ? body.height / 2 : 0),
-          width: body.width / (horizontal ? 2 : 1),
-          height: body.height / (vertical ? 2 : 1),
+          x: body.x + (zone === "right" ? splitWidth + gutter : 0),
+          y: body.y + (zone === "down" ? splitHeight + gutter : 0),
+          width: horizontal ? splitWidth : body.width,
+          height: vertical ? splitHeight : body.height,
         },
       }, { timeout: 1000 });
     };
@@ -247,7 +267,8 @@ async function smoke() {
       if (zone === "up") {
         const handle = page.getByRole("separator", { name: "Resize split" });
         const rect = await handle.boundingBox();
-        const cx = rect.x + rect.width / 2, cy = rect.y - 2;
+        const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
+        assert.equal(rect.height, 8);
         await page.mouse.move(cx, cy);
         await page.mouse.down();
         await page.mouse.move(cx, cy + 74, { steps: 6 });
@@ -272,8 +293,25 @@ async function smoke() {
     await divider.focus();
     await divider.press("ArrowRight");
     assert.equal(await divider.getAttribute("aria-valuenow"), "55");
-    await divider.dblclick({force: true});
+    const band = await divider.evaluate(el => {
+      const style = getComputedStyle(el, "::before");
+      return { width: style.width, height: style.height, visible: Number(style.opacity) > 0 };
+    });
+    assert.deepEqual(band, { width: "2px", height: "36px", visible: true });
+    await divider.dblclick();
     assert.equal(await divider.getAttribute("aria-valuenow"), "50");
+    const dividerBounds = await divider.boundingBox();
+    await page.mouse.move(dividerBounds.x + dividerBounds.width / 2, dividerBounds.y + dividerBounds.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(dividerBounds.x + dividerBounds.width / 2 + 40, dividerBounds.y + dividerBounds.height / 2, { steps: 4 });
+    await page.waitForFunction(() => {
+      const handle = document.querySelector(".workspace-divider[data-resizing]");
+      return handle && handle.getAttribute("aria-valuenow") !== "50" && getComputedStyle(handle, "::before").height === "72px";
+    });
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    assert.equal(await divider.getAttribute("aria-valuenow"), "50");
+    assert.equal(await divider.getAttribute("data-resizing"), null);
     await shot("right");
     await open("Working changes");
     const diff = page.getByRole("tab", { name: "Working changes" });
@@ -283,6 +321,15 @@ async function smoke() {
     await page.mouse.up();
     await panes.nth(2).waitFor();
     await diff.click();
+    assert.equal(await runningShell(), pid);
+    const headers = await panes.locator(".workspace-tab-bar").evaluateAll(items => items.map(el => {
+      const box = el.getBoundingClientRect();
+      return [box.y, box.height, !!el.querySelector(".shell-history")];
+    }));
+    assert.deepEqual(headers, [[8, 44, true], [8, 44, false], [442, 44, false]]);
+    const rows = await terminalPane.boundingBox();
+    const lower = await panes.filter({ has: diff }).boundingBox();
+    assert.equal(lower.y - rows.y - rows.height, 8);
     await shot("nested");
     let saved;
     for (let attempt = 0; attempt < 80; attempt++) {
@@ -373,6 +420,29 @@ async function smoke() {
     await page.getByRole("menuitem", { name: "Move to…" }).hover();
     await page.getByRole("menuitem", { name: /^Pane [0-9]+$/ }).first().click();
     assert.notEqual(await renamed.evaluate(el => el.closest("[data-tab-pane]").dataset.tabPane), previousGroup);
+    await renamed.click();
+    const documentText = page.locator(".file-editor:visible .rich-prose");
+    await documentText.getByText("Notebook").click();
+    await page.keyboard.press("Meta+ArrowDown");
+    await page.keyboard.type(" draft");
+    const dirty = renamed.locator("..").getByLabel("Unsaved changes");
+    await dirty.waitFor();
+    const draftText = await documentText.innerText();
+    assert.match(draftText, /Notebook\s+draft/);
+    await panes.filter({ has: renamed }).getByRole("button", { name: "Pane actions" }).click();
+    await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
+    const destination = panes.filter({ has: page.locator(".workspace-landing") });
+    await destination.waitFor();
+    const targetGroup = await destination.getAttribute("data-tab-pane");
+    await dragTo(renamed, destination, "center", 0.5, 0.5);
+    await page.mouse.up();
+    await dirty.waitFor();
+    assert.equal(await renamed.evaluate(el => el.closest("[data-tab-pane]").dataset.tabPane), targetGroup);
+    assert.equal(await documentText.innerText(), draftText);
+    assert.equal(await fs.readFile(path.join(repo, "README.md"), "utf8"), "# Notebook\n");
+    await page.locator(".file-editor:visible").getByRole("button", { name: "Save", exact: true }).click();
+    await dirty.waitFor({ state: "detached" });
+    assert.match(await fs.readFile(path.join(repo, "README.md"), "utf8"), /^# Notebook\s+draft\s*$/);
     const anotherRepo = path.join(preview.dir, "another");
     execFileSync("git", ["init", "-q", anotherRepo]);
     await fs.writeFile(path.join(anotherRepo, "hello.md"), "# Hello\n");

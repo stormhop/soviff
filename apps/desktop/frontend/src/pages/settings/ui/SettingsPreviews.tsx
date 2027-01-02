@@ -194,6 +194,8 @@ export function ChatPreview() {
       <div
         className="mx-auto space-y-3"
         style={{
+          fontSize: "var(--chat-font-size)",
+          lineHeight: "var(--chat-line-height)",
           width: { comfortable: "65%", wide: "82%", full: "100%" }[width],
         }}
       >

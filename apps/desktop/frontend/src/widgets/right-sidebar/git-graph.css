@@ -7,7 +7,6 @@
   gap: 8px;
   flex: none;
   padding: 6px 12px;
-  border-bottom: 1px solid var(--workspace-line);
 }
 .git-graph-toolbar [data-slot="select-value"] {
   overflow: hidden;
@@ -62,7 +61,6 @@
   flex: none;
   height: 30px;
   background: var(--workspace-side);
-  border-bottom: 1px solid var(--workspace-line);
   font-size: var(--text-2xs);
   font-weight: 500;
   color: var(--workspace-sub);
@@ -88,7 +86,6 @@
   width: clamp(280px, 36%, 352px);
   min-height: 0;
   overflow: hidden;
-  border-left: 1px solid var(--workspace-line);
   background: var(--workspace-side);
   color: var(--workspace-ink);
 }
@@ -99,7 +96,6 @@
   gap: 2px;
   height: 30px;
   padding-inline: 8px;
-  border-bottom: 1px solid var(--workspace-line);
   color: var(--workspace-sub);
 }
 .git-graph-actions > :first-child { margin-right: auto; }
@@ -114,7 +110,6 @@
   overflow-y: auto;
   overscroll-behavior: none;
   background: var(--workspace-card);
-  border-bottom: 1px solid var(--workspace-line);
   box-shadow: var(--shadow-sm);
 }
 .git-graph-detail-scroll {
@@ -167,7 +162,6 @@
 .git-graph-message {
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid var(--workspace-line);
   white-space: pre-wrap;
   color: var(--workspace-sub);
 }
@@ -180,7 +174,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  border-top: 1px solid var(--workspace-line);
   height: 30px;
   font-weight: 500;
   padding-inline: 12px;

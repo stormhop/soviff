@@ -1,15 +1,22 @@
 import sharp from 'sharp';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'desktop');
-const source = join(desktop, 'packaging', 'icon.png');
+const packaging = join(desktop, 'packaging');
+const source = join(packaging, 'icon-full.svg');
+const small = join(packaging, 'icon-small.svg');
 const target = join(desktop, 'packaging', 'icon.ico');
 const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
 
-const images = await Promise.all(sizes.map((size) => sharp(source).resize(size, size).png().toBuffer()));
+const largeSvg = readFileSync(source);
+const smallSvg = readFileSync(small);
+if (!largeSvg.toString().startsWith('<svg ') || !smallSvg.toString().startsWith('<svg '))
+  throw new Error('Unexpected Windows icon SVG source.');
+await sharp(largeSvg).resize(1024, 1024).png().toFile(join(packaging, 'icon.png'));
+const images = await Promise.all(sizes.map((size) => sharp(size <= 32 ? smallSvg : largeSvg).resize(size, size).png().toBuffer()));
 const header = Buffer.alloc(6 + 16 * sizes.length);
 header.writeUInt16LE(1, 2);
 header.writeUInt16LE(sizes.length, 4);

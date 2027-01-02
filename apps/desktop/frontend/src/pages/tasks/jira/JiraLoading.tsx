@@ -1,4 +1,5 @@
 import { LoaderCircle } from "lucide-react";
+import { JiraBoardGrid } from "./JiraBoardGrid";
 import { msg, useTranslate } from "../../../shared/i18n/use-translate";
 import { Bone } from "../../../shared/ui/skeleton";
 import "./jira.css";
@@ -14,7 +15,7 @@ export function JiraBoardSkeleton({ names }: { names?: readonly string[] }) {
   const columns = names?.length ? names : ["", "", "", "", ""];
   return (
     <div className="jira-board jira-board-skeleton loading-cue" role="status" aria-label={msg("Loading…")}>
-      <div className="jira-board-grid" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(208px, 1fr))`, minWidth: columns.length * 218 - 10 }}>
+      <JiraBoardGrid columns={columns.length}>
         {columns.map((name, index) => <div key={index} className="jira-column-head">{name ? <span className="truncate">{name}</span> : <Bone className="my-0.5 h-3 w-24" />}</div>)}
         {columns.map((_, index) => (
           <div key={index} className="jira-cell">
@@ -28,7 +29,7 @@ export function JiraBoardSkeleton({ names }: { names?: readonly string[] }) {
             ))}
           </div>
         ))}
-      </div>
+      </JiraBoardGrid>
     </div>
   );
 }

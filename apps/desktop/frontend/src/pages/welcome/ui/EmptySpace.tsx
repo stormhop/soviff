@@ -24,7 +24,7 @@ export function EmptySpace({ space }: { space: Space }) {
           <Button onClick={() => showAdmission("existing")}><FolderOpen />{msg("Browse folder…")}</Button>
           <Button variant="outline" onClick={() => showAdmission("clone")}><Globe />{msg("Clone from URL…")}</Button>
         </div>
-        <div className="border-y border-border"><SpaceServices space={space} compact /></div>
+        <div><SpaceServices space={space} compact /></div>
       </div>
     </section>
   );

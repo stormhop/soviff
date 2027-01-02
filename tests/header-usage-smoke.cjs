@@ -55,6 +55,8 @@ async function smoke() {
     assert.equal(await page.locator(".resource-details-toggle").count(), 0);
     assert.equal(await header.locator(".quota-bar-meter").count(), 3);
     const footerBounds = await page.locator(".shell-status").boundingBox();
+    assert.equal(footerBounds.height, 32);
+    assert.equal((await header.boundingBox()).height, 24);
     assert.ok((await header.boundingBox()).x < 20);
     assert.ok((await header.boundingBox()).y >= footerBounds.y);
     const workspace = page.url();
@@ -115,15 +117,20 @@ async function smoke() {
       const bounds = await geometry();
       const expanded = await toggle.getAttribute("aria-expanded");
       assert.equal(bounds.length, 2);
-      assert.equal((await page.locator(".workspace-tab-bar").first().boundingBox()).height, 44);
+      const tabs = await page.locator(".workspace-tab-bar").first().boundingBox();
+      assert.equal(tabs.y, 8);
+      assert.equal(tabs.height, 44);
       const projects = await page.locator(".ws-projects-heading").boundingBox();
       const search = await page.locator(".ws-search").boundingBox();
-      assert.equal(search.y, 96);
+      assert.equal(search.y + search.height / 2, 30);
       assert.equal(search.height, 28);
-      const lists = await nav.locator(".ws-lists").boundingBox();
-      assert.equal(lists.height, 32);
-      assert.equal(projects.y, lists.y + lists.height);
+      assert.equal(await nav.locator(".ws-lists").count(), 0);
+      const headings = await nav.locator(".ws-list-heading").evaluateAll(items => items.map(el => el.dataset.section));
+      assert.deepEqual(headings, ["tasks", "projects", "chats"]);
       assert.equal(projects.height, 36);
+      const dockNav = await nav.locator(".ws-nav").boundingBox();
+      assert.equal(dockNav.height, 44);
+      assert.equal(dockNav.y + dockNav.height, 768);
       for (const [name, selector] of [
         ["Jira", ".tasks-page"],
       ]) {
@@ -131,7 +138,7 @@ async function smoke() {
         const section = page.locator(selector + " .section-header");
         await section.waitFor();
         const box = await section.boundingBox();
-        assert.equal(box.y, 0, name);
+        assert.equal(box.y, 8, name);
         assert.equal(box.height, 44, name);
         assert.equal(await page.locator(".shell-header").count(), 0, name);
         assert.equal(await section.evaluate(el => getComputedStyle(el).getPropertyValue("--wails-draggable").trim()), "drag");
@@ -143,6 +150,7 @@ async function smoke() {
         assert.deepEqual(await geometry(), [], name);
         assert.equal(await shell.locator("[data-quota]").count(), 0);
         const status = await page.getByLabel("Status bar", { exact: true }).boundingBox();
+        assert.equal(status.height, 32);
         assert.equal(status.y + status.height, page.viewportSize().height);
         assert.deepEqual(await quotas(header), ["antigravity", "claude", "codex"]);
         assert.equal(await page.locator(".resource-details-toggle").count(), 0);
@@ -151,7 +159,7 @@ async function smoke() {
         await page.getByRole("menu", { name: "Usage", exact: true }).getByRole("menuitem", { name: "Refresh rate limits" }).waitFor();
         await page.keyboard.press("Escape");
       }
-      await nav.getByRole("button", { name: "Go back", exact: true }).click();
+      await shell.locator(".section-header").getByRole("button", { name: "Go back", exact: true }).click();
       await page.locator(".workspace-tab-bar").first().waitFor();
       await actions.waitFor();
       assert.equal(await toggle.getAttribute("aria-expanded"), expanded);
@@ -166,7 +174,7 @@ async function smoke() {
       await page.locator(selector).waitFor();
       assert.equal(await actions.count(), 0, name);
       await page.keyboard.press(shortcut);
-      await nav.getByRole("button", { name: "Go back", exact: true }).click();
+      await shell.locator(".section-header").getByRole("button", { name: "Go back", exact: true }).click();
       await toggle.waitFor();
       assert.equal(await toggle.getAttribute("aria-expanded"), "false", name);
     }

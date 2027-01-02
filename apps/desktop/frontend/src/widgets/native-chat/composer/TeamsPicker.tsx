@@ -147,7 +147,7 @@ export function TeamsPicker({
             {roster(team).map(({ name, value }) => (
               <div
                 key={name}
-                className="flex items-center gap-2 border-t border-border px-2 py-2 text-xs"
+                className="flex items-center gap-2 px-2 py-2 text-xs"
               >
                 <AgentIcon agent={value.provider} className="size-4" />
                 <span className="min-w-0 flex-1">{name}</span>
@@ -163,7 +163,7 @@ export function TeamsPicker({
                 </span>
               </div>
             ))}
-            <div className="flex items-center gap-2 border-t border-border px-2 py-2 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
               <GitBranch className="size-3.5" />
               <span>
                 {msg(
@@ -191,7 +191,7 @@ export function TeamsPicker({
               </DropdownMenuItem>
             )}
             {stale && (
-              <div className="flex items-start gap-1.5 border-t border-border px-2 py-2 text-xs text-status-warning-text">
+              <div className="flex items-start gap-1.5 px-2 py-2 text-xs text-status-warning-text">
                 <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
                 {!locked
                   ? msg(

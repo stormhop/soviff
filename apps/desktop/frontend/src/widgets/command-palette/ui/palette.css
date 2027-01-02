@@ -8,14 +8,14 @@
   width: min(640px, calc(100vw - 24px));
   max-width: none;
   border-radius: var(--radius-xl);
-  border-color: var(--input);
-  box-shadow: var(--dialog-shadow);
+  border: 0;
+  box-shadow: var(--surface-ring), var(--dialog-shadow);
 }
 .palette-search {
   height: 48px;
   gap: 10px;
   padding: 0 14px;
-  border-bottom: 1px solid var(--border);
+
 }
 .palette-search input {
   min-width: 0;
@@ -27,7 +27,7 @@
   color: var(--muted-foreground);
   white-space: nowrap;
   padding: 0 4px;
-  border: 1px solid var(--input);
+
   border-radius: var(--radius-row);
   background: var(--card);
 }
@@ -36,7 +36,7 @@
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
-  border-bottom: 1px solid var(--border);
+
 }
 .palette-results {
   padding: 6px;
@@ -77,15 +77,13 @@
   color: var(--tertiary-foreground);
   font-size: var(--text-2xs);
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 .palette-footer {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
   padding: 8px 14px;
-  border-top: 1px solid var(--border);
+
   color: var(--muted-foreground);
   font-size: var(--text-xs);
 }

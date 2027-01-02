@@ -13,11 +13,11 @@
   min-width: 0;
 }
 .terminal-grid {
-  height: calc(100% - 8px);
-  width: calc(100% - 8px);
+  height: calc(100% - 14px);
+  width: calc(100% - 24px);
   min-height: 0;
   min-width: 0;
-  padding: 4px;
+  padding: 6px 8px 8px 16px;
   box-sizing: content-box;
   contain: paint;
 }

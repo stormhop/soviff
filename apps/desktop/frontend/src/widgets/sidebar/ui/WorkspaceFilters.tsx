@@ -36,6 +36,8 @@ export function WorkspaceFilters({
   filtered,
   search,
   reveal,
+  expanded,
+  foldAll,
 }: {
   compact: boolean;
   filters: Filters;
@@ -46,6 +48,8 @@ export function WorkspaceFilters({
   filtered: boolean;
   search: (open: boolean) => void;
   reveal: () => void;
+  expanded: boolean;
+  foldAll: (collapse: boolean) => void;
 }) {
   const openingSearch = useRef(false);
   const label = msg("Filter workspace visibility");
@@ -83,7 +87,7 @@ export function WorkspaceFilters({
             <Search size={14} />{msg("Filter by name")}
           </Item>
         ) : (
-          <div className="border-b border-border p-1.5">
+          <div className="p-1.5">
             <input
               aria-label={msg("Filter workspaces")}
               placeholder={msg("Filter workspaces")}
@@ -179,6 +183,7 @@ export function WorkspaceFilters({
             ))}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+        <Item onSelect={() => foldAll(expanded)}>{msg(expanded ? "Collapse all" : "Expand all")}</Item>
         {filtered && <Item onSelect={() => {
           search(false);
           setFilters({ ...filters, ...defaultFilters, onlyOpen: false });

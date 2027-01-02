@@ -18,7 +18,7 @@ export function PaginationBar({
   return (
     <nav
       aria-label={msg("Pagination")}
-      className="flex items-center justify-center gap-1 border-t border-border/50 px-4 py-3"
+      className="flex items-center justify-center gap-1 px-4 py-3"
     >
       <button
         type="button"

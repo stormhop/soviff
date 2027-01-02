@@ -519,6 +519,16 @@ async function run() {
     await button("Open beside", dialog).click();
     const pane = q(".task-agent-panel");
     await pane.locator("[data-native-chat-root]").waitFor();
+    const sheet = await q(".col-main").boundingBox();
+    const chatSheet = await pane.boundingBox();
+    assert.equal(chatSheet.x - sheet.x - sheet.width, 8);
+    assert.equal(chatSheet.x + chatSheet.width, page.viewportSize().width - 8);
+    assert.equal(chatSheet.y, sheet.y);
+    assert.equal(chatSheet.height, sheet.height);
+    assert.equal(await pane.evaluate(el => getComputedStyle(el).borderRadius), "12px");
+    const handle = await q(".col-dock .resizer").boundingBox();
+    assert.equal(handle.x, sheet.x + sheet.width);
+    assert.equal(handle.width, 8);
     const id = await pane.locator("[data-chat-thread]").getAttribute("data-chat-thread");
     assert.ok(id);
     assert.equal(calledSend, 0);

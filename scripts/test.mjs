@@ -129,7 +129,7 @@ async function main() {
   process.on("SIGTERM", () => stop("SIGTERM"));
   if (!windows) process.on("SIGHUP", () => stop("SIGHUP"));
   for (const step of steps) {
-    if (step.kind === "runner") await run(node, ["--test", "--test-concurrency=1", "scripts/test-plan.test.mjs"]);
+    if (step.kind === "runner") await run(node, ["--test", "--test-concurrency=1", "scripts/test-plan.test.mjs", "scripts/icon-assets.test.mjs"]);
     if (step.kind === "styles") await npm("check:styles");
     if (step.kind === "build") await npm("build");
     if (step.kind === "ui") await run(node, ["node_modules/vitest/vitest.mjs", "run", ...step.files], frontend);

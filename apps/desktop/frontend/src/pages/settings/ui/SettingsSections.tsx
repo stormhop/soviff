@@ -1,3 +1,4 @@
+import { MovingPill } from "../../../shared/ui/moving-pill";
 import { formatKeys, osPlatform } from "../../../app/platform";
 import { msg } from "../../../shared/i18n/use-translate";
 import { UsageStatsPane } from "./stats/UsageStatsPane";
@@ -687,7 +688,7 @@ export function SettingsSections(props: SettingsProps) {
           <nav
             ref={setNavigationList}
             aria-label={msg("Settings")}
-            className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pb-3"
+            className="pill-host min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pb-3"
           >
             {project ? (
               <>
@@ -720,10 +721,11 @@ export function SettingsSections(props: SettingsProps) {
               )}
               </>
             )}
+            <MovingPill selector='.settings-nav-item[aria-current="page"]' watch="aria-current" />
           </nav>
         </>
       )}
-      <div className="mx-3 shrink-0 border-t border-border py-2">
+      <div className="mx-3 shrink-0 py-2">
         {isSearching ? (
           <button className="settings-nav-item" onClick={clear}>
             <ArrowLeft />
@@ -783,7 +785,7 @@ export function SettingsSections(props: SettingsProps) {
       >
         <div className="settings-layout" data-nav-open={showNav}>
           {navigation}
-          <div className="flex min-h-0 min-w-0 flex-col">
+          <div className="settings-sheet flex min-h-0 min-w-0 flex-col">
             <header className="settings-header">
               <Button
                 className="settings-nav-toggle"

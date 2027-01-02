@@ -151,7 +151,7 @@ function EditPeople({
           {formatHostedError(request.provider, save.error)}
         </p>
       )}
-      <div className="flex items-center justify-end gap-2 border-t p-2">
+      <div className="flex items-center justify-end gap-2 p-2">
         <Button size="toolbar" variant="ghost-muted" disabled={save.isPending} onClick={close}>
           {msg("Cancel")}
         </Button>
@@ -220,7 +220,7 @@ function PeopleSection({
           {msg("None")} ·{" "}
           <button
             type="button"
-            className="text-primary hover:text-primary/80 disabled:opacity-50"
+            className="text-primary hover:text-foreground disabled:opacity-50"
             disabled={assign.isPending}
             onClick={() => assign.mutate([card.me!])}
           >

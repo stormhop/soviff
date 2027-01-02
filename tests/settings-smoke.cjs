@@ -117,7 +117,7 @@ async function waitForServer(url, timeoutMs = 15000) {
       if (request.url().endsWith("/api/settings/cli")) cliRequests++;
     });
     await page.goto(url + "/#screen=workspaces");
-    const settingsButton = page.locator(".ws-footer .ws-nav-row").last();
+    const settingsButton = page.locator(".ws-nav .ws-nav-row").last();
     await settingsButton.waitFor();
     assert.equal(settingsLoads, 0);
     const [prepared] = await Promise.all([
@@ -557,6 +557,7 @@ async function waitForServer(url, timeoutMs = 15000) {
     }
     await open("appearance");
     for (const [group, name, id, background] of [
+      ["Dark theme", "Graphite", "graphite", "rgb(24, 26, 30)"],
       ["Dark theme", "Tokyo Night", "tokyo-night", "rgb(26, 27, 38)"],
       ["Light theme", "Flexoki Paper", "flexoki-paper", "rgb(255, 252, 240)"],
     ]) {

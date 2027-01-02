@@ -49,7 +49,7 @@ function ServiceSkill({ service }: { service: Service }) {
 export function AgentAccess() {
   return (
     <SettingsGroup title={msg("Services")} description={msg("A chat uses the accounts of its space. Allow changes on the page of the space.")}>
-      <div className="divide-y divide-border">{services.map((service) => <ServiceSkill key={service} service={service} />)}</div>
+      <div>{services.map((service) => <ServiceSkill key={service} service={service} />)}</div>
     </SettingsGroup>
   );
 }

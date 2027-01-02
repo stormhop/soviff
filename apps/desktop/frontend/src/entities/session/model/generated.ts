@@ -244,6 +244,8 @@ export interface GlobalSettings {
   collapseUnchanged: boolean;
   wrapLines: boolean;
   codeFontSize: number;
+  uiFontSize: number;
+  chatFontSize: number;
   hostedReview: ReviewPreferences;
   commitMessageRecipe: string;
   sourceControlGroupOrder: string;

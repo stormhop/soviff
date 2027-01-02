@@ -152,7 +152,7 @@ export const ReviewDiscussion = memo(function ReviewDiscussion({
   const apply = (id: number) => post.mutate({ action: "apply", id: String(id) });
   const pending = post.isPending && post.variables.action === "apply" ? Number(post.variables.id) : undefined;
   const placement = thread.path && (openCode && !thread.outdated ? (
-    <button className="flex min-w-0 items-center gap-1.5 text-left text-primary hover:text-primary/80" onClick={() => openCode(thread)}>
+    <button className="flex min-w-0 items-center gap-1.5 text-left text-primary hover:text-foreground" onClick={() => openCode(thread)}>
       {place}
     </button>
   ) : (

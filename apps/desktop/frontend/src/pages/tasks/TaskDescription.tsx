@@ -23,7 +23,7 @@ export function TaskDescription({ value, change, placeholder }: { value: string;
         </Button>
       </div>
       {preview ? (
-        <div className="min-h-30 rounded-md border border-input bg-card p-3">
+        <div className="min-h-30 rounded-md bg-control p-3">
           {value.trim() ? (
             <TaskMarkdown content={value} />
           ) : (

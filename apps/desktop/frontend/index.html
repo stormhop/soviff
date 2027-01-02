@@ -8,7 +8,7 @@
     <script>
       const themes = {
         light: ["light", "github-light", "catppuccin-latte", "flexoki-paper"],
-        dark: ["dark", "catppuccin-mocha", "github-dimmed", "one-dark", "tokyo-night", "nord", "everforest"],
+        dark: ["dark", "graphite", "catppuccin-mocha", "github-dimmed", "one-dark", "tokyo-night", "nord", "everforest"],
       };
       const mode = localStorage.getItem("soviff.themeMode");
       const light = mode === "light" || (mode !== "dark" && matchMedia("(prefers-color-scheme: light)").matches);
@@ -30,6 +30,7 @@
       html[data-theme="one-dark"] { background: #282c34 }
       html[data-theme="tokyo-night"] { background: #1a1b26 }
       html[data-theme="nord"] { background: #2e3440 }
+      html[data-theme="graphite"] { background: #181a1e }
       html[data-theme="everforest"] { background: #2d353b }
     </style>
     <link rel="icon" type="image/png" href="/soviff.png" />

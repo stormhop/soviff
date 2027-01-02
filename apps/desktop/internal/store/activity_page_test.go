@@ -3,11 +3,43 @@ package store
 import (
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
+
+func TestActivitySummaryServicesBySpace(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for i, event := range []struct {
+		space, service, read string
+		cleared              int
+	}{
+		{"work", "Jira", "", 0},
+		{"work", "Jira", "", 0},
+		{"work", "GitLab", "", 0},
+		{"work", "GitLab", "2027-01-01T04:00:00Z", 0},
+		{"work", "GitHub", "", 1},
+		{"home", "GitHub", "", 0},
+		{"home", "Jira", "", 0},
+	} {
+		_, err := db.db.Exec(`INSERT INTO service_activity(id,space_id,service,account_id,project_id,kind,context,item,actor,title,body,url,created_at,read_at,cleared)
+			VALUES(?,?,?,'a','p','service.comment','P','1','Ada','Event','','','2027-01-01T02:00:00Z',?,?)`, fmt.Sprint(i), event.space, event.service, event.read, event.cleared)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := db.ActivitySummary()
+	want := map[string]map[string]int{"work": {"Jira": 2, "GitLab": 1}, "home": {"GitHub": 1, "Jira": 1}}
+	if err != nil || got.Unread != 5 || !reflect.DeepEqual(got.Services, want) {
+		t.Fatalf("summary = %+v, error = %v", got, err)
+	}
+}
 
 func TestActivityPageKeepsSnapshotBoundaryAndReadsFullServiceHistory(t *testing.T) {
 	db, err := Open(filepath.Join(t.TempDir(), "state.db"))

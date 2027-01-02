@@ -128,7 +128,7 @@ export function CliUpdatesSegment() {
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1 rounded-full bg-foreground/[0.06] px-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:bg-foreground/10"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 px-1.5 text-muted-foreground transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
               aria-label={label}
             >
               {Object.values(runs).some((r) => r.phase === "running") ? (

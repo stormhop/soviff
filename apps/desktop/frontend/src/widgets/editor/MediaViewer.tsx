@@ -91,7 +91,7 @@ export function MediaViewer({
         )}
       </div>
       {canOpenExternal && (
-        <div className="flex items-center justify-end border-t border-border px-3 py-2">
+        <div className="flex items-center justify-end px-3 py-2">
           <OpenDefaultAppButton workspaceId={workspaceId} path={filePath} />
         </div>
       )}

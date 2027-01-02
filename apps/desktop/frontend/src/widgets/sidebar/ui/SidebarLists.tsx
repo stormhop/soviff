@@ -1,59 +1,28 @@
-import { ChevronRight } from "lucide-react";
-import { openActivity } from "../../../entities/ui-layout/model/sidebar-panel";
-import type { SidebarList } from "../../../entities/ui-layout/model/sidebar-list";
 import { openProjectless } from "../../../entities/session/model/projectless";
 import { msg } from "../../../shared/i18n/use-translate";
-import type { ListSummary, WaitingChat } from "../model/sidebar-lists";
+import type { WaitingChat } from "../model/sidebar-lists";
 import { SidebarStatus } from "./SidebarStatus";
 import { openWorkspace } from "./WorkspaceMenu";
-import "./sidebar-lists.css";
-
-const labels: Record<SidebarList, string> = { tasks: "Tasks", projects: "Projects", chats: "Chats" };
-
-export function SidebarLists({ value, lists, onChange }: {
-  value: SidebarList;
-  lists: Record<SidebarList, ListSummary>;
-  onChange: (list: SidebarList) => void;
-}) {
-  return (
-    <div className="ws-lists" role="group" aria-label={msg("Sidebar list")}>
-      {(Object.keys(labels) as SidebarList[]).map((id) => {
-        const { count, state } = lists[id];
-        const signal = value !== id && state !== "idle";
-        return (
-          <button key={id} type="button" data-sidebar-list={id} aria-label={msg(labels[id])} aria-pressed={value === id} onClick={() => onChange(id)}>
-            <span className="ws-list-label">
-              <span className="truncate">{msg(labels[id])}</span>
-              {!signal && count > 0 && <small>{count}</small>}
-            </span>
-            {signal && <SidebarStatus state={state} />}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+import { openInboxTab } from "./inbox/model";
 
 export function SidebarWaiting({ chats }: { chats: WaitingChat[] }) {
   const [first] = chats;
   if (!first) return null;
-  const single = chats.length === 1;
+  const openFirst = () => first.workspaceId ? openWorkspace(first.workspaceId, first.id) : openProjectless(first.id);
   return (
-    <button
-      type="button"
-      className="ws-waiting"
-      onClick={() => {
-        if (!single) openActivity();
-        else if (first.workspaceId) openWorkspace(first.workspaceId, first.id);
-        else openProjectless(first.id);
-      }}
-    >
-      <SidebarStatus state="needs" />
-      <span>
-        <b>{single ? msg("{{name}} is waiting for you", { name: first.name }) : msg("Waiting for you: {{count}}", { count: chats.length })}</b>
-        <small>{single ? first.question : chats.map((chat) => chat.name).join(", ")}</small>
-      </span>
-      <ChevronRight size={14} />
-    </button>
+    <div className="ws-waiting">
+      <button type="button" className="ws-waiting-main" aria-label={msg("{{name}} is waiting for you", { name: first.name })} aria-description={first.question} onClick={openFirst}>
+        <SidebarStatus state="needs" />
+        <span className="ws-waiting-label">
+          <b>{msg("{{name}} is waiting for you", { name: first.name })}</b>
+          <small>{first.question}</small>
+        </span>
+      </button>
+      {chats.length > 1 && (
+        <button type="button" className="ws-waiting-more" onClick={() => openInboxTab("waiting")}>
+          {msg("More {{count}}", { count: chats.length - 1 })}
+        </button>
+      )}
+    </div>
   );
 }

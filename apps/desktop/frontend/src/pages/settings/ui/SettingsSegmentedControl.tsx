@@ -1,3 +1,4 @@
+import { MovingPill } from "../../../shared/ui/moving-pill";
 import type { KeyboardEvent, ReactNode } from "react";
 import { cn } from "../../../shared/lib/utils";
 
@@ -33,7 +34,7 @@ export function SettingsSegmentedControl<Value extends string | number>({ value,
       role="radiogroup"
       aria-label={ariaLabel}
       aria-describedby={ariaDescribedBy}
-      className={cn("inline-flex gap-(--navigation-gap) rounded-md border border-border bg-background/50 p-0.5", wrap && "flex-wrap", equalWidth && "flex w-full")}
+      className={cn("pill-host inline-flex gap-(--navigation-gap) rounded-panel bg-muted p-0.5", wrap && "flex-wrap", equalWidth && "flex w-full")}
       onKeyDown={navigate}
     >
       {options.map((option) => (
@@ -51,6 +52,7 @@ export function SettingsSegmentedControl<Value extends string | number>({ value,
           {option.label}
         </button>
       ))}
+      <MovingPill selector=':scope > [aria-checked="true"]' watch="aria-checked" />
     </div>
   );
 }

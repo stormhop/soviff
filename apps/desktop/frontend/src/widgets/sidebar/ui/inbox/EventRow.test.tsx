@@ -28,7 +28,6 @@ function show(item = base, groupCount = 1) {
     item,
     context: item.item ?? "",
     now: Date.parse("2026-12-28T12:26:00Z"),
-    wide: false,
     selected: false,
     picked: false,
     picking: false,
@@ -93,7 +92,7 @@ it("routes row, selection, read, clear and repeat controls to their callbacks", 
 });
 
 it("does not offer bulk selection or clearing for a waiting question", () => {
-  show({
+  const props = show({
     ...base,
     kind: "question",
     body: "Should this retry on every cancellation?",
@@ -102,7 +101,8 @@ it("does not offer bulk selection or clearing for a waiting question", () => {
     item: undefined,
   });
   expect(screen.getByText("Should this retry on every cancellation?")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Open chat" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Slow processing/ }));
+  expect(props.onOpen).toHaveBeenCalledWith(props.item);
   expect(screen.queryByRole("checkbox")).toBeNull();
   expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull();

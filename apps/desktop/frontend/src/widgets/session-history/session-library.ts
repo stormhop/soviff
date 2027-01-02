@@ -73,14 +73,25 @@ export type Row = Metadata &
       }
   );
 
-type Group = {
+export type Group = {
   kind: "group";
   key: string;
   label: string;
   count: number;
   workspace?: Workspace;
   first: Row;
+  section?: "open" | "closed";
 };
+
+export function splitHistoryRows(rows: Row[], panes?: ReadonlyMap<string, string>) {
+  const open: Row[] = [];
+  const closed: Row[] = [];
+  for (const row of rows) {
+    const visible = row.kind === "chat" && !row.archived && (panes ? panes.has(row.id) : row.open);
+    (visible ? open : closed).push(row);
+  }
+  return { open, closed };
+}
 
 export function mergeSessions(
   chats: ChatHit[],
@@ -171,6 +182,7 @@ export function groupSessions(
   collapsed: Set<string>,
   query: string,
   now = new Date(),
+  keyPrefix = "",
 ): (Row | Group)[] {
   if (query || view.group === "none") return filtered;
   const groups = new Map<
@@ -202,7 +214,7 @@ export function groupSessions(
                   .filter(Boolean)
                   .join(" › ");
     const key =
-      view.group +
+      keyPrefix + view.group +
       ":" +
       (date || (view.group === "agent"
         ? row.agent

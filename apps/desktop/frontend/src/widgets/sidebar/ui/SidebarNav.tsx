@@ -1,43 +1,51 @@
+import { MovingPill } from "../../../shared/ui/moving-pill";
 import type { ComponentProps, ComponentType } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { EyeOff, Plug, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
-import { pausedAccount, spaceConnected, spaceName, useActiveSpace } from "../../../entities/space/model/spaces";
+import { spaceConnected, spaceName, useActiveSpace } from "../../../entities/space/model/spaces";
 import { openSettingsScreen, openSpaceSettings } from "../../../entities/workspace/model/workspace-actions";
 import { switchService } from "../../../features/spaces/connect-account";
 import { serviceIcons, services, useConnections, useRejected, type Service } from "../../../features/spaces/connections";
 import { preloadSettings } from "../../../pages/settings/ui/SettingsOverlay";
-import { formatKeys } from "../../../app/platform";
-import { reportError } from "../../../shared/api/activity";
-import { leaveInbox, openInboxTab, resetInbox } from "./inbox/model";
-import "./inbox/inbox.css";
+import { reportError, type ActivitySummary } from "../../../shared/api/activity";
+import { leaveInbox, resetInbox } from "./inbox/model";
+import { openActivity } from "../../../entities/ui-layout/model/sidebar-panel";
+import "./dock.css";
 import { getCommandShortcut } from "../../../shared/commands";
 import { msg } from "../../../shared/i18n/use-translate";
-import { underlyingRoute, useRouterStore } from "../../../shared/router/hash-router";
+import { useRouterStore } from "../../../shared/router/hash-router";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "../../../shared/ui/context-menu";
 import { Hint } from "../../../shared/ui/Hint";
 import { ActivityIcon, SettingsIcon } from "../../../shared/ui/rail-icons";
 
-function NavRow({ label, command, icon: Icon, children, ...props }: {
+function DockButton({ label, command, icon: Icon, count = 0, waiting, host, rejected, ...props }: {
   label: string;
   command?: string;
   icon: ComponentType;
+  count?: number;
+  waiting?: boolean;
+  host?: string;
+  rejected?: boolean;
 } & ComponentProps<"button">) {
-  const shortcuts = useSettingsStore((s) => s.settings.shortcutOverrides);
+  const shortcuts = useSettingsStore(s => s.settings.shortcutOverrides);
   const keys = !command ? undefined : command in shortcuts ? shortcuts[command][0] : getCommandShortcut(command);
+  const badge = count > 0 ? (waiting ? msg("{{count}} needs you", { count }) : msg("Unread") + ": " + count) : "";
+  const description = [host, rejected && msg("Token rejected"), badge].filter(Boolean).join(" · ");
   return (
-    <button type="button" className="ws-nav-row" aria-label={label} {...props}>
-      <Icon />
-      <span className="truncate">{label}</span>
-      {!!keys?.length && <kbd>{formatKeys(keys)}</kbd>}
-      {children}
-    </button>
+    <Hint label={[label, description].filter(Boolean).join(" · ")} keys={keys?.join(",")}>
+      <button type="button" className="ws-nav-row" aria-label={label} aria-description={description || undefined} {...props}>
+        <Icon />
+        {count > 0 && <span className="dock-count" data-waiting={waiting || undefined} aria-hidden="true">{count > 99 ? "99+" : count}</span>}
+        {rejected && <span className="ws-nav-rejected" role="img" aria-label={msg("Token rejected")} />}
+      </button>
+    </Hint>
   );
 }
 
-function ServiceRow({ service }: { service: Service }) {
-  const route = useRouterStore(underlyingRoute);
+function ServiceButton({ service, count, shortcut }: { service: Service; count?: number; shortcut: boolean }) {
+  const route = useRouterStore(s => s.route);
   const space = useActiveSpace();
   const host = useConnections().of(space, service)?.host;
   const rejected = useRejected(space, service);
@@ -51,16 +59,17 @@ function ServiceRow({ service }: { service: Service }) {
     });
   };
   const row = (
-    <NavRow
+    <DockButton
       label={service}
+      command={shortcut ? "open-tasks" : undefined}
+      host={host}
+      count={count}
+      rejected={rejected}
       icon={serviceIcons[service]}
       data-task-source={service.toLowerCase()}
       aria-current={(route.screen === "tasks" || (route.screen === "issue" && route.spaceId === space?.id)) && route.source === service ? "page" : undefined}
       onClick={() => useRouterStore.getState().navigate({ screen: "tasks", source: service })}
-    >
-      <span className="ws-nav-host">{host}</span>
-      {rejected && <span className="ws-nav-rejected" role="img" aria-label={msg("Token rejected")} />}
-    </NavRow>
+    />
   );
   return (
     <ContextMenu>
@@ -73,80 +82,47 @@ function ServiceRow({ service }: { service: Service }) {
   );
 }
 
-export function SidebarNav() {
+export function SidebarNav({ summary, waiting }: { summary?: ActivitySummary; waiting: number }) {
   const space = useActiveSpace();
-  const connected = services.filter((service) => spaceConnected(space, service));
+  const route = useRouterStore(s => s.route);
+  const connected = services.filter(service => spaceConnected(space, service));
+  const saved = localStorage.getItem("soviff.tasks.provider.v1");
+  const last = connected.find(service => service === saved) ?? connected[0];
+  const counts = space && summary?.services?.[space.id];
+  const inbox = route.screen === "inbox";
   return (
-    <nav aria-label={msg("App navigation")} className="ws-nav">
-      {connected.map((service) => <ServiceRow key={service} service={service} />)}
-      {space && !connected.length && !services.some((service) => pausedAccount(space, service)) && (
-        <NavRow label={msg("Connect Jira, GitLab or GitHub…")} icon={Plug} onClick={() => openSpaceSettings(space.id)} />
+    <nav aria-label={msg("App navigation")} className="ws-nav pill-host">
+      <DockButton
+        label={msg("Activity inbox")}
+        command="show-activity"
+        icon={ActivityIcon}
+        count={waiting || summary?.unread}
+        waiting={waiting > 0}
+        aria-current={inbox ? "page" : undefined}
+        onClick={() => {
+          if (inbox) leaveInbox();
+          else {
+            resetInbox();
+            openActivity();
+          }
+        }}
+      />
+      {connected.map(service => (
+        <ServiceButton key={service} service={service} count={counts?.[service]} shortcut={service === last} />
+      ))}
+      {space && !connected.length && (
+        <DockButton label={msg("Connect Jira, GitLab or GitHub…")} icon={Plug} onClick={() => openSpaceSettings(space.id)} />
       )}
-    </nav>
-  );
-}
-
-export function SidebarFooter({
-  unread,
-  waiting,
-  activityOpen,
-  toggleActivity,
-}: {
-  unread: number;
-  waiting: number;
-  activityOpen: boolean;
-  toggleActivity: () => void;
-}) {
-  const toggle = () => {
-    if (activityOpen) leaveInbox(false);
-    else {
-      resetInbox();
-      toggleActivity();
-    }
-  };
-  return (
-    <footer className="ws-footer">
-      <div className="inbox-signal inbox-signal-line">
-        <NavRow
-          label={msg("Inbox")}
-          aria-label={msg("Activity inbox")}
-          icon={ActivityIcon}
-          aria-pressed={activityOpen}
-          onClick={toggle}
-        />
-        {waiting > 0 && (
-          <Hint label={msg("{{count}} needs you", { count: waiting })}>
-            <button
-              type="button"
-              className="inbox-wait"
-              aria-label={msg("{{count}} needs you", { count: waiting })}
-              onClick={() => openInboxTab("waiting")}
-            >
-              {waiting > 99 ? "99+" : waiting}
-            </button>
-          </Hint>
-        )}
-        {unread > 0 && (
-          <Hint label={msg("Unread") + ": " + unread}>
-            <button
-              type="button"
-              className="inbox-count"
-              aria-label={msg("Unread") + ": " + unread}
-              onClick={() => openInboxTab("unread")}
-            >
-              {unread > 99 ? "99+" : unread}
-            </button>
-          </Hint>
-        )}
-      </div>
-      <NavRow
+      <DockButton
         label={msg("Settings")}
         command="open-settings"
         icon={SettingsIcon}
+        aria-current={route.screen === "settings" ? "page" : undefined}
         onPointerEnter={preloadSettings}
         onFocus={preloadSettings}
         onClick={() => openSettingsScreen("general")}
       />
-    </footer>
+      <MovingPill selector=':scope > [aria-current="page"]' watch="aria-current" />
+    </nav>
   );
 }

@@ -1,29 +1,13 @@
-import { create } from "zustand";
-import { useWorkspaceStore } from "./ui-layout-store";
-
-export type SidebarPanel = "workspaces" | "activity";
-
-const usePanelState = create<{ panel: SidebarPanel }>(() => ({
-  panel: typeof localStorage !== "undefined" && localStorage.getItem("sidebar.panel") === "activity" ? "activity" : "workspaces",
-}));
-
-export function useSidebarPanel() {
-  const open = useWorkspaceStore((s) => s.sidebarOpen);
-  const panel = usePanelState((s) => s.panel);
-  return { panel, open };
-}
-
-export function selectSidebarPanel(panel: SidebarPanel) {
-  if (typeof localStorage !== "undefined") localStorage.setItem("sidebar.panel", panel);
-  usePanelState.setState({ panel });
-}
+import { useRouterStore } from "../../../shared/router/hash-router";
 
 export function openActivity() {
-  selectSidebarPanel("activity");
-  if (!useWorkspaceStore.getState().sidebarOpen) useWorkspaceStore.getState().setSidebarOpen(true);
+  const router = useRouterStore.getState();
+  if (router.route.screen !== "inbox") router.navigate({ screen: "inbox" });
 }
 
 export function toggleActivity() {
-  if (usePanelState.getState().panel === "activity" && useWorkspaceStore.getState().sidebarOpen) selectSidebarPanel("workspaces");
-  else openActivity();
+  const router = useRouterStore.getState();
+  if (router.route.screen !== "inbox") return openActivity();
+  if (router.historyIndex > 0) window.history.back();
+  else router.navigate({ screen: "workspaces" }, { replace: true });
 }

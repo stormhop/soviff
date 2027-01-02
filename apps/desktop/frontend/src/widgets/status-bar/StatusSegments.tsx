@@ -63,7 +63,7 @@ function Awake() {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="inline-flex cursor-pointer items-center rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
+              className="inline-flex cursor-pointer items-center rounded px-1 py-0.5 text-muted-foreground transition-colors"
               aria-label={`${label}: ${status}`}
             >
               <AwakeIcon active={!!active} />
@@ -149,7 +149,7 @@ function Counts() {
       )}
     </>
   );
-  const badgeClass = "inline-flex h-5 items-center gap-3 rounded px-1 text-2xs tabular-nums text-muted-foreground";
+  const badgeClass = "inline-flex h-6 items-center gap-3 rounded px-1 text-2xs tabular-nums text-muted-foreground";
   const command = commandRegistry.get("show-activity");
   return (
     <Tooltip>
@@ -158,7 +158,7 @@ function Counts() {
           <button
             type="button"
             aria-label={msg("Activity, {{v0}}", { v0: label })}
-            className={`${badgeClass} cursor-pointer transition-colors hover:bg-foreground/10 hover:text-foreground`}
+            className={`${badgeClass} cursor-pointer transition-colors`}
             onClick={() => runCommand("show-activity")}
           >
             {badge}

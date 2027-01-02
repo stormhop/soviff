@@ -336,8 +336,8 @@ export function JiraCreateIssueDialog({
           </Field>
 
           {requiredCustomFields.length > 0 && (
-            <div className="flex flex-col gap-2.5 border-t border-border/60 pt-3">
-              <span className="text-2xs font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+            <div className="flex flex-col gap-2.5 pt-3">
+              <span className="text-2xs font-semibold text-muted-foreground">
                 {msg("Required fields")}
               </span>
               {requiredCustomFields.map((field) => (

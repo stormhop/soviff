@@ -315,7 +315,7 @@ export function ImageViewer({
           </div>
         )}
       </div>
-      {!renderToolbar && <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-xs text-muted-foreground">
+      {!renderToolbar && <div className="flex items-center gap-4 px-4 py-2 text-xs text-muted-foreground">
         <div className="flex items-center gap-1">
           <button
             type="button"

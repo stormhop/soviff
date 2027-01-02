@@ -114,7 +114,7 @@ export function TeamStatsDialog({
             {data.steps.map((step) => (
               <div
                 key={step.id || step.role}
-                className="border-t border-border pt-2"
+                className="pt-2"
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="min-w-0 break-words">

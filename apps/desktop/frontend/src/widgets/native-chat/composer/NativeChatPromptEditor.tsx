@@ -149,7 +149,7 @@ export function NativeChatPromptEditor({ value, placeholder, onChange, disabled,
             onMouseDown={(e) => e.preventDefault()}
             onClick={onAcceptSuggestion}
           >
-            <kbd className="inline-flex h-4 items-center rounded border border-border/80 bg-muted/70 px-1 font-mono text-3xs font-medium leading-none text-muted-foreground">
+            <kbd className="inline-flex h-4 items-center rounded bg-control px-1 font-mono text-3xs font-medium leading-none text-muted-foreground">
               Tab
             </kbd>
           </button>

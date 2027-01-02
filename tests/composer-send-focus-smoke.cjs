@@ -37,6 +37,10 @@ async function smoke() {
         await route.continue();
       });
       await composer.click();
+      const focusShadow = await composer.evaluate((node) =>
+        getComputedStyle(node.closest(".native-chat-composer-stack")).boxShadow,
+      );
+      assert.match(focusShadow, /0px 0px 0px 1px(?:,|$)/, engine + ": the message box has a thin focus ring");
       const waitForInput = async (ready) => {
         for (let attempt = 0; attempt < 500; attempt++) {
           if (await composer.evaluate(ready)) return;

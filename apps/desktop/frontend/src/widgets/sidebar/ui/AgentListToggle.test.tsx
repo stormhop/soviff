@@ -34,8 +34,10 @@ it("shows the most urgent status even when the session is past the two visible i
   const view = render(summary("waiting_approval"));
   const button = screen.getByRole("button", { name: "Expand sessions in main" });
   expect(button.textContent).toBe("+1");
-  expect(screen.getAllByRole("img").map((image) => image.getAttribute("aria-label"))).toEqual([
-    "Needs attention", "codex", "claude",
+  expect(screen.getAllByRole("img")).toEqual([
+    screen.getByRole("img", { name: "Needs attention" }),
+    screen.getByRole("img", { name: "Codex" }),
+    screen.getByRole("img", { name: "Claude Code" }),
   ]);
   view.rerender(summary("completed", true));
   expect(screen.getByRole("img", { name: "Unread" })).toBeTruthy();

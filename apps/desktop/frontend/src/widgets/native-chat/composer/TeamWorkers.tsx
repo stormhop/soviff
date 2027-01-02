@@ -699,7 +699,7 @@ export function TeamWorkers(props: Props) {
             <DialogDescription>{msg("Choose a completed task that covers the remaining work for {{title}}.", { title: shortTaskTitle(replaceSource.title) })}</DialogDescription>
             <DialogBody className="space-y-2">
             {candidates(replaceSource).map(candidate => (
-              <div key={candidate.id} className="rounded-lg border border-border p-3 text-ui">
+              <div key={candidate.id} className="rounded-lg bg-control p-3 text-ui">
                 <strong>{shortTaskTitle(candidate.title)}</strong>
                 <WorkerReport worker={candidate} className="my-1 max-h-24 overflow-hidden" />
                 <div className="flex flex-wrap justify-end gap-2">
@@ -750,7 +750,7 @@ export function TeamWorkers(props: Props) {
                 return (
                   <section
                     key={implementation.id}
-                    className="rounded-lg border border-border p-2.5"
+                    className="rounded-lg bg-control p-2.5"
                   >
                     <div className="flex items-center gap-2">
                       {passed ? (
@@ -805,7 +805,7 @@ export function TeamWorkers(props: Props) {
               {queuedImplementations.map((task) => (
                 <section
                   key={task.id}
-                  className="rounded-lg border border-border p-2.5 text-muted-foreground"
+                  className="rounded-lg bg-control p-2.5 text-muted-foreground"
                 >
                   <div className="flex items-center gap-2">
                     <Clock3 className="size-4" />

@@ -121,9 +121,21 @@ async function smoke() {
           answer: document.querySelector(".msg-assistant") && getComputedStyle(document.querySelector(".msg-assistant")).fontSize,
         }));
         assert.equal(layout.overflow, false, theme + " " + width + "px overflow");
-        if (layout.composer) assert.equal(layout.composer, "13px");
-        if (layout.answer) assert.equal(layout.answer, "13px");
+        if (layout.composer) assert.equal(layout.composer, "12px");
+        if (layout.answer) assert.equal(layout.answer, "12px");
       }
+      const sheet = await page.locator(".workspace-pane").first().boundingBox();
+      assert.equal(sheet.y, 8);
+      assert.equal(sheet.height, height - 40);
+      assert.equal((await page.locator(".workspace-tab-bar[data-top]").first().boundingBox()).height, 44);
+      assert.equal((await page.locator(".shell-status").boundingBox()).height, 32);
+      assert.equal(await page.locator(".shell-history").count(), 1);
+      assert.equal(await page.locator(".workspace-tab-bar[data-lead] .shell-history").count(), 1);
+      const style = await page.locator(".workspace-pane").first().evaluate(el => {
+        const css = getComputedStyle(el);
+        return [css.borderRadius, css.overflow, css.boxShadow !== "none"];
+      });
+      assert.deepEqual(style, ["12px", "hidden", true]);
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     await sidebarTitle.click();
@@ -132,6 +144,16 @@ async function smoke() {
     await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
     await landing.getByText("New chat", { exact: true }).click();
     const panes = page.locator("[data-tab-pane]");
+    await page.waitForFunction(() => document.querySelectorAll(".workspace-pane").length === 2);
+    const paneBounds = await page.locator(".workspace-pane").evaluateAll(items => items.map(el => {
+      const box = el.getBoundingClientRect();
+      const css = getComputedStyle(el);
+      return { x: box.x, right: box.right, y: box.y, radius: css.borderRadius, overflow: css.overflow, shadow: css.boxShadow !== "none" };
+    }));
+    assert.equal(paneBounds.length, 2);
+    assert.equal(paneBounds[1].x - paneBounds[0].right, 8);
+    assert.ok(paneBounds.every(pane => pane.y === 8 && pane.radius === "12px" && pane.overflow === "hidden" && pane.shadow));
+    assert.equal((await page.locator(".workspace-divider").boundingBox()).width, 8);
     const splitPrompt = panes.nth(1).locator("[data-native-chat-prompt-editor]:focus");
     await splitPrompt.waitFor({ timeout: 3000 });
     await page.keyboard.type("In the right pane");

@@ -50,6 +50,7 @@ export function SidebarProject({
   collapsed,
   count,
   hasRequests,
+  branch,
   status,
   toggle,
   hide,
@@ -68,6 +69,7 @@ export function SidebarProject({
   collapsed: boolean;
   count: number;
   hasRequests?: boolean;
+  branch?: string;
   status?: string;
   toggle: () => void;
   hide: () => void;
@@ -113,6 +115,7 @@ export function SidebarProject({
       {...props.row}
       className="ws-project"
       data-current={current || undefined}
+      data-selected={(current && (collapsed || empty)) || undefined}
       data-actions-visible={hovered || menu || undefined}
       onPointerOver={(event) => setHovered(event.currentTarget.contains(event.target as Node))}
       onPointerOut={(event) => {
@@ -127,6 +130,7 @@ export function SidebarProject({
       <button
         ref={title}
         className="ws-project-title"
+        aria-description={branch || undefined}
         aria-expanded={empty ? undefined : !collapsed}
         onClick={empty ? open : toggle}
         onKeyDown={(e) => {
@@ -140,6 +144,7 @@ export function SidebarProject({
         <ProjectBadge project={project} sidebar className="ws-project-badge" />
         <span className="ws-project-name">
           <span className="truncate">{project.displayName}</span>
+          {branch && <span className="ws-project-branch" aria-hidden="true">{branch}</span>}
           {project.pathUnavailable && <span className="shrink-0 text-2xs text-destructive">{msg("Folder unavailable")}</span>}
           {project.localCheckout && <span className="shrink-0 text-2xs text-(--hue-amber)">{msg("trying a worktree")}</span>}
           {pinned && <Pin size={11} className="shrink-0 text-muted-foreground" aria-label={msg("Pinned")} />}
@@ -152,7 +157,7 @@ export function SidebarProject({
         </span>
         {!empty && <ChevronRight className="ws-project-chevron" size={14} aria-hidden="true" />}
       </button>
-      {!needsYou && (collapsed || empty || !compact) && status && status !== "idle" && <SidebarStatus state={status} />}
+      {!needsYou && status && status !== "idle" && <SidebarStatus state={status} />}
       {!compact && collapsed && count > 0 && <span className="ws-project-count">{count}</span>}
       <DropdownMenu modal={false} open={menu} onOpenChange={setMenu}>
         <DropdownMenuTrigger asChild>

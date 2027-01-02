@@ -1,7 +1,4 @@
 .hk-window .native-chat-appearance {
-  --chat-font-size: var(--chat-default-size);
-  --chat-ui-font-size: var(--chat-default-size);
-  --chat-line-height: 1.55;
   --chat-canvas: var(--workspace-body);
   --chat-pane: var(--workspace-body);
   --chat-foreground: var(--workspace-ink);
@@ -9,14 +6,14 @@
   --chat-foreground-faint: var(--workspace-hint);
   --chat-composer-surface: var(--workspace-card);
   --chat-composer-border: var(--workspace-outline);
-  --text-sm: var(--chat-font-size);
-  --text-sm--line-height: var(--chat-line-height);
-  --text-xs: calc(var(--chat-font-size) * 11 / 13);
-  --text-2xs: calc(var(--chat-font-size) * 10 / 13);
-  --text-3xs: calc(var(--chat-font-size) * 10 / 13);
-  --spacing: calc(var(--chat-font-size) / 3.25);
   --ring: var(--chat-focus-ring);
   font-family: var(--chat-font-family, var(--font-sans));
+}
+
+:is([data-native-chat-scroll], .native-chat-composer-stack, .session-transcript-log) {
+  --text-sm: var(--chat-font-size);
+  --text-sm--line-height: var(--chat-line-height);
+  --text-chat-code: max(10px, calc(var(--chat-font-size) - 2px));
 }
 
 .native-chat-transcript-inset {
@@ -32,7 +29,7 @@
 }
 
 .native-chat-appearance :is(.native-chat-markdown, [data-native-chat-message-author="agent"], [data-native-chat-user-message]) {
-  line-height: calc(var(--chat-font-size) * 20 / 13);
+  line-height: var(--chat-line-height);
 }
 
 .native-chat-markdown :where(p, ul, ol) {
@@ -174,7 +171,7 @@
 .native-chat-table-scroll table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9285714286em;
+  font-size: max(10px, 0.9285714286em);
   line-height: 1.5;
 }
 
@@ -218,7 +215,7 @@
 .native-chat-markdown .footnotes {
   padding-top: calc(var(--spacing) * 2);
   border-top: 1px solid var(--border);
-  font-size: 0.925em;
+  font-size: max(10px, 0.925em);
 }
 
 .native-chat-markdown a {
@@ -233,7 +230,7 @@
   border-radius: var(--radius-icon);
   background: var(--chat-inline-code-surface);
   color: var(--chat-code-foreground);
-  font-size: 0.86em;
+  font-size: max(10px, 0.86em);
 }
 
 .native-chat-markdown a code {
@@ -329,7 +326,7 @@
 }
 
 ::highlight(chat-selection) {
-  background-color: color-mix(in srgb, var(--primary) 35%, var(--background));
+  background-color: var(--chat-selection-surface);
 }
 
 :is(.select-none, .select-none *, button, button *)::highlight(chat-selection) {
@@ -437,7 +434,7 @@
   place-items: center;
   width: 32px;
   height: 32px;
-  border: 1px solid var(--chat-composer-border);
+  box-shadow: var(--surface-ring), var(--floating-shadow);
   border-radius: 50%;
   background: var(--popover);
   color: var(--popover-foreground);

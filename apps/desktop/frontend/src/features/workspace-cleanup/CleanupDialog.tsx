@@ -228,7 +228,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
         aria-describedby={undefined}
         className="hk-cleanup flex h-[min(820px,90vh)] w-[calc(100vw-3rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[980px]"
       >
-        <header className="flex items-center justify-between gap-4 border-b border-border px-4 py-3">
+        <header className="flex items-center justify-between gap-4 px-4 py-3">
           <DialogTitle size="compact">
             {rules ? msg("Preview cleanup") : msg("Clean up workspaces")}
           </DialogTitle>
@@ -322,7 +322,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
           onChange={setGroup}
         />
         {group !== "cannot-delete" && (
-          <div className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border bg-muted/25 px-4">
+          <div className="flex h-10 shrink-0 items-center gap-2.5 bg-muted/25 px-4">
             <Checkbox
               id="cleanup-select-all"
               aria-label={msg("Select visible workspaces")}
@@ -375,7 +375,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
               const id = r.workspace.id;
               const valuesForRow = values(r, sizes[id]);
               return (
-                <div className="group/row grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 border-b border-border/60 px-4 py-2.5 text-left text-foreground hover:bg-accent/40">
+                <div className="group/row grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-2.5 text-left text-foreground hover:bg-accent/40">
                   <div className="flex h-6 items-center">
                     {group === "cannot-delete" ? (
                       <Lock size={14} />

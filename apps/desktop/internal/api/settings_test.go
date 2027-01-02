@@ -123,6 +123,42 @@ func TestEditorAppearanceDefaultsAndOverrides(t *testing.T) {
 	}
 }
 
+func TestInterfaceAndChatFontSizesDefaultsBoundsAndPersistence(t *testing.T) {
+	st := &Store{Dir: t.TempDir()}
+	h := NewHarness(st)
+	defer h.Close()
+	a := &API{Store: st, Harness: h}
+	for _, tt := range []struct {
+		raw  string
+		ui   int
+		chat int
+	}{
+		{`{}`, 11, 12},
+		{`{"uiFontSize":10,"chatFontSize":10}`, 10, 10},
+		{`{"uiFontSize":14,"chatFontSize":18}`, 14, 18},
+		{`{"uiFontSize":9,"chatFontSize":19}`, 11, 12},
+		{`{"uiFontSize":15,"chatFontSize":9}`, 11, 12},
+	} {
+		if err := h.DB().SetSetting(appSettingsKey, tt.raw); err != nil {
+			t.Fatal(err)
+		}
+		s, err := a.GetSettings()
+		if err != nil || s.UIFontSize != tt.ui || s.ChatFontSize != tt.chat {
+			t.Fatalf("read %s: %v ui=%d chat=%d", tt.raw, err, s.UIFontSize, s.ChatFontSize)
+		}
+	}
+	if _, err := a.SetSettings(json.RawMessage(`{"uiFontSize":10,"chatFontSize":18}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.SetSettings(json.RawMessage(`{"chatFontSize":14}`)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := a.GetSettings()
+	if err != nil || s.UIFontSize != 10 || s.ChatFontSize != 14 {
+		t.Fatalf("saved independent sizes: %v ui=%d chat=%d", err, s.UIFontSize, s.ChatFontSize)
+	}
+}
+
 func TestGlobalSettingsStoredBeforeSettingsScreen(t *testing.T) {
 	st := &Store{Dir: t.TempDir()}
 	h := NewHarness(st)

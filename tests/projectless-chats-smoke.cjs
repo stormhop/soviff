@@ -82,8 +82,9 @@ async function smoke() {
       });
     });
     await page.goto(preview.url);
-    await page.locator('[data-sidebar-list="chats"]').click();
-    const section = page.locator(".projectless");
+    const section = page.locator(".ws-scroll");
+    const chatsHeader = section.locator('[data-section="chats"] .ws-list-heading-title');
+    await chatsHeader.waitFor();
     const button = (parent, name) => parent.getByRole("button", { name, exact: true });
     const switcher = page.locator(".ws-space-switcher");
     const layout = await switcher.evaluate((node) => {
@@ -99,7 +100,6 @@ async function smoke() {
     assert.equal(await switcher.evaluate((node) => getComputedStyle(node).backgroundColor), idle);
     let captured = false;
     const start = async (agent = "Test Agent") => {
-      await page.locator('[data-sidebar-list="chats"]').click();
       await button(section, "Новый чат без проекта").click();
       if (!captured) {
         await page.getByRole("menuitem", { name: "Work Agent", exact: true }).waitFor();
@@ -271,8 +271,10 @@ async function smoke() {
     await page.waitForURL("**/#screen=projectless&thread=" + first.id);
     const again = await send("Следующий шаг");
     assert.equal(first.id, again.id);
-    await page.locator('[data-sidebar-list="projects"]').click();
-    assert.equal(await section.count(), 0);
+    await chatsHeader.click();
+    assert.equal(await section.locator(".projectless-row").count(), 0);
+    await section.locator(".ws-projects-heading").waitFor();
+    await chatsHeader.click();
     await page.reload();
     await page.getByText("Следующий шаг", { exact: true }).first().waitFor();
     await section.locator(".projectless-row").nth(1).waitFor();
@@ -327,14 +329,14 @@ async function smoke() {
     await post("chat/create", { workspaceId: ws.id, provider: "work", title: "Только в проекте" });
     await page.reload();
     await chat().getByText("План релиза").waitFor();
-    assert.equal(await section.getByText("Только в проекте").count(), 0);
+    assert.equal(await section.locator(".projectless-row").getByText("Только в проекте").count(), 0);
     await shot("03-conversation");
     await button(header, "Закрыть вкладку").click();
     await page.waitForURL("**/#/welcome");
     await page.locator(".chat-start .home-context-trigger").filter({ hasText: "Atlas" }).waitFor();
     await page.locator(".right-sidebar").getByRole("button", { name: "README.md", exact: true }).waitFor();
     await shot("03-home");
-    await section.getByText("План релиза").click();
+    await section.locator(".projectless-row").getByText("План релиза").click();
     await page.waitForURL("**/#screen=projectless&thread=" + first.id);
     const scratch = path.join(
       preview.state,
@@ -355,17 +357,16 @@ async function smoke() {
     assert.equal(await fs.readFile(path.join(root, "release.md"), "utf8"), "plan");
     const copied = (await threads()).find((t) => t.title === "План релиза" && t.workspaceId === ws.id);
     assert.ok(copied && copied.id !== first.id);
-    await page.locator('[data-sidebar-list="projects"][aria-pressed="true"]').waitFor();
-    await page.locator('[data-sidebar-list="chats"]').click();
-    await section.getByText("План релиза").click();
+    await section.locator(".ws-projects-heading").waitFor();
+    await section.locator(".projectless-row").getByText("План релиза").click();
     await settings({ spaces: spaces.slice(0, 1), themeMode: "dark" });
     await page.evaluate(() => localStorage.setItem("hk-sidebar-w", "220"));
     await page.reload();
     await page.getByText("Следующий шаг", { exact: true }).first().waitFor();
     assert.equal(await section.locator(".projectless-row").count(), 2);
     await shot("05-dark");
-    const footer = page.locator(".ws-footer");
-    const inbox = footer.locator(".inbox-signal-line");
+    const footer = page.locator(".ws-nav");
+    const inbox = button(footer, "Входящие");
     const config = button(footer, "Настройки");
     const left = await inbox.boundingBox();
     const right = await config.boundingBox();
@@ -376,18 +377,19 @@ async function smoke() {
     await page.keyboard.press("Escape");
     await page.locator(".settings-dialog").waitFor({ state: "detached" });
     await button(footer, "Входящие").click();
-    const feed = page.locator(".ws-catalog .inbox-feed");
+    const feed = page.locator(".inbox-screen .inbox-feed");
     await feed.waitFor();
     const event = feed.getByRole("listitem").filter({ hasText: "Второй разговор" }).first();
     assert.match(await event.innerText(), /Без проекта/);
     assert.doesNotMatch(await event.innerText(), /Личное|Работа/);
     await event.locator(".inbox-row").click();
+    await button(page.locator(".inbox-preview"), "Открыть чат").click();
     await page.waitForURL("**/#screen=projectless&thread=" + second.id);
     await button(header, "Закрыть вкладку").click();
     await page.waitForURL("**/#/welcome");
     await page.locator(".chat-start .home-context").waitFor();
     await feed.waitFor({ state: "hidden" });
-    await section.getByText("План релиза").click();
+    await section.locator(".projectless-row").getByText("План релиза").click();
     await action("Удалить чат");
     await button(dialog, "Удалить чат").click();
     await page.waitForFunction(() => document.querySelectorAll(".projectless-row").length === 1);
@@ -408,7 +410,12 @@ async function smoke() {
     });
     await page.reload();
     await section.getByText("History 0001").waitFor();
-    const list = section.locator(".projectless-list");
+    assert.equal(await section.locator(".projectless-row").count(), 2);
+    const firstChat = await chat().locator("button").first().innerText();
+    const more = section.locator('[data-row="chats-more"] button');
+    assert.equal(await more.getAttribute("aria-expanded"), "false");
+    await more.click();
+    const list = section;
     await list.evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });
@@ -416,6 +423,16 @@ async function smoke() {
     assert.ok((await section.locator(".projectless-row").count()) < 40);
     await section.getByText("History 0500").click();
     await page.waitForURL("**/#screen=projectless&thread=history-0500");
+    await more.scrollIntoViewIfNeeded();
+    assert.equal(await more.getAttribute("aria-expanded"), "true");
+    assert.equal(await more.innerText(), "Свернуть");
+    await shot("06-collapse");
+    await more.press("Enter");
+    await section.locator('[data-row="chats-more"] button[aria-expanded=false]').waitFor();
+    assert.equal(await chat().locator("button").first().innerText(), firstChat);
+    assert.equal(await section.locator(".projectless-row").count(), 2);
+    await section.getByText("History 0500").waitFor();
+    await shot("06-condensed");
     await page.reload();
     await section.getByText("History 0500").waitFor();
     await shot("06-history");

@@ -112,7 +112,7 @@ export function SpaceLook({ space, name, change }: { space: Space; name: string;
             </Option>
           ))}
         </div>
-        <div className="mt-2 grid grid-cols-6 gap-1 border-t border-border pt-2" role="group" aria-label={msg("Color")}>
+        <div className="mt-2 grid grid-cols-6 gap-1 pt-2" role="group" aria-label={msg("Color")}>
           {Object.entries(spaceColors).map(([color, value]) => (
             <Option key={color} label={colorLabels[color]()} owner={lookOwner(others, { icon: space.icon, color })} selected={space.color === color} className="h-6" onSelect={() => change({ color })}>
               <span className="size-3 rounded-full" style={{ background: value }} />

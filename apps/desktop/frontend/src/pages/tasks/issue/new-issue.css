@@ -1,5 +1,5 @@
-.issue-templates { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-panel); }
-.issue-templates > li + li { border-top: 1px solid var(--border); }
+.issue-templates { overflow: hidden; border: 0; border-radius: var(--radius-panel); background: var(--workspace-card); }
+.issue-templates > li { margin-block: 2px; border-radius: var(--radius-panel); background: var(--workspace-body); }
 .issue-template { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px; font-size: var(--text-ui); text-align: left; }
 .issue-template:is(:hover, :focus-visible) { background: var(--accent); outline: none; }
 .issue-template > svg { flex: none; width: 15px; height: 15px; color: var(--muted-foreground); }

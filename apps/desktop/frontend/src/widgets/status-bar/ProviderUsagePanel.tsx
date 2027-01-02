@@ -98,7 +98,7 @@ export function ProviderUsagePanel({
             </span>
             {codex ? <span className="text-muted-foreground">{updated}</span> : toggle}
           </div>
-          {!codex && updated && <div className="text-muted-foreground/80">{updated}</div>}
+          {!codex && updated && <div className="text-muted-foreground">{updated}</div>}
         </div>
         {codex ? (
           <div className="space-y-3 rounded-xl bg-muted/50 p-2.5 dark:bg-background">
@@ -113,15 +113,15 @@ export function ProviderUsagePanel({
           </div>
         ) : (
           <>
-            <div className="border-t border-border/70" />
+            <div />
             {windowsContent}
           </>
         )}
       </div>
       {id === "antigravity" && (
-        <div className="border-t border-border px-3.5 py-2.5 text-xs text-muted-foreground">{msg("Unofficial usage tracking. Enabled at your discretion.")}</div>
+        <div className="px-3.5 py-2.5 text-xs text-muted-foreground">{msg("Unofficial usage tracking. Enabled at your discretion.")}</div>
       )}
-      <div className="border-t border-border p-1.5">
+      <div className="p-1.5">
         <DropdownMenuItem onSelect={onDisable}>
           <Power className="size-3.5" />{msg("Disable usage")}</DropdownMenuItem>
         {children}

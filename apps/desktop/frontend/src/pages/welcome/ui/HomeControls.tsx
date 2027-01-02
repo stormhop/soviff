@@ -1,3 +1,4 @@
+import { OwlMark } from "../../../widgets/app-shell/ui/OwlMark";
 import { recentWorkspace } from "../../../widgets/sidebar/ui/WorkspaceChoices";
 import {
   Check,
@@ -52,7 +53,7 @@ export function ChatContext({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="home-context">
-      <img className="home-context-logo" src="/soviff.png" alt="" />
+      <OwlMark home className="home-context-logo" />
       <span className="home-context-label">
         <span className="truncate">{project.displayName}</span>
       </span>
@@ -91,7 +92,7 @@ export function HomeContext({
     workspace.kind === "folder" ? workspace.displayName : workspace.branch || workspace.displayName;
   return (
     <div className="home-context" aria-label={msg("Home project and workspace")}>
-      <img className="home-context-logo" src="/soviff.png" alt="" />
+      <ProjectBadge project={project} sidebar className="home-context-badge" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button type="button" className="home-context-trigger" aria-label={msg("Choose project for new chat")}>

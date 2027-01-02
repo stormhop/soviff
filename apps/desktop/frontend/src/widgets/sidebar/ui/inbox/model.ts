@@ -3,11 +3,9 @@ import { useInfiniteQuery, keepPreviousData, type InfiniteData } from "@tanstack
 import { useEffect, useMemo } from "react";
 import { activityCopy, activityStatuses, category } from "../../../../pages/activity/events";
 import { openServiceEvent } from "../../../../pages/activity/open-service-event";
-import { openActivity, selectSidebarPanel } from "../../../../entities/ui-layout/model/sidebar-panel";
+import { openActivity, toggleActivity } from "../../../../entities/ui-layout/model/sidebar-panel";
 import {
-  underlyingRoute,
   useRouterStore,
-  type Route,
   type TaskSource,
 } from "../../../../shared/router/hash-router";
 import { openTarget, changeActivity, type Activity } from "../../../../shared/api/activity";
@@ -38,7 +36,6 @@ type View = {
   selected: string;
   anchor: string;
   generation: number;
-  origin?: Route;
 };
 export const initialFilter: Filter = { sources: [], status: "All", unreadsOnly: false, query: "" };
 export const useInbox = create<View>(() => ({
@@ -49,35 +46,13 @@ export const useInbox = create<View>(() => ({
   generation: 0,
 }));
 
-useRouterStore.subscribe((next, prev) => {
-  if (underlyingRoute(prev).screen === "inbox" && underlyingRoute(next).screen !== "inbox") {
-    useInbox.setState({ origin: undefined });
-  }
-});
-
 export function resetInbox(filter = initialFilter, selected = "", page = 1) {
   useInbox.setState((s) => ({ filter, selected, page, anchor: "", generation: s.generation + 1 }));
 }
 
-export function expandInbox(selected: string, page: number) {
-  const { route, navigate } = useRouterStore.getState();
-  useInbox.setState({ selected, page, origin: route });
-  selectSidebarPanel("workspaces");
-  navigate({ screen: "inbox" });
-}
-
-export function leaveInbox(panel: boolean) {
-  const { origin } = useInbox.getState();
-  const router = useRouterStore.getState();
-  if (router.route.screen === "inbox") {
-    const back = origin || router.previousRoute;
-    router.navigate(back.screen === "inbox" || back.screen === "settings" ? { screen: "workspaces" } : back);
-  }
-  if (panel) openActivity();
-  else {
-    selectSidebarPanel("workspaces");
-    resetInbox();
-  }
+export function leaveInbox() {
+  if (useRouterStore.getState().route.screen === "inbox") toggleActivity();
+  resetInbox();
 }
 
 export function openInboxTab(tab: "unread" | "waiting") {
@@ -122,11 +97,11 @@ export function keptScrollTop(before: number, now: number, shift: number, clampe
   return alreadyAnchored ? now : now + shift;
 }
 
-export function useInboxPages(wide: boolean) {
+export function useInboxPages() {
   const language = useLanguage();
   const { filter, page, generation } = useInbox();
   const query = useInfiniteQuery<Page, Error, InfiniteData<Page, number>, readonly unknown[], number>({
-    queryKey: ["activity", "pages", wide, generation, filter, page],
+    queryKey: ["activity", "pages", generation, filter, page],
     initialPageParam: page,
     queryFn: async ({ pageParam, signal }) => {
       const anchor = useInbox.getState().anchor;
@@ -140,9 +115,9 @@ export function useInboxPages(wide: boolean) {
       }
       return data;
     },
-    getNextPageParam: (last, _pages, index) => (!wide && index * pageSize < last.total ? index + 1 : undefined),
-    getPreviousPageParam: (_first, _pages, index) => (!wide && index > 1 ? index - 1 : undefined),
-    maxPages: wide ? 1 : 5,
+    getNextPageParam: (last, _pages, index) => (index * pageSize < last.total ? index + 1 : undefined),
+    getPreviousPageParam: (_first, _pages, index) => (index > 1 ? index - 1 : undefined),
+    maxPages: 5,
     gcTime: 30000,
     placeholderData: keepPreviousData,
     staleTime: 0,

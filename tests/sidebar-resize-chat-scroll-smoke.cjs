@@ -54,6 +54,33 @@ async function smoke() {
       value => document.querySelector(".col-dock")?.getBoundingClientRect().width === value,
       expected,
     );
+    const main = page.locator(".col-main");
+    const checkColumns = async (windowWidth, left, center, right) => {
+      await page.setViewportSize({ width: windowWidth, height: 900 });
+      await waitForWidth(right);
+      const sheet = await main.boundingBox();
+      const panel = await dock.boundingBox();
+      assert.equal(sheet.x, left);
+      assert.equal(sheet.width, center);
+      assert.equal(sheet.x + sheet.width, panel.x);
+      assert.equal(panel.x + panel.width, windowWidth);
+      assert.equal(panel.y, 0);
+      assert.equal(await dock.evaluate(el => getComputedStyle(el).position), "relative");
+      assert.equal((await dock.locator(".rs-bar[data-top]").boundingBox()).height, 52);
+      const chat = await transcript.boundingBox();
+      assert.ok(chat.x >= sheet.x && chat.x + chat.width <= panel.x);
+    };
+
+    await checkColumns(940, 272, 382, 286);
+    await checkColumns(900, 272, 342, 286);
+    await dock.locator(".dock-toggle").click();
+    await dock.waitFor({ state: "hidden" });
+    assert.equal((await main.boundingBox()).width, 620);
+    await main.locator(".dock-toggle").click();
+    await checkColumns(900, 272, 342, 286);
+    await checkColumns(700, 220, 260, 220);
+    await checkColumns(1440, 272, 882, 286);
+    assert.deepEqual(await widthWrites(), []);
 
     await page.mouse.move(x, y);
     await page.mouse.down();
@@ -70,6 +97,9 @@ async function smoke() {
     await page.reload();
     await region.waitFor();
     assert.equal(await width(), original + 160);
+    await checkColumns(900, 272, 320, 308);
+    await checkColumns(1440, 272, 722, 446);
+    assert.deepEqual(await widthWrites(), []);
     const resized = await handle.boundingBox();
     await page.mouse.move(resized.x + resized.width / 2, y);
     await page.mouse.down();
@@ -106,16 +136,20 @@ async function smoke() {
       await page.screenshot({ path: path.join(process.env.REVIEW_SCREENSHOTS, `resize-scroll-${browser.browserType().name()}.png`) });
     }
 
-    await page.setViewportSize({ width: 700, height: 900 });
-    await page.locator(".col-dock.overlay").waitFor();
-    const overlayHandle = await handle.boundingBox();
-    await page.mouse.move(overlayHandle.x + overlayHandle.width / 2, y);
+    await checkColumns(700, 220, 260, 220);
+    const sidebarToggle = page.locator(".shell-titlebar button:has(.lucide-panel-left)");
+    await sidebarToggle.click();
+    await checkColumns(700, 8, 472, 220);
+    const narrowHandle = await handle.boundingBox();
+    await page.mouse.move(narrowHandle.x + narrowHandle.width / 2, y);
     await page.mouse.down();
     await page.mouse.move(100, y, { steps: 5 });
-    await waitForWidth(364);
+    await waitForWidth(372);
     await page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await page.mouse.up();
-    await waitForWidth(220);
+    await checkColumns(700, 8, 472, 220);
+    await sidebarToggle.click();
+    await checkColumns(700, 220, 260, 220);
     assert.deepEqual(await widthWrites(), [220]);
 
     console.log("Sidebar resize and chat table scroll smoke passed");

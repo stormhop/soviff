@@ -129,6 +129,12 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	if s.CodeFontSize < 10 || s.CodeFontSize > 18 {
 		s.CodeFontSize = def.CodeFontSize
 	}
+	if s.UIFontSize < 10 || s.UIFontSize > 14 {
+		s.UIFontSize = def.UIFontSize
+	}
+	if s.ChatFontSize < 10 || s.ChatFontSize > 18 {
+		s.ChatFontSize = def.ChatFontSize
+	}
 	if s.TerminalMiddleClickBehavior == "" {
 		s.TerminalMiddleClickBehavior = def.TerminalMiddleClickBehavior
 	}

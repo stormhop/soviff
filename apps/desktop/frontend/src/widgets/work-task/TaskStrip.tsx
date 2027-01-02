@@ -1,3 +1,5 @@
+import { MovingPill } from "../../shared/ui/moving-pill";
+import { ShellHistory } from "../../shared/ui/shell-history";
 import { useEffect, useRef } from "react";
 import { Layers, MoreHorizontal, Plus } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
@@ -65,8 +67,9 @@ export function TaskStrip({ task, workspace }: { task: Project; workspace: Works
   }, [workspace.id, members.length]);
   return (
     <div className="workspace-tab-bar task-strip" data-top data-lead data-focused="true" data-room="wide" aria-label={task.displayName}>
+      <ShellHistory />
       <WorkspaceLead workspace={workspace} />
-      <div className="workspace-tab-strip" role="tablist" aria-label={msg("Task repositories")} ref={strip}>
+      <div className="workspace-tab-strip pill-host" role="tablist" aria-label={msg("Task repositories")} ref={strip}>
         <div className="workspace-tab" data-active={whole}>
           <Hint label={task.displayName}>
             <button type="button" role="tab" aria-selected={whole} onClick={() => {
@@ -82,6 +85,7 @@ export function TaskStrip({ task, workspace }: { task: Project; workspace: Works
         {members.map((member) => projects[member.projectId] && (
           <RepositoryTab key={member.id} workspace={member} project={projects[member.projectId]} active={member.id === workspace.id} />
         ))}
+        <MovingPill selector=':scope > [data-active="true"]' watch="data-active" />
       </div>
       <Hint label={msg("Add repository…")}>
         <button type="button" aria-label={msg("Add repository…")} onClick={() => openTaskDialog({ kind: "add", taskId: task.id })}><Plus size={15} /></button>

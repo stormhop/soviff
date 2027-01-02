@@ -27,12 +27,12 @@ export function SessionScanStrip({ status, active }: { status?: ScanStatus; acti
   const agents = Array.isArray(status?.agents) ? status.agents : [];
   const files = agents.reduce((sum, agent) => sum + agent.files, 0);
   return (
-    <div className={"shrink-0 border-b border-sidebar-border" + (open ? " bg-sidebar-accent/35" : "")}>
+    <div className={"mx-2 shrink-0 rounded-panel bg-card" + (open ? " shadow-sm" : "")}>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-8 w-full cursor-pointer items-center gap-1.5 pl-3 pr-2 text-left text-2xs text-muted-foreground tabular-nums outline-none hover:bg-sidebar-accent/50 focus-visible:ring-[2px] focus-visible:ring-sidebar-ring/30"
+        className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-panel px-2 text-left text-2xs text-muted-foreground tabular-nums outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
       >
         {active ? (
           <LoaderCircle className="size-3 shrink-0 animate-spin" />

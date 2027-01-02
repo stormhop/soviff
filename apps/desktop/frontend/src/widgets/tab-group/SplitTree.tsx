@@ -31,7 +31,7 @@ type Props = {
   resize: (path: string, ratio: number) => void;
 };
 function splitTracks(ratio: number) {
-  return `minmax(0,${ratio}fr) 1px minmax(0,${1 - ratio}fr)`;
+  return `minmax(0,${ratio}fr) var(--sheet-gap) minmax(0,${1 - ratio}fr)`;
 }
 
 export function SplitTree({ node, path = "", render, resize, top = true, topLeft = true, topRight = true }: Props) {
@@ -50,7 +50,8 @@ export function SplitTree({ node, path = "", render, resize, top = true, topLeft
     event.preventDefault();
     handle.focus({ preventScroll: true });
     const bounds = container.getBoundingClientRect();
-    const available = (horizontal ? bounds.width : bounds.height) - 1;
+    const gap = handle.getBoundingClientRect();
+    const available = horizontal ? bounds.width - gap.width : bounds.height - gap.height;
     if (available <= 0) return;
     const { pointerId } = event;
     const origin = horizontal ? event.clientX : event.clientY;
@@ -141,7 +142,7 @@ export function SplitTree({ node, path = "", render, resize, top = true, topLeft
             );
           }
         }}
-      ><span className="workspace-divider-grab" /><span className="workspace-divider-band" /></div>
+      />
       <SplitTree
         top={top && horizontal}
         topLeft={false}

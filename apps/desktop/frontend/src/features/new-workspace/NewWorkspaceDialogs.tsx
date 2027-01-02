@@ -792,7 +792,7 @@ function Composer({
                 role="switch"
                 aria-checked={more}
                 onClick={() => setMore(!more)}
-                className="group mr-auto flex w-fit cursor-pointer items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="group mr-auto flex w-fit cursor-pointer items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-composer-ring"
               >
                 <SwitchIndicator checked={more} />
                 <span className="text-muted-foreground group-hover:text-foreground">

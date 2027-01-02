@@ -6,8 +6,6 @@ import { spaceName } from "../../../../entities/space/model/spaces";
 import { relativeTime } from "../../../../shared/lib/relative-time";
 import { Checkbox } from "../../../../shared/ui/checkbox";
 import { msg } from "../../../../shared/i18n/use-translate";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../shared/ui/tooltip";
-import { ApprovalButtons } from "../ApprovalButtons";
 import { eventAgent, EventBrand, eventSummary, statusParts } from "./EventParts";
 import "./event.css";
 
@@ -16,7 +14,6 @@ export type EventRowProps = {
   context: string;
   space?: Space;
   now: number;
-  wide: boolean;
   selected: boolean;
   picked: boolean;
   picking: boolean;
@@ -34,7 +31,6 @@ export const EventRow = memo(function EventRow({
   context,
   space,
   now,
-  wide,
   selected,
   picked,
   picking,
@@ -52,16 +48,7 @@ export const EventRow = memo(function EventRow({
   const area = space && spaceName(space);
   const source = item.service || eventAgent(item);
   const key = context || item.item || "";
-  const place = item.service
-    ? wide
-      ? [key, item.actor, area]
-      : [key.replace(/^.*\//, "")]
-    : wide
-      ? [context, area, source]
-      : [context || area];
-  const details = [[source, item.service ? key : "", area, item.service ? "" : context], [item.actor]]
-    .map((line) => line.filter(Boolean).join(" · "))
-    .filter(Boolean);
+  const place = item.service ? [key, item.actor, area] : [context, area, source];
   const tone =
     item.kind.includes("failed") || item.kind === "service.conflict" ? "failed" : needsYou ? "waiting" : undefined;
 
@@ -72,90 +59,71 @@ export const EventRow = memo(function EventRow({
       className="inbox-row-wrap"
       data-inbox-unread={unread || undefined}
       data-inbox-selected={selected || picked || undefined}
-      data-wide={wide || undefined}
+      data-wide
       data-tone={tone}
       data-picking={picking || undefined}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <div
-            role="button"
-            tabIndex={0}
-            aria-current={selected ? "true" : undefined}
-            data-worktree-card-selected={selected || picked ? "true" : undefined}
-            className={
-              "inbox-row" +
-              (unread ? " inbox-row-unread" : "") +
-              (selected ? " inbox-row-selected" : "") +
-              (picked ? " inbox-row-picked" : "")
-            }
-            onClick={(event) => {
-              if (event.target instanceof Element && event.target.closest("button,input,form,[role=checkbox]")) return;
-              onOpen(item);
-            }}
-            onKeyDown={(event) => {
-              if (
-                (event.key === "Enter" || event.key === " ") &&
-                !(event.target instanceof Element && event.target.closest("button,input,form,[role=checkbox]"))
-              ) {
-                event.preventDefault();
-                onOpen(item);
-              }
-            }}
-          >
-            <span className="inbox-row-mark" aria-hidden="true">
-              <EventBrand item={item} />
+      <div
+        role="button"
+        tabIndex={0}
+        aria-current={selected ? "true" : undefined}
+        data-worktree-card-selected={selected || picked ? "true" : undefined}
+        className={
+          "inbox-row" +
+          (unread ? " inbox-row-unread" : "") +
+          (selected ? " inbox-row-selected" : "") +
+          (picked ? " inbox-row-picked" : "")
+        }
+        onClick={(event) => {
+          if (event.target instanceof Element && event.target.closest("button,input,form,[role=checkbox]")) return;
+          onOpen(item);
+        }}
+        onKeyDown={(event) => {
+          if (
+            (event.key === "Enter" || event.key === " ") &&
+            !(event.target instanceof Element && event.target.closest("button,input,form,[role=checkbox]"))
+          ) {
+            event.preventDefault();
+            onOpen(item);
+          }
+        }}
+      >
+        <span className="inbox-row-mark" aria-hidden="true">
+          <EventBrand item={item} />
+        </span>
+        <span className="sr-only">{source}</span>
+        <span className="inbox-row-content">
+          <span className="inbox-row-heading">
+            <span className="inbox-row-title">{item.title}</span>
+            <time dateTime={item.createdAt}>{relativeTime(item.createdAt, now)}</time>
+            {unread && <i className="inbox-new-dot" aria-label={msg("Unread")} />}
+          </span>
+          <span className="inbox-row-subline">
+            <span className="inbox-row-status" data-transition={parts ? "" : undefined}>
+              <span className="inbox-event-kind">{parts ? parts.from + " → " + parts.to : eventSummary(item)}</span>
+              {place.filter(Boolean).map((part) => (
+                <span key={part} className="inbox-event-place">{part}</span>
+              ))}
             </span>
-            <span className="sr-only">{source}</span>
-            <span className="inbox-row-content">
-              <span className="inbox-row-heading">
-                <span className="inbox-row-title">{item.title}</span>
-                <time dateTime={item.createdAt}>{relativeTime(item.createdAt, now)}</time>
-                {unread && <i className="inbox-new-dot" aria-label={msg("Unread")} />}
-              </span>
-              <span className="inbox-row-subline">
-                <span className="inbox-row-status" data-transition={parts ? "" : undefined}>
-                  <span className="inbox-event-kind">{parts ? parts.from + " → " + parts.to : eventSummary(item)}</span>
-                  {place.filter(Boolean).map((part) => (
-                    <span key={part} className="inbox-event-place">{part}</span>
-                  ))}
-                </span>
-                {groupCount > 1 && (
-                  <button
-                    type="button"
-                    className="inbox-group-toggle"
-                    aria-expanded={expanded}
-                    aria-label={msg(expanded ? "Collapse repeated events" : "Show repeated events")}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onFold(item.id);
-                    }}
-                  >
-                    ×{groupCount}
-                    {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-                  </button>
-                )}
-              </span>
-              {needsYou && item.body && <span className="inbox-row-body">{item.body}</span>}
-              {needsYou && !wide && (
-                <span className="inbox-row-approval">
-                  <ApprovalButtons
-                    id={item.id.slice(9)}
-                    question={item.kind === "question"}
-                    open={() => onOpen(item)}
-                  />
-                </span>
-              )}
-            </span>
-          </div>
-        </TooltipTrigger>
-        {!wide && (
-          <TooltipContent side="right" className="wrap-anywhere">
-            <strong className="line-clamp-4 font-medium">{item.title}</strong>
-            {details.map((line) => <div key={line}>{line}</div>)}
-          </TooltipContent>
-        )}
-      </Tooltip>
+            {groupCount > 1 && (
+              <button
+                type="button"
+                className="inbox-group-toggle"
+                aria-expanded={expanded}
+                aria-label={msg(expanded ? "Collapse repeated events" : "Show repeated events")}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onFold(item.id);
+                }}
+              >
+                ×{groupCount}
+                {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+              </button>
+            )}
+          </span>
+          {needsYou && item.body && <span className="inbox-row-body">{item.body}</span>}
+        </span>
+      </div>
       {!needsYou && (
         <span
           data-inbox-pick=""

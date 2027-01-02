@@ -1,7 +1,7 @@
 #import <AppKit/AppKit.h>
 
-static const CGFloat SoviffTrafficLightsLeft = 13;
-static const CGFloat SoviffTrafficLightsCenterY = 22;
+static const CGFloat SoviffTrafficLightsLeft = 18;
+static const CGFloat SoviffTrafficLightsCenterY = 30;
 
 static void soviff_layout_traffic_lights(NSWindow *window) {
 	if (([window styleMask] & NSWindowStyleMaskFullScreen) != 0) return;

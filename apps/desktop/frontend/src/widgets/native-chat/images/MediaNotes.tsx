@@ -110,7 +110,7 @@ export function NotesPanel({ name, notes, selected, onSelect, onChange, onRemove
   return (
     <section aria-label={msg("Notes")} data-notes-panel
       className="flex w-72 shrink-0 select-text flex-col rounded-lg border border-floating-border bg-popover text-popover-foreground shadow-floating max-md:h-52 max-md:w-full">
-      <h2 className="border-b border-border px-3 py-2 text-ui font-medium">{msg("Notes")}</h2>
+      <h2 className="px-3 py-2 text-ui font-medium">{msg("Notes")}</h2>
       <ol className="scrollbar-sleek min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
         {!notes.length && <li className="px-1 py-2 text-xs text-muted-foreground">
           {msg("Click to pin a spot, drag to box an area.")}
@@ -125,7 +125,7 @@ export function NotesPanel({ name, notes, selected, onSelect, onChange, onRemove
               {editing ? (
                 <ImeTextarea ref={field} rows={3} value={note.text}
                   aria-label={msg("Note {{number}}", { number })} placeholder={msg("Add a note")}
-                  className="w-full resize-none rounded-md border border-input bg-background px-2 py-1.5 text-xs outline-none focus-visible:border-ring"
+                  className="w-full resize-none rounded-md bg-control px-2 py-1.5 text-xs outline-none focus-visible:border-ring"
                   onChange={event => onChange(note.id, event.target.value)}
                   onKeyDown={event => {
                     event.stopPropagation();
@@ -148,7 +148,7 @@ export function NotesPanel({ name, notes, selected, onSelect, onChange, onRemove
           </li>;
         })}
       </ol>
-      <footer className="space-y-2 border-t border-border p-2">
+      <footer className="space-y-2 p-2">
         <p className="px-1 text-2xs text-muted-foreground">{msg("Notes go to your draft when you close. Nothing is sent.")}</p>
         <div className="flex flex-wrap gap-1">
           <Button type="button" variant="ghost" size="xs" disabled={!written.length}

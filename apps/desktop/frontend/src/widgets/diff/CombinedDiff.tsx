@@ -270,7 +270,7 @@ export default function CombinedDiff({
   }
   return (
     <section className="combined-diff" ref={container}>
-      <header className="combined-toolbar flex shrink-0 items-center justify-between gap-3 border-b border-border bg-background/50 px-3 py-1.5">
+      <header className="combined-toolbar flex shrink-0 items-center justify-between gap-3 bg-background/50 px-3 py-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <span className="min-w-0 truncate text-xs text-muted-foreground">
             {files.data
@@ -310,7 +310,7 @@ export default function CombinedDiff({
               : msg("Collapse All")}
           </button>
           <button
-            className="rounded border border-border px-2 py-0.5 text-center text-xs text-muted-foreground hover:text-foreground"
+            className="rounded bg-control px-2 py-0.5 text-center text-xs text-muted-foreground hover:text-foreground"
             aria-label={msg("Diff layout")}
             onClick={() => {
               if (compact) setCompactSplit(!split);

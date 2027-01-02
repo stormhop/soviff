@@ -27,7 +27,7 @@ export const NativeChatSubagentRow = memo(function NativeChatSubagentRow({
       type="button"
       data-native-chat-subagent-row={view.state}
       aria-label={msg("Show subagent {{v0}}", { v0: view.name })}
-      className="group flex w-fit max-w-full items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-1 text-left text-xs text-chat-foreground hover:bg-accent"
+      className="group flex w-fit max-w-full items-center gap-2 rounded-lg bg-card px-2.5 py-1 text-left text-xs text-chat-foreground hover:bg-accent"
       onClick={() => openSubagent(threadId, itemId)}
     >
       {view.state === "needs-you" ? (

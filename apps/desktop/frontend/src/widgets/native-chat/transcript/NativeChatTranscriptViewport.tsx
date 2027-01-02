@@ -2,6 +2,7 @@ import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
 import { msg } from "../../../shared/i18n/use-translate";
+import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { NativeChatTranscriptColumn } from "./NativeChatTranscriptColumn";
 import { NativeChatMessageRail } from "./NativeChatMessageRail";
 import { NativeChatJumpToLatest } from "./NativeChatJumpToLatest";
@@ -53,6 +54,7 @@ function followEnd(el: HTMLElement) {
 }
 
 type ViewportState = {
+  fontSize: number;
   sizes: VirtualItem[];
   position: number;
   folds?: Record<string, boolean>;
@@ -146,6 +148,8 @@ export function NativeChatTranscriptViewport({
   const railRef = useRef<HTMLDivElement>(null);
   const targetAlign = useRef<"start" | "center">("center");
   const saved = useRef(retained.get(threadId));
+  const fontSize = useSettingsStore((s) => s.settings.chatFontSize);
+  const measuredFontSize = useRef(fontSize);
   const find = useChatFind(
     scroll,
     threadId,
@@ -272,7 +276,7 @@ export function NativeChatTranscriptViewport({
   const list = useVirtualizer({
     useFlushSync: false,
     initialRect: { width: 640, height: 1 },
-    initialMeasurementsCache: saved.current?.sizes,
+    initialMeasurementsCache: saved.current?.fontSize === fontSize ? saved.current.sizes : undefined,
     initialOffset: saved.current?.position ?? 0,
     measureElement: (el, entry, instance) =>
       el.getClientRects().length
@@ -295,7 +299,7 @@ export function NativeChatTranscriptViewport({
         prev.images === row.images
       )
         return prev.height + chatRowGap(rows[i - 1], row);
-      const height = estimateChatRow(row, width);
+      const height = estimateChatRow(row, width, fontSize);
       estimates.current.set(row.key, {
         kind: row.kind,
         text: row.text,
@@ -608,6 +612,7 @@ export function NativeChatTranscriptViewport({
       const row = list.getVirtualItemForOffset(position);
       retained.delete(threadId);
       saved.current = {
+        fontSize: measuredFontSize.current,
         sizes: list.takeSnapshot(),
         position,
         folds: currentFolds.current,
@@ -678,13 +683,34 @@ export function NativeChatTranscriptViewport({
   const after = totalSize - (virtualRows.at(-1)?.end ?? 0);
   const visibleKeys = entries.map(({ i }) => rows[i].key).join("\n");
   useLayoutEffect(() => {
+    if (measuredFontSize.current === fontSize) return;
+    measuredFontSize.current = fontSize;
+    const el = scroll.current;
+    const top = el?.scrollTop ?? 0;
+    const margin = el && listWrap.current ? scrollOffsetOfElement(listWrap.current, el) : 0;
+    const row = follow.current ? undefined : list.getVirtualItemForOffset(Math.max(0, top - margin));
+    const offset = top - (row?.start ?? 0);
+    estimates.current.clear();
+    list.measure();
+    if (!row) return;
+    const frame = requestAnimationFrame(() => {
+      list.getTotalSize();
+      const next = list.measurementsCache[row.index];
+      if (next) {
+        follow.current = false;
+        list.scrollToOffset(next.start + offset);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [fontSize, list]);
+  useLayoutEffect(() => {
     if (!scroll.current?.clientHeight) return;
     for (const node of listWrap.current?.querySelectorAll<HTMLElement>(":scope > [data-index]") ?? []) {
       const index = Number(node.dataset.index);
       const key = keyAt.current[index]?.key;
       if (key !== undefined && !list.itemSizeCache.has(key)) list.resizeItem(index, node.getBoundingClientRect().height);
     }
-  }, [visibleKeys, list]);
+  }, [visibleKeys, list, fontSize]);
   const restoringEnd = follow.current && !find.needle && target < 0 &&
     !entries.some(({ i }) => i === rows.length - 1);
   const previews = restoringEnd ? "" : entries

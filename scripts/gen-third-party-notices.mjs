@@ -79,12 +79,12 @@ const section = ({ name, license, source, texts }) =>
 const byName = (a, b) => a.name.localeCompare(b.name, 'en');
 const packages = npmPackages().sort(byName);
 const modules = goModules().sort(byName);
-const notices = ['fonts', 'speech'].map((name) => readFileSync(join(frontend, 'public', name, 'THIRD_PARTY_NOTICES.md'), 'utf8').trim());
+const notices = ['agents', 'fonts', 'speech'].map((name) => readFileSync(join(frontend, 'public', name, 'THIRD_PARTY_NOTICES.md'), 'utf8').trim());
 
 writeFileSync(
   output,
   [
-    'npm packages, Go modules, fonts and the speech model distributed with Soviff',
+    'npm packages, Go modules, icons, fonts and the speech model distributed with Soviff',
     '',
     ...packages.map(section),
     ...modules.map(section),

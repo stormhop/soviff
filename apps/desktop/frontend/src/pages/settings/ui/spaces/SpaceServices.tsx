@@ -124,7 +124,7 @@ function ServiceRow({ space, service, compact }: { space: Space; service: Servic
 
 export function SpaceServices({ space, compact }: { space: Space; compact?: boolean }) {
   return (
-    <div className="divide-y divide-border">
+    <div>
       {services.map((service) => <ServiceRow key={service} space={space} service={service} compact={compact} />)}
     </div>
   );

@@ -1,51 +1,57 @@
 // @vitest-environment jsdom
-import { act, renderHook } from "@testing-library/react";
+import { act } from "@testing-library/react";
 import { beforeEach, expect, it } from "vitest";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { closeProjectless } from "../../session/model/projectless";
-import { openActivity, selectSidebarPanel, toggleActivity, useSidebarPanel } from "./sidebar-panel";
+import { openActivity, toggleActivity } from "./sidebar-panel";
 import { useWorkspaceStore } from "./ui-layout-store";
 
 const go = (screen: "workspaces" | "tasks") =>
   act(() => useRouterStore.getState().navigate({ screen }));
 
+function closeInbox() {
+  return new Promise<void>(resolve => {
+    window.addEventListener("hashchange", () => {
+      useRouterStore.getState().syncFromLocation();
+      resolve();
+    }, { once: true });
+    toggleActivity();
+  });
+}
+
 beforeEach(() => {
   go("workspaces");
-  act(() => {
-    selectSidebarPanel("workspaces");
-    useWorkspaceStore.getState().setSidebarOpen(true);
-  });
+  useWorkspaceStore.getState().setSidebarOpen(true);
 });
 
-it("keeps the sidebar and its panel when tasks open", () => {
-  const { result } = renderHook(() => useSidebarPanel());
+it("opens the inbox page from tasks and returns to the original screen", async () => {
   go("tasks");
-  expect(result.current).toEqual({ panel: "workspaces", open: true });
-  act(openActivity);
-  go("workspaces");
-  expect(result.current).toEqual({ panel: "activity", open: true });
+  openActivity();
+  expect(useRouterStore.getState().route).toEqual({ screen: "inbox" });
+  expect(useWorkspaceStore.getState().sidebarOpen).toBe(true);
+  await closeInbox();
+  expect(useRouterStore.getState().route).toEqual({ screen: "tasks" });
 });
 
-it("toggles between activity and the project list", () => {
-  const { result } = renderHook(() => useSidebarPanel());
-  act(toggleActivity);
-  expect(result.current).toEqual({ panel: "activity", open: true });
-  act(toggleActivity);
-  expect(result.current).toEqual({ panel: "workspaces", open: true });
+it("does not create duplicate history entries when opening the inbox twice", () => {
+  openActivity();
+  const index = useRouterStore.getState().historyIndex;
+  openActivity();
+  expect(useRouterStore.getState().historyIndex).toBe(index);
+  expect(useRouterStore.getState().route.screen).toBe("inbox");
 });
 
-it("opens a hidden sidebar on activity", () => {
-  const { result } = renderHook(() => useSidebarPanel());
-  act(() => {
-    selectSidebarPanel("activity");
-    useWorkspaceStore.getState().setSidebarOpen(false);
-  });
-  act(toggleActivity);
-  expect(result.current).toEqual({ panel: "activity", open: true });
+it("preserves a manually hidden sidebar across activity navigation", async () => {
+  useWorkspaceStore.getState().setSidebarOpen(false);
+  toggleActivity();
+  expect(useRouterStore.getState().route.screen).toBe("inbox");
+  expect(useWorkspaceStore.getState().sidebarOpen).toBe(false);
+  await closeInbox();
+  expect(useRouterStore.getState().route.screen).toBe("workspaces");
+  expect(useWorkspaceStore.getState().sidebarOpen).toBe(false);
 });
 
 it("closes a standalone conversation on Home even after opening it from the inbox", () => {
-  const { result } = renderHook(() => useSidebarPanel());
   act(openActivity);
   act(() => {
     useRouterStore.getState().navigate({ screen: "inbox" });
@@ -54,14 +60,13 @@ it("closes a standalone conversation on Home even after opening it from the inbo
   });
   const index = useRouterStore.getState().historyIndex;
   act(closeProjectless);
-  expect(result.current).toEqual({ panel: "workspaces", open: true });
+  expect(useWorkspaceStore.getState().sidebarOpen).toBe(true);
   expect(useRouterStore.getState().route).toEqual({ screen: "welcome" });
   expect(useRouterStore.getState().historyIndex).toBe(index);
   expect(localStorage.getItem("soviff.startupRoute")).toBe("#/welcome");
 });
 
 it("leaves other screens alone and keeps a manually collapsed sidebar closed", () => {
-  const { result } = renderHook(() => useSidebarPanel());
   go("tasks");
   act(closeProjectless);
   expect(useRouterStore.getState().route.screen).toBe("tasks");
@@ -71,5 +76,5 @@ it("leaves other screens alone and keeps a manually collapsed sidebar closed", (
     closeProjectless();
   });
   expect(useRouterStore.getState().route.screen).toBe("welcome");
-  expect(result.current.open).toBe(false);
+  expect(useWorkspaceStore.getState().sidebarOpen).toBe(false);
 });

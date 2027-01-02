@@ -72,8 +72,8 @@ async function smoke() {
 
     await listed("Atlas", "Beacon", "Harbor");
     assert.match(await switcher.getAttribute("aria-label"), /^Space: My space/);
-    const order = await side.locator(".ws-space-switcher, .ws-search, .ws-nav, .ws-projects-heading, .ws-footer").evaluateAll((nodes) => nodes.map((node) => node.className.split(" ").find((name) => name !== "ws-heading")));
-    assert.deepEqual(order, ["ws-space-switcher", "ws-search", "ws-nav", "ws-projects-heading", "ws-footer"]);
+    const order = await side.locator(".ws-space-switcher, .ws-search, .ws-projects-heading, .ws-nav").evaluateAll((nodes) => nodes.map((node) => node.classList.contains("ws-search") ? "ws-search" : node.classList.contains("ws-space-switcher") ? "ws-space-switcher" : node.classList.contains("ws-nav") ? "ws-nav" : "ws-projects-heading"));
+    assert.deepEqual(order, ["ws-space-switcher", "ws-search", "ws-projects-heading", "ws-nav"]);
 
     await menu("New space…");
     assert.ok(await dialog.getByRole("button", { name: "Create", exact: true }).isDisabled());
@@ -103,8 +103,13 @@ async function smoke() {
       await page.getByRole("menu").waitFor({ state: "detached" });
     }
     assert.match(await switcher.getAttribute("aria-label"), /^Space: Work/);
-
-    await choose(/^My space/);
+    await switcher.click();
+    const choices = page.getByRole("menuitemradio");
+    await choices.filter({ hasText: "Work" }).getByText("GitLab", { exact: true }).waitFor();
+    await shot("switcher");
+    await choices.filter({ hasText: "My space" }).press("Enter");
+    await page.getByRole("menu").waitFor({ state: "detached" });
+    assert.match(await switcher.getAttribute("aria-label"), /^Space: My space/);
     await side.getByRole("button", { name: "Atlas", exact: true }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Move to space" }).click();
     await page.getByRole("menuitem", { name: "Work", exact: true }).click();
@@ -122,7 +127,11 @@ async function smoke() {
     await dialog.getByRole("button", { name: "Create", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
     await listed("Beacon");
-    await side.getByRole("button", { name: /^Switch to .+Needs you: 1/ }).waitFor();
+    await switcher.locator(".ws-space-other-waiting").waitFor();
+    await switcher.click();
+    await page.getByRole("menuitemradio", { name: /^Work.*Needs you: 1/ }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("menu").waitFor({ state: "detached" });
     assert.deepEqual(await sources(), []);
 
     await side.getByRole("button", { name: "Connect Jira, GitLab or GitHub…" }).click();
@@ -184,11 +193,10 @@ async function smoke() {
     await shot("service-missing");
 
     await side.getByRole("button", { name: "Activity inbox", exact: true }).click();
-    const event = side.locator("[data-activity-inbox-key]").first();
+    const event = page.locator(".inbox-screen").locator("[data-activity-inbox-key]").first();
     await event.waitFor();
     assert.match(await event.innerText(), /Atlas/);
-    await event.locator(".inbox-row-content").hover();
-    await page.getByRole("tooltip").filter({ hasText: "Work · Atlas" }).waitFor({ state: "attached" });
+    await event.locator(".inbox-event-place").filter({ hasText: "Work" }).waitFor();
     await shot("inbox");
     await side.getByRole("button", { name: "Activity inbox", exact: true }).click();
 
@@ -260,7 +268,12 @@ async function smoke() {
     await page.setViewportSize({ width: 900, height: 560 });
     await page.reload();
     await switcher.waitFor();
-    await menu(/^Настроить/);
+    await switcher.click();
+    const settingsItem = page.getByRole("menuitem", { name: /^Настроить/ });
+    await settingsItem.waitFor();
+    await page.getByRole("menuitem", { name: "Новая область…" }).waitFor();
+    await shot("switcher-ru-light");
+    await settingsItem.click();
     const pane = page.locator(".set-inner");
     await pane.waitFor();
     assert.ok(await pane.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "the space page overflows");

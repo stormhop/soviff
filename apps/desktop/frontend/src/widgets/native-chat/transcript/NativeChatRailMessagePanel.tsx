@@ -281,7 +281,7 @@ export function NativeChatRailMessagePanel({
                 )}
                 style={{ transform: `translateY(${virtualItem.start}px)` }}
               >
-                <span className="min-w-6 shrink-0 text-right tabular-nums opacity-70">
+                <span className="min-w-6 shrink-0 text-right tabular-nums text-muted-foreground">
                   {(positions.get(item.id) ?? 0) + 1}
                 </span>
                 <span className={cn("min-w-0 flex-1 truncate", current && "font-semibold")}>

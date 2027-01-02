@@ -27,7 +27,7 @@ async function smoke() {
       "A paragraph of the reply. ".repeat(60);
     const tabs = [];
     const groups = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const { id } = await post("chat/create", { workspaceId: ws.id, title: "Chat " + i, provider: "fake" });
       execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
         input: `.timeout 5000
@@ -41,9 +41,9 @@ async function smoke() {
       tabs.push(tab);
       groups.push({ id: "g" + i, worktreeId: ws.id, activeTabId: tab.id, tabOrder: [tab.id] });
     }
-    const root = [0, 1, 2].reduceRight((second, i) => ({
-      type: "split", direction: "horizontal", ratio: 1 / (4 - i), first: { type: "leaf", groupId: "g" + i }, second,
-    }), { type: "leaf", groupId: "g3" });
+    const root = [0, 1, 2, 3, 4].reduceRight((second, i) => ({
+      type: "split", direction: "horizontal", ratio: 1 / (6 - i), first: { type: "leaf", groupId: "g" + i }, second,
+    }), { type: "leaf", groupId: "g5" });
     await post("workspace/layout/set", { workspaceId: ws.id, layout: { tabs, root, groups, activeGroupId: "g0" } });
 
     browser = await engines[process.env.REVIEW_BROWSER || "webkit"].launch();
@@ -52,8 +52,25 @@ async function smoke() {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(preview.url + "/#screen=workspaces&ws=" + ws.id + "&tab=" + tabs[0].id);
-    await page.waitForFunction(() => document.querySelectorAll("[data-native-chat-scroll] [data-slot=checkbox]").length === 12);
+    await page.waitForFunction(() => document.querySelectorAll("[data-native-chat-scroll] [data-slot=checkbox]").length === 18);
+    const paneBounds = await page.locator("[data-tab-pane]").evaluateAll(items => items.map(el => {
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return { x: box.x, right: box.right, radius: style.borderRadius, overflow: style.overflow, shadow: style.boxShadow !== "none" };
+    }));
+    assert.equal(paneBounds.length, 6);
+    assert.ok(paneBounds.every(pane => pane.radius === "12px" && pane.overflow === "hidden" && pane.shadow));
+    assert.ok(paneBounds.slice(1).every((pane, i) => pane.x - paneBounds[i].right === 8), JSON.stringify(paneBounds));
+    const dividers = await page.locator(".workspace-divider").evaluateAll(items => items.map(el => {
+      const box = el.getBoundingClientRect();
+      return el.getAttribute("aria-orientation") === "vertical" ? box.width : box.height;
+    }));
+    assert.equal(dividers.length, 5);
+    assert.ok(dividers.every(size => size === 8), JSON.stringify(dividers));
 
+    if (process.env.REVIEW_SCREENSHOTS) await page.screenshot({
+      path: path.join(process.env.REVIEW_SCREENSHOTS, "six-panes.png"), animations: "disabled",
+    });
     const offsets = await page.locator("[data-native-chat-scroll] li.task-list-item").evaluateAll(items => items.map(item => {
       const box = item.querySelector("[data-slot=checkbox]").getBoundingClientRect();
       const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT, node =>
@@ -78,11 +95,15 @@ async function smoke() {
 
     const pane = page.locator("[data-native-chat-scroll]").first();
     const divider = await page.locator(".workspace-divider").first().boundingBox();
-    await page.mouse.move(divider.x, 400);
+    assert.equal(divider.width, 8);
+    const headers = await page.locator(".workspace-tab-bar[data-top]").evaluateAll(items => items.map(el => el.getBoundingClientRect().height));
+    assert.deepEqual(headers, Array(6).fill(44));
+    const x = divider.x + divider.width / 2;
+    await page.mouse.move(x, 400);
     await page.mouse.down();
-    await page.mouse.move(divider.x + 200, 400, { steps: 8 });
+    await page.mouse.move(x + 240, 400, { steps: 8 });
     await page.waitForFunction(() => document.querySelector("[data-native-chat-scroll]").dataset.narrow === "");
-    await page.mouse.move(divider.x - 90, 400, { steps: 8 });
+    await page.mouse.move(x - 90, 400, { steps: 8 });
     await page.waitForFunction(() => document.querySelector("[data-native-chat-scroll]").dataset.narrow.startsWith("380 260"));
     await page.mouse.up();
     const overflow = await page.locator("[data-composer-field]").evaluateAll(fields => fields.map(field => field.scrollWidth - field.clientWidth));

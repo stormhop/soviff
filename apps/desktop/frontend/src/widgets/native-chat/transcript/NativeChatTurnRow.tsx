@@ -157,7 +157,7 @@ export function NativeChatTurnRow({
   return (
     <div
       data-native-chat-turn-diff="true"
-      className="group/chat-card overflow-hidden rounded-lg border border-border bg-card p-2 text-xs text-[var(--tertiary-foreground)]"
+      className="group/chat-card overflow-hidden rounded-lg bg-card p-2 text-xs text-[var(--tertiary-foreground)]"
     >
       <div className="flex min-w-0 items-center gap-1.5 px-1 pb-1">
         <span className="min-w-0 truncate">

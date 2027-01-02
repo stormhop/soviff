@@ -8,7 +8,7 @@ export const frontend = join(desktop, "frontend");
 
 const areas = new Map([
   ["projectless", [["entities/ui-layout/model/sidebar-panel", "shared/router/hash-router", "widgets/tab-bar/NewTabMenu.row"], "projectless-chats"]],
-  ["sidebar", [["widgets/sidebar/ui/SidebarNav", "widgets/sidebar/model/sidebar-rows", "widgets/sidebar/model/sidebar-lists", "widgets/sidebar/ui/SidebarViewport"], "sidebar-panels"]],
+  ["sidebar", [["widgets/sidebar/ui/SidebarNav", "widgets/sidebar/model/sidebar-rows", "widgets/sidebar/model/sidebar-lists", "widgets/sidebar/model/unified-sidebar-list", "widgets/sidebar/ui/SidebarViewport"], "sidebar-panels"]],
   ["inbox", [["widgets/sidebar/ui/inbox/model", "widgets/sidebar/ui/inbox/EventRow", "widgets/sidebar/ui/inbox/EventDetails"], "service-events"]],
   ["chat", [["entities/session/model/chat-status", "widgets/native-chat/transcript/lib/follow-glide"], "chat-follow"]],
   ["settings", [["pages/settings/ui/settings", "pages/settings/ui/SettingRow"], "settings"]],

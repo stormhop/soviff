@@ -19,7 +19,7 @@ const DOCUMENT_COMPONENTS: Components = {
   a: ({ href, children }) => (
     <a
       href={href || undefined}
-      className="break-all text-primary underline underline-offset-2 hover:text-primary/80"
+      className="break-all text-primary underline underline-offset-2 hover:text-foreground"
       onClick={(event) => openLink(event, href)}
     >
       {children}

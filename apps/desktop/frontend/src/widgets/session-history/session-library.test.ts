@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   mergeSessions,
   groupSessions,
+  splitHistoryRows,
   type AgentSession,
   type ChatHit,
 } from "./session-library";
@@ -62,6 +63,25 @@ it("keeps a linked transcript accessible on a single chat in its owning project"
     projectId: "atlas",
     workspaceId: "owner",
   });
+});
+
+it("keeps open and closed chats in distinct history groups", () => {
+  const open = { ...chat, id: "open", open: true };
+  const archived = { ...chat, id: "archived", open: false, archived: true };
+  const closed = { ...chat, id: "closed", open: false };
+  const rows = mergeSessions([open, archived, closed], [], [], "", owners, "");
+  const sections = splitHistoryRows(rows);
+  const updated = splitHistoryRows(rows, new Map([["closed", "owner"], ["archived", "owner"]]));
+  expect(updated.open.map(row => row.key)).toEqual(["chat:closed"]);
+  expect(updated.closed.map(row => row.key)).toEqual(["chat:open", "chat:archived"]);
+  expect(sections.open.map((row) => row.key)).toEqual(["chat:open"]);
+  expect(sections.closed.map((row) => row.key)).toEqual(["chat:archived", "chat:closed"]);
+  const grouped = groupSessions(
+    sections.open,
+    { group: "date", disk: false, hideEmpty: false, agents: null, sort: "updated", searchSort: "newest" },
+    {}, {}, [], new Set(), "", new Date(2026, 11, 24), "session-state:open:",
+  );
+  expect(grouped.find((row) => row.kind === "group")?.key).toContain("session-state:open:");
 });
 
 it("keeps separate files addressable even when two transcripts share an ID", () => {

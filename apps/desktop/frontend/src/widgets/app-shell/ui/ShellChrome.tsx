@@ -6,11 +6,9 @@ import {
 } from "../../status-bar/UsageRoster";
 import { usageProviderNames } from "../../../shared/api/provider-usage";
 import { createContext, useContext, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, PanelLeft, PanelRight } from "lucide-react";
+import { PanelLeft, PanelRight } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
-import { useSidebarPanel } from "../../../entities/ui-layout/model/sidebar-panel";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
-import { isPageScreen, underlyingRoute, useRouterStore } from "../../../shared/router/hash-router";
 import { runCommand } from "../../../shared/commands";
 import { useProvidersQuery } from "../../../shared/api/query-client";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
@@ -21,23 +19,18 @@ import {
   ContextMenuTrigger,
 } from "../../../shared/ui/context-menu";
 import { Hint } from "../../../shared/ui/Hint";
-import { osPlatform } from "../../../app/platform";
-import { OwlMark } from "./OwlMark";
 import { useStatusSegments } from "./registry";
 
-export function ShellTitlebar({ waiting = 0 }: { waiting?: number }) {
-  const page = useRouterStore((s) => isPageScreen(underlyingRoute(s).screen));
-  const { open: sidebarOpen } = useSidebarPanel();
-  const index = useRouterStore((s) => s.historyIndex);
-  const end = useRouterStore((s) => s.historyEnd);
+export function ShellTitlebar({ waiting = 0, children }: { waiting?: number; children?: ReactNode }) {
+  const sidebarOpen = useWorkspaceStore((s) => s.sidebarOpen);
   const attention = !sidebarOpen && waiting > 0 ? msg("{{count}} needs you", { count: waiting }) : "";
   return (
     <div className="shell-titlebar">
-      {sidebarOpen && osPlatform === "win" && <OwlMark />}
+      {sidebarOpen && children}
       <Hint label={attention || msg("Toggle sidebar")} keys="mod,B">
         <button
           type="button"
-          className="relative"
+          className="shell-sidebar-toggle relative"
           aria-label={msg("Toggle sidebar")}
           aria-description={attention || undefined}
           aria-expanded={sidebarOpen}
@@ -47,18 +40,6 @@ export function ShellTitlebar({ waiting = 0 }: { waiting?: number }) {
           {attention && <span className="shell-attention" />}
         </button>
       </Hint>
-      {(page || sidebarOpen) && <div className="shell-history">
-        <Hint label={msg("Go back")}>
-          <button type="button" aria-label={msg("Go back")} disabled={index === 0} onClick={() => window.history.back()}>
-            <ArrowLeft size={16} />
-          </button>
-        </Hint>
-        <Hint label={msg("Go forward")}>
-          <button type="button" aria-label={msg("Go forward")} disabled={index >= end} onClick={() => window.history.forward()}>
-            <ArrowRight size={16} />
-          </button>
-        </Hint>
-      </div>}
     </div>
   );
 }

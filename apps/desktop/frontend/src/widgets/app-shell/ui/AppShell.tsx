@@ -1,3 +1,4 @@
+import { ShellHistory } from "../../../shared/ui/shell-history";
 import { PaneErrorBoundary } from "../../../shared/ui/pane-error-boundary";
 import {
   useLayoutEffect,
@@ -33,7 +34,7 @@ export type ShellColumn = {
   minWidth?: number;
   maxWidth?: number;
   onResize?: (width: number) => void;
-  overlay?: boolean;
+  sheet?: boolean;
   body: ReactNode;
 };
 
@@ -78,6 +79,7 @@ function ShellColumnView({
     <section
       className={cls}
       data-folded={col.open === false || undefined}
+      data-sheet={col.sheet || undefined}
       style={{ width }}
     >
       {header}
@@ -110,6 +112,9 @@ export function AppShell({
   const customFrame = useAppUpdateStore((s) => osPlatform === "win" && s.appInfo?.customFrame);
   const cancelResize = useRef<(() => void) | null>(null);
   const winWidth = useSyncExternalStore(subscribeWindowSize, () => window.innerWidth);
+  const [sheetGap] = useState(() =>
+    parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sheet-gap")),
+  );
 
   const sideCol = columns.find((c) => c.kind === "side");
   const dockCol = columns.find((c) => c.kind === "dock");
@@ -122,15 +127,17 @@ export function AppShell({
   const loaded = useWorkspaceStore((s) => !s.initializing);
   const workspaceOpen = useRouterStore((s) => underlyingRoute(s).screen === "workspaces");
   const headerTabs = workspaceMain && workspaceOpen && loaded && !!workspace;
+  const shellHeader = workspaceSidebar && !headerTabs && (workspaceMain || mainCol?.id === "welcome");
   useLayoutEffect(() => () => cancelResize.current?.(), [
     sideCol?.id, dockCol?.id, mainCol?.id, sideOpen, dockOpen, winWidth,
   ]);
 
-  const minMainWidth = mainCol?.minWidth ?? 420;
+  const frameDock = dockOpen && !dockCol?.sheet;
+  const mainMin = mainCol?.minWidth ?? 420;
+  const mainReserve = frameDock ? Math.min(mainMin, Math.max(320, Math.floor(winWidth / 3))) : mainMin;
   const dockMin = (dockCol?.minWidth ?? 280) + (customFrame ? 110 : 0);
   const dockMax = dockCol?.maxWidth ?? 640;
-  const fitDock = mainCol?.minWidth !== undefined;
-  const sideBudget = winWidth - minMainWidth;
+  const sideBudget = winWidth - mainReserve - (frameDock ? dockMin : sheetGap);
   const sideMin = sideCol?.minWidth ?? 220;
   const sideMax = sideCol?.maxWidth ?? 380;
   const sideLimit = Math.max(sideMin, Math.min(sideMax, sideBudget));
@@ -139,25 +146,20 @@ export function AppShell({
     : 0;
   const layoutSideW = sideOpen ? effectiveSideW : 0;
 
-  const availForDock = winWidth - layoutSideW - minMainWidth;
-  const autoOverlayDock = Boolean(
-    dockCol &&
-    availForDock <
-      (fitDock
-        ? dockMin
-        : Math.max(dockMin, Math.min(dockCol.width ?? 480, dockMax))),
-  );
-  const dockOverlay = dockCol?.overlay ?? autoOverlayDock;
+  const outerGap = sideOpen ? 0 : sheetGap;
+  const dockGaps = dockCol?.sheet ? 2 * sheetGap : 0;
+  const dockBudget = winWidth - mainReserve - outerGap - dockGaps;
+  const dockOverlay = Boolean(dockCol?.sheet && dockBudget - layoutSideW < dockMin);
   const dockLimit = (sideWidth: number) => Math.max(
     dockMin,
     Math.min(
       dockMax,
-      autoOverlayDock
+      dockOverlay
         ? Math.min(Math.round(winWidth * 0.52), winWidth - 72)
-        : winWidth - sideWidth - minMainWidth,
+        : dockBudget - sideWidth,
     ),
   );
-  const dockWidth = dockCol?.width ?? (autoOverlayDock ? 420 : 480);
+  const dockWidth = dockCol?.width ?? (dockOverlay ? 420 : 480);
   const dockWidthAt = (sideWidth: number) => Math.max(dockMin, Math.min(dockWidth, dockLimit(sideWidth)));
   const effectiveDockW = dockCol ? dockWidthAt(layoutSideW) : 0;
   const sideWidth = `var(--shell-side-draft-width, ${layoutSideW}px)`;
@@ -249,14 +251,15 @@ export function AppShell({
           data-workspace-main={workspaceMain || undefined}
           data-page={(mainCol && isPageScreen(mainCol.id)) || undefined}
           data-header-tabs={headerTabs || undefined}
+          data-frame-dock={frameDock || undefined}
           style={{
             ["--section-inset" as string]: workspaceSidebar && !sideOpen ? "var(--titlebar-collapsed-width)" : "0px",
             ["--workspace-titlebar-width" as string]: sideOpen
               ? sideWidth
-              : "var(--titlebar-collapsed-width)",
+              : "calc(var(--sheet-gap) + var(--titlebar-collapsed-width))",
           }}
         >
-          <DockBeside value={Boolean(workspaceMain) && dockOpen && !dockOverlay}>
+          <DockBeside value={frameDock}>
           {columns.map((col) => {
             const isOverlay =
               col.kind === "dock" && dockOverlay;
@@ -272,9 +275,10 @@ export function AppShell({
                 col={col}
                 colW={colW}
                 isOverlay={isOverlay}
-                header={workspaceMain && !headerTabs && col.kind === "main" && (
+                header={shellHeader && col.kind === "main" && (
                   <header className="shell-header">
-                    <WorkspaceHeader key={workspace?.id} workspace={workspace} />
+                    <ShellHistory />
+                    {workspaceMain && <WorkspaceHeader key={workspace?.id} workspace={workspace} />}
                   </header>
                 )}
                 onStartResize={startResize}

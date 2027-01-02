@@ -48,6 +48,23 @@ describe("WorkspaceTabs", () => {
     useWorkspaceStore.setState({ creatingDefaultChat: [] });
   });
 
+  it("keeps history and sidebar controls on the outer corners of a nested split", async () => {
+    const ws = "ws-nested";
+    await act(() => loadLayout(ws));
+    apply(ws, { type: "split", group: "main", direction: "horizontal", newGroup: "right" });
+    apply(ws, { type: "split", group: "right", direction: "vertical", newGroup: "bottom" });
+    const { container } = renderTabs(ws);
+    const bars = Array.from(container.querySelectorAll<HTMLElement>(".workspace-tab-bar"));
+    expect(bars).toHaveLength(3);
+    expect(bars.map(bar => !!bar.querySelector(".shell-history"))).toEqual([true, false, false]);
+    expect(bars.map(bar => !!bar.querySelector(".dock-toggle"))).toEqual([false, true, false]);
+    expect(bars.map(bar => bar.hasAttribute("data-top"))).toEqual([true, true, false]);
+    expect(bars.map(bar => bar.dataset.focused)).toEqual(["false", "false", "true"]);
+    act(() => apply(ws, { type: "collapse", group: "main" }));
+    expect(container.querySelector(".shell-history")?.closest("[data-tab-pane]")?.getAttribute("data-tab-pane")).toBe("right");
+    expect(screen.getAllByRole("button", { name: "Go forward" })).toHaveLength(1);
+  });
+
   it("does not mount restored chat tabs until they become visible", async () => {
     const ws = "ws-restored";
     await act(() => loadLayout(ws));

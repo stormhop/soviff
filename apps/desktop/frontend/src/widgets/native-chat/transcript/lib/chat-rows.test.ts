@@ -3,10 +3,16 @@ import { chatRowGap, estimateChatRow, searchChatRows } from "./chat-rows";
 
 it("bounds text estimates and reserves space for attachments", () => {
   const row = { key: "a", kind: "user", text: "Hello" };
-  expect(estimateChatRow(row, 600)).toBe(68);
-  expect(estimateChatRow({ ...row, images: 1 }, 600)).toBe(156);
-  expect(estimateChatRow({ ...row, text: "a\n".repeat(2000) }, 600)).toBe(1600);
-  expect(estimateChatRow({ ...row, kind: "thinking" }, 600)).toBe(24);
+  expect(estimateChatRow(row, 600, 13)).toBe(68);
+  expect(estimateChatRow({ ...row, images: 1 }, 600, 13)).toBe(156);
+  expect(estimateChatRow({ ...row, text: "a\n".repeat(2000) }, 600, 13)).toBe(1600);
+  expect(estimateChatRow({ ...row, kind: "thinking" }, 600, 13)).toBe(24);
+});
+
+it("accounts for wrapping and line height at the selected chat size", () => {
+  const row = { key: "a", kind: "assistant", text: "a".repeat(70) };
+  expect(estimateChatRow(row, 600, 12)).toBe(46);
+  expect(estimateChatRow(row, 600, 18)).toBe(83);
 });
 
 it("finds rows outside the mounted viewport", () => {

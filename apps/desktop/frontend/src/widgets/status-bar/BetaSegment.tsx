@@ -23,7 +23,7 @@ export function BetaSegment() {
         <button
           type="button"
           aria-label={label}
-          className="inline-flex h-[18px] shrink-0 cursor-pointer items-center rounded-full bg-foreground/[0.06] px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground data-[state=open]:bg-foreground/10"
+          className="inline-flex shrink-0 cursor-pointer items-center px-1.5 text-2xs font-medium text-muted-foreground transition-colors"
         >
           Beta
         </button>

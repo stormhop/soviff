@@ -36,7 +36,7 @@ export function PermissionPicker({ mode, modes, provider, onSelect, focusCompose
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4} collisionPadding={8} className="max-w-(--radix-tooltip-content-available-width)">
         <span className="block max-w-72 break-words">{selected.name}</span>
-        {mode === "own" && <span className="block max-w-72 break-words opacity-70">{selected.desc}</span>}
+        {mode === "own" && <span className="block max-w-72 break-words">{selected.desc}</span>}
       </TooltipContent>
     </Tooltip>
     <DropdownMenuContent side="top" align="start" collisionPadding={8} className="permissions-popover w-72 max-w-(--radix-dropdown-menu-content-available-width)" onInteractOutside={focus.onInteractOutside} onCloseAutoFocus={focus.onCloseAutoFocus}>

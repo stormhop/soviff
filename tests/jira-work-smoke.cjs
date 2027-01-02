@@ -24,7 +24,7 @@ async function run() {
       assert.fail(label);
     };
     const jira = (await call("integrations/jira/status")).sites[0].siteUrl;
-    await call("settings/set", { patch: { uiLanguage: "en" } });
+    await call("settings/set", { patch: { uiLanguage: "en", themeMode: "light" } });
     const undo = (message) => page.locator('[data-sonner-toast][data-front="true"]')
       .filter({ hasText: message }).getByRole("button", { name: "Undo", exact: true }).click();
     await page.goto(preview.url + "/#screen=tasks");
@@ -32,6 +32,42 @@ async function run() {
     await page.getByRole("option", { name: "Atlas Kanban", exact: true }).click();
     const card = (key) => page.locator(`.jira-card[data-issue="${key}"]`);
     await card("APP-9001").waitFor();
+    const cardSurface = await card("APP-9001").evaluate(el => {
+      const style = getComputedStyle(el);
+      return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth, style.backgroundColor];
+    });
+    assert.deepEqual(cardSurface.slice(0, 4), ["0px", "0px", "0px", "0px"]);
+    assert.notEqual(cardSurface[4], "rgba(0, 0, 0, 0)");
+    const checkColumns = async () => {
+      const columns = await page.locator(".jira-board:not(.jira-board-skeleton) .jira-board-grid").evaluate(grid => {
+        const board = grid.parentElement.getBoundingClientRect();
+        const heads = [...grid.querySelectorAll(".jira-column-head")];
+        const card = getComputedStyle(grid.querySelector(".jira-card")).backgroundColor;
+        return [...grid.querySelectorAll(".jira-column")].map((column, i) => {
+          const box = column.getBoundingClientRect();
+          const head = heads[i].getBoundingClientRect();
+          const style = getComputedStyle(column);
+          return {
+            x: box.x, width: box.width, headX: head.x, headWidth: head.width, y: box.y, headY: head.y,
+            gap: board.bottom - box.bottom, radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius],
+            surface: style.backgroundColor,
+            header: getComputedStyle(heads[i]).backgroundColor, card,
+          };
+        });
+      });
+      assert.equal(columns.length, 6);
+      for (const column of columns) {
+        assert.equal(column.x, column.headX);
+        assert.equal(column.y, column.headY);
+        assert.equal(column.width, column.headWidth);
+        assert.ok(column.gap <= 30, JSON.stringify(column));
+        assert.deepEqual(column.radii, ["12px", "12px", "12px", "12px"]);
+        assert.notEqual(column.surface, "rgba(0, 0, 0, 0)");
+        assert.notEqual(column.surface, column.card);
+        assert.equal(column.surface, column.header);
+      }
+    };
+    await checkColumns();
     assert.deepEqual(await page.locator(".jira-lane").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())), ["Atlas App 10 issues", "Operations 1 issue"]);
     assert.equal(await page.locator('[data-issue="APP-9003"] .jira-avatar').innerText(), "KN");
     const widths = await page.locator(".jira-column-head").evaluateAll((heads) => heads.map((head) => head.offsetWidth));
@@ -118,9 +154,10 @@ async function run() {
     await full.getByRole("heading", { name: /Replace withState/ }).waitFor();
     assert.equal(await full.getByRole("button", { name: "Log time", exact: true }).count(), 1);
     const comments = full.getByRole("region", { name: "Comments", exact: true });
-    assert.equal(await comments.evaluate((element) => getComputedStyle(element).borderTopWidth), "1px");
+    assert.equal(await comments.evaluate((element) => getComputedStyle(element).borderTopWidth), "0px");
     await until(async () => (await comments.getByRole("article").count()) === 2, "both comments on the page");
-    assert.equal(await comments.getByRole("article").first().evaluate((element) => getComputedStyle(element).borderTopWidth), "1px");
+    assert.equal(await comments.getByRole("article").first().evaluate((element) => getComputedStyle(element).borderTopWidth), "0px");
+    assert.notEqual(await comments.getByRole("article").first().evaluate(element => getComputedStyle(element).backgroundColor), "rgba(0, 0, 0, 0)");
     await shot("page");
     await full.getByRole("button", { name: "Assign", exact: true }).click();
     await page.getByRole("button", { name: /Sam Rivera/ }).last().click();
@@ -303,6 +340,21 @@ async function run() {
     await page.getByRole("radio", { name: "List" }).click();
     await page.getByRole("heading", { name: "Onboarding plan" }).waitFor();
     await shot("list");
+    await page.getByRole("radio", { name: "Board" }).click();
+    await page.getByRole("button", { name: "Morgan", exact: true, pressed: true }).click();
+    await card("APP-9001").waitFor();
+    await page.setViewportSize({ width: 1650, height: 900 });
+    await call("settings/set", { patch: { uiLanguage: "ru", themeMode: "dark", darkTheme: "dark" } });
+    await page.route("**/api/jira/board/config", async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), laneStrategy: "none", lanes: [] } });
+    });
+    await page.reload();
+    await page.locator('html[data-theme="dark"][lang=ru] .jira-card[data-issue]').first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await page.locator(".jira-lane").count(), 0);
+    await checkColumns();
+    await shot("board-dark-ru");
     assert.deepEqual(errors, []);
     console.log("Jira board, issue page, chat, work log and failure recovery passed");
   } catch (error) {

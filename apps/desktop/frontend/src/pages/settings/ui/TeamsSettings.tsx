@@ -186,7 +186,7 @@ function RoleEditor({
             </Button>
           </PopoverTrigger>
           <PopoverContent align="start" wheelScroll className="w-64 p-1">
-            <div className="flex items-center gap-1 border-b border-border p-1">
+            <div className="flex items-center gap-1 p-1">
               <Search className="size-4 text-muted-foreground" />
               <Input
                 value={filter}

@@ -90,11 +90,12 @@ export function createMenuKit(name: "dropdown-menu" | "context-menu", kit: Kit) 
     );
   }
 
-  function RadioItem({ className, children, indicator, ...props }: ComponentProps<typeof Dropdown.RadioItem> & { indicator?: "dot" | "check" }) {
+  function RadioItem({ className, children, indicator, ...props }: ComponentProps<typeof Dropdown.RadioItem> & { indicator?: "dot" | "check" | "check-end" }) {
     return (
-      <kit.RadioItem data-slot={slot("radio-item")} className={cn(useRow(), "pl-8", className)} {...props}>
-        {mark(indicator === "check" ? <Check className="size-3.5" /> : <span className="block size-1.5 rounded-full bg-muted-foreground" />)}
+      <kit.RadioItem data-slot={slot("radio-item")} className={cn(useRow(), indicator !== "check-end" && "pl-8", className)} {...props}>
+        {indicator !== "check-end" && mark(indicator === "check" ? <Check className="size-3.5" /> : <span className="block size-1.5 rounded-full bg-muted-foreground" />)}
         {children}
+        {indicator === "check-end" && <kit.ItemIndicator className="ml-auto shrink-0"><Check className="size-4 text-foreground" /></kit.ItemIndicator>}
       </kit.RadioItem>
     );
   }

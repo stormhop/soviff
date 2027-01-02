@@ -40,7 +40,7 @@ import { readChat, relocateProjectChats, useThreadsStore } from "../../entities/
 import { resolveAppTheme, resolveLightTheme, useSettingsStore } from "../../entities/settings/model/settings-store";
 import { needsProjectRestore, openProject } from "../../entities/workspace/model/workspace-actions";
 import { memberUsable, taskMembers, taskOf } from "../../entities/work-task/model/work-tasks";
-import { selectProjects, useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
+import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { createRepoRefresher, type RepoChange } from "../../shared/api/repo-refresh";
 import { prefetchIntegrationsStatus } from "../../pages/settings/ui/integrations/prefetch";
 import { isAntigravity, type Provider } from "../../entities/provider/model/types";
@@ -173,7 +173,14 @@ function RouterSync() {
 
 function SettingsSync() {
   const language = useSettingsStore((s) => s.settings.uiLanguage);
+  const uiFontSize = useSettingsStore((s) => s.settings.uiFontSize);
+  const chatFontSize = useSettingsStore((s) => s.settings.chatFontSize);
   const loaded = useSettingsStore((s) => s.loaded);
+  useLayoutEffect(() => {
+    const root = document.documentElement.style;
+    root.setProperty("--text-ui", `${uiFontSize}px`);
+    root.setProperty("--chat-font-size", `${chatFontSize}px`);
+  }, [uiFontSize, chatFontSize]);
   useLayoutEffect(() => {
     if (loaded) setLanguagePreference(language);
   }, [language, loaded]);
@@ -241,16 +248,14 @@ function isWorkspaceLanding(route: Route) {
 function WorkspaceBootstrap() {
   const settingsReady = useSettingsStore(s => s.loaded);
   const activeRepo = useWorkspaceStore((s) => s.activeRepo);
-  const recent = useWorkspaceStore((s) => s.recent);
   const catalog = useProjectsStore((s) => s.byId);
   const loaded = useProjectsStore((s) => s.loaded);
   const pending = useRef(new Set<string>());
   const projects = useMemo(() => {
-    const paths = new Set(selectProjects({ activeRepo, recent }));
-    paths.add("");
+    const paths = new Set(["", activeRepo]);
     for (const project of Object.values(catalog)) if (!project.hiddenAt) paths.add(project.path);
     return [...paths];
-  }, [activeRepo, recent, catalog]);
+  }, [activeRepo, catalog]);
 
   useEffect(() => {
     if (!settingsReady || !loaded) return;
@@ -258,9 +263,8 @@ function WorkspaceBootstrap() {
     const getRoute = () => useRouterStore.getState().route;
     const isCurrent = () => getRoute() === initialRoute;
     const focusedWorkspaceId = localStorage.getItem("soviff.focusedWorkspaceId");
-    api<{ repo: string; recent: string[] }>("preferences")
+    api<{ repo: string }>("preferences")
       .then(async (p) => {
-        useWorkspaceStore.getState().setRecent(p.recent || []);
         const route = getRoute();
         const needsWorkspace = isWorkspaceLanding(route);
         if (!needsWorkspace && (!isCurrent() || route.screen === "workspaces" || route.screen === "welcome")) return;
@@ -584,8 +588,6 @@ function EventStreamSync() {
       if (previousPath && nextPath) {
         relocateProjectChats(previousPath, nextPath);
         if (workspace.activeRepo === previousPath) workspace.setActiveRepo(nextPath);
-        if (workspace.recent.includes(previousPath))
-          workspace.setRecent(workspace.recent.map((path) => path === previousPath ? nextPath : path));
       }
       void refreshCatalog(true).catch(error => workspace.setToast(String(error)));
     };

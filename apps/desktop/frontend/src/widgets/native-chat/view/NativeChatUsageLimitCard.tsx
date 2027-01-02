@@ -209,8 +209,8 @@ export function NativeChatUsageLimitCard({
       data-native-chat-joined-card={joined ? "true" : undefined}
       role="status"
       aria-label={[title, subline].filter(Boolean).join(". ")}
-      className={`native-chat-usage-card @container mx-auto w-full max-w-(--chat-content-max-width) border border-chat-composer-border bg-muted text-xs ${
-        joined ? "rounded-t-xl border-b-0" : "mb-2 rounded-xl"
+      className={`native-chat-usage-card @container mx-auto w-full max-w-(--chat-content-max-width) bg-chat-composer-surface text-xs ${
+        joined ? "rounded-t-2xl" : "mb-2 rounded-xl"
       }`}
     >
       <div className="flex min-h-8 items-center gap-2 py-[5px] pr-2.5 pl-3.5">

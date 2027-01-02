@@ -92,7 +92,7 @@ export function Shortcuts() {
             </div>
           </div>
           <nav aria-label={msg("Shortcut status filters")} className="space-y-2">
-            <p className="text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">{msg("Status")}</p>
+            <p className="text-xs text-muted-foreground">{msg("Status")}</p>
             <div className="grid gap-1">{Object.entries(filters).map(([name, matches]) =>
               <button type="button" key={name} aria-pressed={filter === name} className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs ${filter === name ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`} onClick={() => select(name)}>
                 {msg(name)}<span className="text-2xs tabular-nums">{commands.filter(matches).length}</span>

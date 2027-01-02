@@ -24,18 +24,18 @@
   --workspace-subline: #e6e8ed;
   --workspace-outline: #cfd3df;
   --workspace-ink: #252939;
-  --workspace-sub: #555c71;
-  --workspace-hint: #5b637a;
-  --workspace-accent: #4b628d;
-  --workspace-solid: #4a628d;
+  --workspace-sub: #51586d;
+  --workspace-hint: #565e75;
+  --workspace-accent: #475e89;
+  --workspace-solid: #465e89;
   --workspace-active: #dee1e9;
   --workspace-hover: #e6e9f1;
-  --hue-red: #af2e2b;
-  --hue-green: #0d6f3b;
-  --hue-amber: #82590e;
+  --hue-red: #ae2d2a;
+  --hue-green: #076c39;
+  --hue-amber: #7f5609;
   --hue-blue: #2956a2;
-  --hue-purple: #6a50a0;
-  --hue-orange: #9f4418;
+  --hue-purple: #694f9f;
+  --hue-orange: #9d4316;
   --hue-syntax-keyword: #0000ff;
   --hue-syntax-number: #098658;
   --hue-syntax-function: #795e26;
@@ -52,17 +52,44 @@
   --workspace-outline: #413e37;
   --workspace-ink: #ece8e1;
   --workspace-sub: #bbb5aa;
-  --workspace-hint: #a39b90;
+  --workspace-hint: #aea59a;
   --workspace-accent: #90beaf;
-  --workspace-solid: #7eac9f;
+  --workspace-solid: #82b0a3;
   --workspace-active: #383531;
   --workspace-hover: #2e2c28;
-  --hue-red: #e08585;
+  --hue-red: #e98d8d;
   --hue-green: #77ba94;
   --hue-amber: #d1ab70;
-  --hue-blue: #7d9ed8;
-  --hue-purple: #a594dd;
-  --hue-orange: #da9670;
+  --hue-blue: #86a7e2;
+  --hue-purple: #ad9ce5;
+  --hue-orange: #db9771;
+  --hue-syntax-keyword: #569cd6;
+  --hue-syntax-number: #b5cea8;
+  --hue-syntax-function: #dcdcaa;
+}
+
+:root[data-theme="graphite"],
+[data-scheme="graphite"] {
+  --workspace-rail: #0f1013;
+  --workspace-side: #131519;
+  --workspace-body: #181a1e;
+  --workspace-card: #23252b;
+  --workspace-line: #343841;
+  --workspace-subline: #2b2e35;
+  --workspace-outline: #424650;
+  --workspace-ink: #eceef2;
+  --workspace-sub: #b4b8c1;
+  --workspace-hint: #a2a8b3;
+  --workspace-accent: #8fb0ea;
+  --workspace-solid: #8fb0ea;
+  --workspace-active: #353942;
+  --workspace-hover: #2b2e34;
+  --hue-red: #eb8f8e;
+  --hue-green: #77ba94;
+  --hue-amber: #d1ab70;
+  --hue-blue: #87a9e3;
+  --hue-purple: #af9ee7;
+  --hue-orange: #dd9872;
   --hue-syntax-keyword: #569cd6;
   --hue-syntax-number: #b5cea8;
   --hue-syntax-function: #dcdcaa;
@@ -79,7 +106,7 @@
   --workspace-outline: #3c3f52;
   --workspace-ink: #cdd6f4;
   --workspace-sub: #afb4cc;
-  --workspace-hint: #999fb9;
+  --workspace-hint: #9ea4be;
   --workspace-accent: #b0c0e0;
   --workspace-solid: #a1b4db;
   --workspace-active: #35374a;
@@ -106,17 +133,17 @@
   --workspace-outline: #bfc7ce;
   --workspace-ink: #1f2328;
   --workspace-sub: #424a53;
-  --workspace-hint: #59636e;
-  --workspace-accent: #3c639a;
-  --workspace-solid: #466fab;
+  --workspace-hint: #57606b;
+  --workspace-accent: #3a6097;
+  --workspace-solid: #37609a;
   --workspace-active: #dde2e7;
   --workspace-hover: #e8ecf0;
-  --hue-red: #b91d28;
-  --hue-green: #00702a;
-  --hue-amber: #865901;
-  --hue-blue: #075dc3;
-  --hue-purple: #7244c5;
-  --hue-orange: #a54200;
+  --hue-red: #b81c27;
+  --hue-green: #006e28;
+  --hue-amber: #835600;
+  --hue-blue: #045bc1;
+  --hue-purple: #7143c4;
+  --hue-orange: #a34000;
   --hue-syntax-keyword: #0969da;
   --hue-syntax-number: #953800;
   --hue-syntax-function: #814fdd;
@@ -132,18 +159,18 @@
   --workspace-subline: #d5d9e2;
   --workspace-outline: #b9bdc9;
   --workspace-ink: #4c4f69;
-  --workspace-sub: #51546a;
-  --workspace-hint: #5a5d72;
+  --workspace-sub: #505369;
+  --workspace-hint: #56596e;
   --workspace-accent: #654c97;
-  --workspace-solid: #7c5eb9;
+  --workspace-solid: #6748a1;
   --workspace-active: #ced2da;
   --workspace-hover: #d6dae2;
-  --hue-red: #ac002b;
-  --hue-green: #186800;
-  --hue-amber: #7d5000;
-  --hue-blue: #094ccc;
-  --hue-purple: #7328ce;
-  --hue-orange: #9b3800;
+  --hue-red: #aa002a;
+  --hue-green: #146500;
+  --hue-amber: #7a4d00;
+  --hue-blue: #084bcb;
+  --hue-purple: #7226cd;
+  --hue-orange: #993600;
   --hue-syntax-keyword: #0a54e8;
   --hue-syntax-number: #aa3f01;
   --hue-syntax-function: #7f2bee;
@@ -160,17 +187,17 @@
   --workspace-outline: #c6c4bb;
   --workspace-ink: #100f0f;
   --workspace-sub: #403e3c;
-  --workspace-hint: #5f5e5a;
-  --workspace-accent: #416086;
-  --workspace-solid: #416086;
+  --workspace-hint: #5a5955;
+  --workspace-accent: #3d5b81;
+  --workspace-solid: #3d5b81;
   --workspace-active: #dcdacf;
   --workspace-hover: #e4e2d7;
-  --hue-red: #a9362e;
-  --hue-green: #3d6b08;
-  --hue-amber: #795b00;
-  --hue-blue: #285fa0;
+  --hue-red: #a23130;
+  --hue-green: #376400;
+  --hue-amber: #725400;
+  --hue-blue: #235a9b;
   --hue-purple: #5d4398;
-  --hue-orange: #a04205;
+  --hue-orange: #9a3c00;
   --hue-syntax-keyword: #205ea6;
   --hue-syntax-number: #5e409d;
   --hue-syntax-function: #5e409d;
@@ -186,18 +213,18 @@
   --workspace-subline: #373e47;
   --workspace-outline: #4f5761;
   --workspace-ink: #cdd9e5;
-  --workspace-sub: #adbac7;
-  --workspace-hint: #9da9b5;
+  --workspace-sub: #b0bdca;
+  --workspace-hint: #a9b6c2;
   --workspace-accent: #92b9e0;
-  --workspace-solid: #8eb5dc;
+  --workspace-solid: #92b9e0;
   --workspace-active: #404750;
   --workspace-hover: #373e47;
-  --hue-red: #f57b72;
-  --hue-green: #5fb361;
-  --hue-amber: #d7ab4d;
-  --hue-blue: #61a3f6;
-  --hue-purple: #b68df2;
-  --hue-orange: #e28b4e;
+  --hue-red: #ff998e;
+  --hue-green: #73c774;
+  --hue-amber: #daae50;
+  --hue-blue: #76b9ff;
+  --hue-purple: #cba2ff;
+  --hue-orange: #f9a063;
   --hue-syntax-keyword: #6cb6ff;
   --hue-syntax-number: #f69d50;
   --hue-syntax-function: #b285f0;
@@ -213,18 +240,18 @@
   --workspace-subline: #373d48;
   --workspace-outline: #4a505d;
   --workspace-ink: #d7dae0;
-  --workspace-sub: #abb2bf;
-  --workspace-hint: #a3a9b6;
-  --workspace-accent: #91b6d6;
-  --workspace-solid: #85add0;
+  --workspace-sub: #b7becb;
+  --workspace-hint: #b1b7c4;
+  --workspace-accent: #96bbdb;
+  --workspace-solid: #92bbde;
   --workspace-active: #3e4450;
   --workspace-hover: #383e4a;
-  --hue-red: #f5888e;
+  --hue-red: #ff9a9f;
   --hue-green: #98c379;
   --hue-amber: #e3c182;
-  --hue-blue: #68afe9;
-  --hue-purple: #d48ce9;
-  --hue-orange: #d09e6e;
+  --hue-blue: #75bdf8;
+  --hue-purple: #e59cfa;
+  --hue-orange: #e0ad7c;
   --hue-syntax-keyword: #56b6c2;
   --hue-syntax-number: #d19a66;
   --hue-syntax-function: #ca81df;
@@ -241,15 +268,15 @@
   --workspace-outline: #3b4157;
   --workspace-ink: #c0caf5;
   --workspace-sub: #a9b1d6;
-  --workspace-hint: #8f95bb;
+  --workspace-hint: #9ba1c7;
   --workspace-accent: #8da4d3;
   --workspace-solid: #8da4d3;
   --workspace-active: #32374b;
   --workspace-hover: #292e42;
-  --hue-red: #f17b90;
+  --hue-red: #f57e93;
   --hue-green: #9ece6a;
   --hue-amber: #ddb070;
-  --hue-blue: #7ea3f1;
+  --hue-blue: #81a6f5;
   --hue-purple: #ba9cf1;
   --hue-orange: #faa16c;
   --hue-syntax-keyword: #7dcfff;
@@ -268,17 +295,17 @@
   --workspace-outline: #596275;
   --workspace-ink: #eceff4;
   --workspace-sub: #d8dee9;
-  --workspace-hint: #b3bccb;
-  --workspace-accent: #b4d0d7;
-  --workspace-solid: #9ebcc4;
+  --workspace-hint: #c6cedc;
+  --workspace-accent: #b6d2d9;
+  --workspace-solid: #b3d2da;
   --workspace-active: #4c5668;
   --workspace-hover: #434c5e;
-  --hue-red: #f5999f;
-  --hue-green: #9fc081;
-  --hue-amber: #e9cb91;
-  --hue-blue: #7fb8f2;
-  --hue-purple: #dca1d2;
-  --hue-orange: #eca376;
+  --hue-red: #ffbcc1;
+  --hue-green: #b5d797;
+  --hue-amber: #ebd18c;
+  --hue-blue: #8bd7ff;
+  --hue-purple: #f6baec;
+  --hue-orange: #ffc092;
   --hue-syntax-keyword: #97b2cc;
   --hue-syntax-number: #c4a7bf;
   --hue-syntax-function: #c4a7bf;
@@ -294,18 +321,18 @@
   --workspace-subline: #3d484d;
   --workspace-outline: #525b5f;
   --workspace-ink: #d3c6aa;
-  --workspace-sub: #ccc7b7;
-  --workspace-hint: #b2b7a7;
+  --workspace-sub: #cec9b9;
+  --workspace-hint: #bfc4b4;
   --workspace-accent: #bac7a7;
-  --workspace-solid: #adbb99;
+  --workspace-solid: #b8c7a4;
   --workspace-active: #465157;
   --workspace-hover: #3d484d;
-  --hue-red: #fa9899;
-  --hue-green: #a2c36a;
-  --hue-amber: #e4ba63;
-  --hue-blue: #68c3b8;
-  --hue-purple: #e89ec2;
-  --hue-orange: #f0a06e;
+  --hue-red: #ffacac;
+  --hue-green: #acce74;
+  --hue-amber: #e7bd66;
+  --hue-blue: #76d1c5;
+  --hue-purple: #f7acd0;
+  --hue-orange: #ffb07d;
   --hue-syntax-keyword: #7fbbb3;
   --hue-syntax-number: #d699b6;
   --hue-syntax-function: #d699b6;
@@ -313,7 +340,19 @@
 
 :root {
   --light-rail: #edeef3;
-  --dark-rail: #141311;
+  --dark-rail: #11100f;
+  --frame-hover: color-mix(in srgb, var(--workspace-ink) 6%, var(--workspace-rail));
+  --frame-active: color-mix(in srgb, var(--workspace-ink) 11%, var(--workspace-rail));
+  --control-fill: color-mix(in srgb, var(--workspace-ink) 6%, transparent);
+  --control-hover: color-mix(in srgb, var(--workspace-ink) 11%, transparent);
+  --sheet-radius: var(--radius-xl);
+  --sheet-gap: 8px;
+  --motion-ease: cubic-bezier(.3, .75, .25, 1);
+  --motion-fast: 130ms;
+  --motion-normal: 180ms;
+  --motion-slow: 220ms;
+  --sheet-ring: color-mix(in srgb, var(--workspace-ink) 4%, transparent);
+  --sheet-shadow: 0 1px 2px rgb(26 32 51 / 8%), 0 8px 24px rgb(26 32 51 / 5%);
   --workspace-tab-row-height: 27px;
   --workspace-tab-bar-height: 36px;
   --app-header-height: 44px;
@@ -327,29 +366,31 @@
   --radius: 0.625rem;
   --scrim: #0a0908;
   --on-scrim: #fff;
-  --switch-thumb: #fff;
-  --owl-body: var(--workspace-solid);
-  --owl-face: #fff5e7;
-  --owl-pupil: #100c0c;
-  --owl-beak: #e08a3c;
+  --switch-thumb: var(--primary-foreground);
+  --switch-track: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
+  --jira-brand: #0b51b7;
   --document-paper: #fff;
   --floating-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px rgb(0 0 0 / 10%);
   --dialog-shadow: 0 20px 60px rgb(0 0 0 / 24%);
-  --composer-shadow: 0 4px 18px rgb(8 8 11 / 3%);
+  --radius-composer: 16px;
+  --composer-shadow: 0 2px 6px rgb(8 8 11 / 6%), 0 6px 22px rgb(8 8 11 / 7%);
+  --composer-ring: color-mix(in srgb, var(--workspace-accent) 80%, transparent);
+  --surface-ring: 0 0 0 1px color-mix(in srgb, var(--workspace-ink) 8%, transparent);
   --dock-shadow: -24px 0 60px rgb(0 0 0 / 35%);
   --status-merged: var(--hue-purple);
   --status-success-text: var(--status-success);
-  --chat-default-size: 0.8125rem;
+  --chat-font-size: 12px;
+  --chat-line-height: calc(20 / 13);
   --editor-zoom-step: 0.0625rem;
   --provider-claude: #d97757;
   --provider-antigravity: #a589e4;
-  --board-sand: #c7a594;
-  --board-rose: #e14867;
-  --space-orange: oklch(0.6 0.14 48);
-  --space-lime: oklch(0.6 0.13 122);
-  --space-teal: oklch(0.58 0.09 185);
-  --space-cyan: oklch(0.6 0.1 222);
-  --space-magenta: oklch(0.58 0.17 335);
+  --board-sand: #875c44;
+  --board-rose: #af2750;
+  --space-orange: #ae490a;
+  --space-lime: #577008;
+  --space-teal: #12695f;
+  --space-cyan: #126791;
+  --space-magenta: #973577;
   --background: var(--workspace-body);
   --editor-surface: var(--workspace-body);
   --editor-keyword: var(--hue-syntax-keyword);
@@ -368,6 +409,9 @@
   --menu-border-default: var(--input);
   --menu-separator-default: var(--border);
   --primary: var(--workspace-solid);
+  --primary-hover: color-mix(in srgb, var(--primary) 88%, var(--foreground));
+  --destructive-hover: color-mix(in srgb, var(--destructive) 88%, var(--foreground));
+  --selection-surface: color-mix(in srgb, var(--primary) 18%, var(--background));
   --primary-foreground: #ffffff;
   --secondary: var(--muted);
   --secondary-foreground: var(--foreground);
@@ -406,9 +450,6 @@
   --git-graph-base-ref: var(--hue-orange);
   --markdown-search-match: #facc15;
 
-  --split-divider: var(--input);
-  --split-divider-hover: var(--workspace-hint);
-  --split-divider-hover-band-mix: 6%;
 
   --status-bar-background: var(--workspace-rail);
   --tertiary-foreground: var(--workspace-hint);
@@ -450,17 +491,21 @@
 
 .dark {
   color-scheme: dark;
+  --jira-brand: #80baff;
+  --composer-shadow: 0 3px 20px rgb(0 0 0 / 25%);
+  --sheet-shadow: 0 1px 2px rgb(0 0 0 / 27%), 0 8px 28px rgb(0 0 0 / 20%);
   --destructive-foreground: var(--workspace-rail);
   --floating-shadow: 0 12px 32px rgb(0 0 0 / 45%);
   --dialog-shadow: 0 24px 72px rgb(0 0 0 / 55%);
-  --space-orange: oklch(0.76 0.12 52);
-  --space-lime: oklch(0.82 0.13 122);
-  --space-teal: oklch(0.76 0.09 185);
-  --space-cyan: oklch(0.78 0.09 222);
-  --space-magenta: oklch(0.75 0.13 335);
+  --board-sand: #deb39f;
+  --board-rose: #ffa1b5;
+  --space-orange: #ffa46b;
+  --space-lime: #c1d981;
+  --space-teal: #73d0bf;
+  --space-cyan: #7ed1f4;
+  --space-magenta: #f39bd3;
   --popover: var(--card);
   --primary-foreground: var(--workspace-rail);
-  --split-divider-hover-band-mix: 14%;
 }
 
 :root {
@@ -496,9 +541,8 @@
   padding: 5px 6px 5px 12px;
   color: var(--workspace-ink);
   background: var(--workspace-card);
-  border: 1px solid var(--workspace-outline);
-  border-radius: var(--radius-menu);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 16%);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--surface-ring), var(--floating-shadow);
   font-family: var(--app-font-family);
   font-size: var(--text-xs);
   line-height: 16px;
@@ -534,7 +578,8 @@
   gap: 10px;
   align-items: flex-start;
   padding: 13px 16px;
-  box-shadow: var(--dialog-shadow);
+  border: 0;
+  box-shadow: var(--surface-ring), var(--dialog-shadow);
 }
 
 [data-sonner-toast][data-styled="true"] [data-content] {
@@ -565,8 +610,8 @@
   color: var(--foreground);
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button]:hover {
-  filter: brightness(1.08);
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button]:not([data-cancel]):hover {
+  background: var(--primary-hover);
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] {
@@ -588,12 +633,12 @@
 .native-chat-appearance {
   --chat-canvas: var(--background);
   --chat-pane: var(--background);
-  --chat-foreground: color-mix(in srgb, var(--foreground) 88%, var(--background));
+  --chat-foreground: color-mix(in srgb, var(--foreground) 96%, var(--background));
   --chat-foreground-strong: var(--foreground);
   --chat-foreground-faint: var(--muted-foreground);
   --chat-user-surface: color-mix(in srgb, var(--foreground) 5%, var(--background));
   --chat-user-border: color-mix(in srgb, var(--foreground) 7%, transparent);
-  --chat-code-foreground: color-mix(in srgb, var(--foreground) 85%, var(--background));
+  --chat-code-foreground: var(--chat-foreground);
   --chat-code-surface: var(--muted);
   --chat-code-border: color-mix(in srgb, var(--foreground) 7%, transparent);
   --chat-inline-code-surface: var(--muted);
@@ -603,14 +648,14 @@
   --chat-focus-ring: color-mix(in srgb, var(--foreground) 50%, var(--background));
   --chat-warning: var(--status-warning);
   --chat-link: color-mix(in srgb, var(--primary) 70%, var(--foreground));
-  --chat-selection-surface: color-mix(in srgb, var(--primary) 35%, var(--background));
+  --chat-selection-surface: var(--selection-surface);
   --question-option-border: color-mix(in srgb, var(--foreground) 14%, transparent);
 }
 
 :root {
   --scrollbar-size: 11px;
-  --scrollbar-thumb: color-mix(in srgb, var(--muted-foreground) 36%, transparent);
-  --scrollbar-thumb-hover: color-mix(in srgb, var(--muted-foreground) 58%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
+  --scrollbar-thumb-hover: var(--muted-foreground);
   --inbox-heading: clamp(19px, 1.55vw, 24px);
   --inbox-new: color-mix(in srgb, var(--hue-blue) 8%, var(--workspace-body));
   --inbox-selected: color-mix(in srgb, var(--hue-blue) 18%, var(--workspace-body));

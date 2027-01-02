@@ -310,7 +310,7 @@ export function NativeChatPromptCard({
             type="button"
             data-native-chat-prompt-strip="true"
             onClick={() => onToggleCollapse(false)}
-            className="native-chat-need flex w-full items-center gap-2 rounded-t-xl border border-b-0 border-input py-1.5 pr-2 pl-3 text-left text-xs text-chat-foreground"
+            className="native-chat-need flex w-full items-center gap-2 rounded-t-2xl py-1.5 pr-2 pl-3 text-left text-xs text-chat-foreground"
           >
             {isQuestion ? (
               <MessageSquare className="size-3.5 shrink-0 text-primary" />
@@ -387,8 +387,8 @@ export function NativeChatPromptCard({
     >
       <div className="scrollbar-sleek relative mx-auto min-h-0 w-full max-w-(--chat-content-max-width) overflow-y-auto rounded-t-xl">
         {isQuestion && currentQ ? (
-          <div className="native-chat-question-card-surface relative flex min-h-0 flex-col overflow-hidden rounded-t-xl border border-b-0 border-input bg-chat-composer-surface">
-            <div className="native-chat-need flex min-h-9 shrink-0 items-start gap-2.5 border-b border-border py-2 pr-1.5 pl-3 text-xs text-foreground">
+          <div className="native-chat-question-card-surface relative flex min-h-0 flex-col overflow-hidden rounded-t-2xl bg-chat-composer-surface">
+            <div className="native-chat-need flex min-h-9 shrink-0 items-start gap-2.5 py-2 pr-1.5 pl-3 text-xs text-foreground">
               <span aria-hidden className="native-chat-need-mark mt-px">?</span>
               <div className="min-w-0 flex-1">
                 {currentQ.header && (
@@ -570,7 +570,7 @@ export function NativeChatPromptCard({
             data-native-chat-approval-card="true"
             role="group"
             aria-label={approvalTitle}
-            className="flex min-h-0 w-full flex-1 flex-col gap-2 overflow-hidden rounded-t-xl border border-b-0 border-input bg-chat-composer-surface px-4 py-3"
+            className="flex min-h-0 w-full flex-1 flex-col gap-2 overflow-hidden rounded-t-2xl bg-chat-composer-surface px-4 py-3"
           >
             <div className="flex shrink-0 items-start gap-2">
               <ShieldQuestion className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -618,7 +618,7 @@ export function NativeChatPromptCard({
                 type="button"
                 data-native-chat-prompt-card-focus-target
                 disabled={sending}
-                className="rounded-md bg-primary px-4 py-1.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+                className="rounded-md bg-primary px-4 py-1.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-theme-accent-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
                 onClick={() => void submitPrompt({ id: approval.id, decision: "allow" })}
               >
                 {msg("Approve plan")}
@@ -626,7 +626,7 @@ export function NativeChatPromptCard({
               <button
                 type="button"
                 disabled={sending}
-                className="rounded-md border border-border bg-background px-4 py-1.5 text-sm font-semibold text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+                className="rounded-md bg-background px-4 py-1.5 text-sm font-semibold text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
                 onClick={() =>
                   void submitPrompt({
                     id: approval.id,
@@ -644,7 +644,7 @@ export function NativeChatPromptCard({
             data-native-chat-approval-card="true"
             role="group"
             aria-label={approvalTitle}
-            className="native-chat-need flex min-h-0 w-full flex-1 flex-col gap-1 overflow-hidden rounded-t-xl border border-b-0 border-input py-2 pr-2 pl-3"
+            className="native-chat-need flex min-h-0 w-full flex-1 flex-col gap-1 overflow-hidden rounded-t-2xl py-2 pr-2 pl-3"
           >
             {approval.agent && (
               <button
@@ -677,7 +677,7 @@ export function NativeChatPromptCard({
                   type="button"
                   data-native-chat-prompt-card-focus-target
                   disabled={sending}
-                  className={`${QUIET_OPTION} bg-primary text-primary-foreground hover:bg-primary/90`}
+                  className={`${QUIET_OPTION} bg-primary text-primary-foreground hover:bg-theme-accent-fill-hover`}
                   onClick={() => void submitPrompt({ id: approval.id, decision: "allow" })}
                 >
                   <span className="inline-flex items-center gap-1.5">

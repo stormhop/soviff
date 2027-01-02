@@ -88,6 +88,18 @@ export const terminalThemes = {
 export const appTerminalThemes = {
   light: terminalThemes.light,
   dark: terminalThemes.dark,
+  graphite: {
+    ...soviffAnsi,
+    background: '#181a1e',
+    foreground: '#eceef2',
+    cursor: '#8fb0ea',
+    cursorAccent: '#181a1e',
+    selectionBackground: '#353942',
+    selectionForeground: '#eceef2',
+    blue: '#8fb0ea',
+    brightBlue: '#afccff',
+    brightBlack: '#9297a2',
+  },
   'catppuccin-mocha': terminalThemes.catppuccinMocha,
   'github-light': {
     background: '#ffffff',

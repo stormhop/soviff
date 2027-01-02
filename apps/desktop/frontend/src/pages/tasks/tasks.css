@@ -12,7 +12,6 @@
     overscroll-behavior: none;
   }
 }
-.scope-list [cmdk-group] + [cmdk-group] { border-top: 1px solid var(--border); }
 .scope-list [data-quiet] { color: var(--muted-foreground); }
 .scope-list [data-current] { font-weight: 500; }
 .tasks-page button:disabled {
@@ -30,9 +29,9 @@
   box-shadow: none;
 }
 .tasks-page [data-rail-page-header] [data-slot="toggle-group-item"]:not([data-state="on"]) { color: var(--workspace-sub); }
-.tasks-page [data-rail-page-header] > :first-child :is(button, [role="combobox"]) { border-color: transparent; background: none; box-shadow: none; color: var(--workspace-sub); }
-.tasks-page [data-rail-page-header] > :first-child :is(button, [role="combobox"]):is(:hover, [data-state="open"]) { background: var(--workspace-hover); color: var(--workspace-ink); }
-.tasks-page [data-rail-page-header] > :first-child > div {
+.tasks-page [data-rail-page-header] > .rail-page-title :is(button, [role="combobox"]) { border-color: transparent; background: none; box-shadow: none; color: var(--workspace-sub); }
+.tasks-page [data-rail-page-header] > .rail-page-title :is(button, [role="combobox"]):is(:hover, [data-state="open"]) { background: var(--workspace-hover); color: var(--workspace-ink); }
+.tasks-page [data-rail-page-header] > .rail-page-title > div {
   flex: 1 1 auto;
   max-width: none;
 }
@@ -52,7 +51,9 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--workspace-line);
+  border: 0;
+  border-radius: var(--radius-panel);
+  background: var(--workspace-card);
 }
 .issue-rows .review-row {
   cursor: pointer;
@@ -66,7 +67,7 @@
     grid-template-columns: minmax(0,1fr);
     grid-template-rows: minmax(92px, 30%) minmax(0, 1fr);
   }
-  .issue-queue { border: 0; border-bottom: 1px solid var(--workspace-line); }
+  .issue-queue { border: 0; }
 }
 .jira-page [data-rail-page-toolbar] > div {
   max-width: 100%;
@@ -105,9 +106,6 @@
 .jira-list { flex: none; padding-bottom: 14px; }
 .jira-list .jira-workspace-links { flex-wrap: nowrap; overflow: hidden; max-width: 40%; }
 .jira-list-head { padding-inline: var(--rail-page-gutter) var(--rail-page-row-end, var(--rail-page-gutter)); }
-.rail-page-scroll-region .divide-y > .virtualized-list > [data-index]:not(:last-child) {
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
-}
 .jira-page [data-rail-page-toolbar] {
   justify-content: flex-start;
   column-gap: 8px;
@@ -118,10 +116,18 @@
 .jira-sprint { flex: none; padding: 3px 8px; border-radius: var(--radius-md); }
 .jira-sprint:hover { background: var(--workspace-hover); }
 @container rail-page (width < 870px) {
-  .tasks-page [data-rail-page-header] > :last-child [data-slot="toggle-group-item"]:has(svg) {
-    font-size: 0;
-    gap: 0;
-    padding-inline: 8px;
+  .tasks-page [data-rail-page-header] > :last-child [data-slot="toggle-group"] {
+    width: min(220px, 100%);
+    flex: 0 1 220px;
+    min-width: 0;
+    max-width: 220px;
+    overflow-x: auto;
+    overscroll-behavior-x: none;
+    scrollbar-width: none;
+  }
+  .tasks-page [data-rail-page-header] > :last-child [data-slot="toggle-group-item"] {
+    flex: none;
+    white-space: nowrap;
   }
 }
 @container rail-page (width < 760px) {

@@ -1,7 +1,9 @@
 @reference "../../../app/styles/main.css";
 
 .hk-window {
-  @apply relative w-full h-full flex flex-col overflow-hidden bg-background text-foreground;
+  @apply relative w-full h-full flex flex-col overflow-hidden bg-frame text-foreground;
+  --sheet-top: var(--sheet-gap);
+  --frame-header-height: calc(var(--app-header-height) + var(--sheet-top));
   --reserve-r: 0px;
   --titlebar-inset: 8px;
   --titlebar-collapsed-width: max(46px, calc(var(--titlebar-inset) + 36px));
@@ -15,6 +17,7 @@
 }
 .hk-window[data-os="win"] {
   --app-header-height: 40px;
+  --sheet-top: 0px;
   font-family: var(--app-font-family);
   --reserve-r: 0px;
 }
@@ -27,27 +30,54 @@
 }
 .hk-window .col {
   @apply relative flex flex-col min-w-0 min-h-0;
+  --wails-draggable: no-drag;
+}
+.hk-window :is(.col-side, .col-dock:not([data-sheet])) {
+  --worktree-sidebar: var(--workspace-rail);
+  --worktree-sidebar-foreground: var(--workspace-ink);
+  --worktree-sidebar-accent: var(--frame-hover);
+  --worktree-sidebar-active: var(--frame-active);
+  --sidebar: var(--workspace-rail);
+  --sidebar-accent: var(--frame-hover);
+  --muted-foreground: var(--workspace-hint);
+  background: var(--workspace-rail);
 }
 .hk-window .col-side {
   @apply flex-none;
-  padding-top: var(--app-header-height);
-  --worktree-sidebar: var(--workspace-side);
-  --worktree-sidebar-foreground: var(--workspace-ink);
-  --worktree-sidebar-accent: var(--workspace-hover);
-  --muted-foreground: var(--workspace-hint);
-  background: var(--workspace-side);
-  border-right: 1px solid var(--workspace-line);
+  padding-top: var(--frame-header-height);
+}
+:is(.cols:not([data-header-tabs]) > .col-main, .task-agent-panel) {
+  background: var(--workspace-body);
+  border-radius: var(--sheet-radius);
+  box-shadow: 0 0 0 1px var(--sheet-ring), var(--sheet-shadow);
+  overflow: hidden;
+}
+.hk-window :is(.col-main, .col-dock[data-sheet]) {
+  margin-top: var(--sheet-top);
+  margin-right: var(--sheet-gap);
 }
 .hk-window .col-main {
-  @apply flex-1 bg-background;
+  @apply flex-1;
+}
+.cols[data-frame-dock] > .col-main {
+  margin-right: 0;
+}
+.col-side[data-folded] + .col-main {
+  margin-left: var(--sheet-gap);
+}
+.cols[data-page] > .col-main {
   container-type: inline-size;
   container-name: main;
 }
 .hk-window .col-dock {
-  @apply flex-none w-110 bg-background;
+  @apply flex-none w-110;
+}
+.hk-window .col-dock:not([data-sheet]) {
   container-type: inline-size;
   container-name: dock;
-  border-left: 1px solid var(--workspace-line);
+}
+.hk-window .col-dock[data-sheet] {
+  border-radius: var(--sheet-radius);
 }
 .hk-window .cols[data-resizing]::after {
   content: "";
@@ -60,7 +90,7 @@
   @apply absolute;
   top: 0;
   bottom: 0;
-  width: 7px;
+  width: var(--sheet-gap);
   z-index: 6;
   cursor: col-resize;
   touch-action: none;
@@ -71,7 +101,7 @@
   content: "";
   top: 0;
   bottom: 0;
-  left: 3px;
+  left: 50%;
   width: 1px;
   background: transparent;
   transition: background 120ms;
@@ -82,10 +112,13 @@
   @apply bg-accent;
 }
 .hk-window .col-side > .resizer {
-  right: -4px;
+  right: calc(var(--sheet-gap) / -2);
 }
 .hk-window .col-dock > .resizer {
-  left: -4px;
+  left: calc(var(--sheet-gap) / -2);
+}
+.hk-window .col-dock[data-sheet] > .resizer {
+  left: calc(-1 * var(--sheet-gap));
 }
 .shell-header {
   display: flex;
@@ -95,29 +128,23 @@
   gap: 4px;
   padding-inline: calc(var(--section-inset) + 8px) 8px;
   background: var(--workspace-body);
-  box-shadow: inset 0 -1px 0 var(--workspace-line);
   --wails-draggable: drag;
 }
 .shell-header button { --wails-draggable: no-drag; }
-.cols[data-workspace-main] > .col-dock.overlay {
-  margin-top: var(--app-header-height);
-}
 .hk-window .cols {
-  @apply flex-1 min-h-0 flex relative;
-}
-.hk-window .cols[data-page] {
-  --titlebar-collapsed-width: calc(var(--titlebar-inset) + 96px);
+  @apply flex-1 min-h-0 flex relative bg-frame;
+  --wails-draggable: drag;
 }
 .cols .section-header {
   min-height: var(--app-header-height);
-  padding-inline-start: calc(var(--section-inset) + var(--rail-page-gutter));
-  padding-inline-end: calc(var(--reserve-r) + var(--rail-page-gutter));
+  padding-inline-start: calc(var(--section-inset) + 8px);
+  padding-inline-end: calc(var(--reserve-r) + var(--rail-page-gutter, 16px));
   --wails-draggable: drag;
 }
 .cols .section-header :is(button, input, a, label, [role="combobox"], [role="group"]) {
   --wails-draggable: no-drag;
 }
-.hk-window .col-dock.overlay {
+.hk-window .col-dock[data-sheet].overlay {
   @apply absolute;
   top: 0;
   right: 0;
@@ -133,30 +160,22 @@
   --wails-draggable: drag;
   display: flex;
   align-items: center;
-  height: var(--app-header-height);
+  height: var(--frame-header-height);
+  padding-top: var(--sheet-top);
   flex-shrink: 0;
 }
 .shell-titlebar {
-  background: var(--worktree-sidebar);
   color: var(--worktree-sidebar-foreground);
   padding-inline: var(--titlebar-inset) 8px;
   white-space: nowrap;
   gap: 2px;
 }
 .workspace-titlebar {
-  width: calc(var(--workspace-titlebar-width) - 1px);
+  width: var(--workspace-titlebar-width);
   position: absolute;
   top: 0;
   left: 0;
   z-index: 7;
-}
-.workspace-titlebar::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 1px;
-  background: var(--workspace-line);
-  pointer-events: none;
 }
 .shell-attention {
   position: absolute;
@@ -166,33 +185,42 @@
   height: 7px;
   border-radius: 50%;
   background: var(--agent-question);
-  box-shadow: 0 0 0 2px var(--workspace-side);
-}
-.workspace-titlebar .shell-titlebar {
-  background: var(--workspace-side);
+  box-shadow: 0 0 0 2px var(--workspace-body);
 }
 
 :root:not([data-fullscreen="true"]) .hk-window[data-os="mac"][data-native="true"] {
-  --titlebar-inset: 72px;
+  --titlebar-inset: 80px;
 }
 .owl-mark {
+  display: inline-flex;
   flex: none;
-  margin-inline: 4px 6px;
-  pointer-events: none;
+  width: 22px;
+  height: 22px;
+  color: var(--workspace-ink);
 }
-.owl-mark svg { width: 20px; height: 20px; }
-.owl-body { fill: var(--owl-body); }
-.owl-face { fill: var(--owl-face); }
-.owl-eyes { fill: var(--owl-pupil); }
-.owl-beak { fill: var(--owl-beak); }
+.owl-mark svg { width: 100%; height: 100%; }
+.owl-eyes { fill: var(--workspace-rail); }
+.owl-home .owl-eyes { fill: var(--workspace-body); }
+.owl-home { width: 39px; height: 39px; }
+.owl-lid { transform-origin: 50% 52%; }
+@media (prefers-reduced-motion: no-preference) {
+  .owl-eyes { transition: transform var(--motion-fast) var(--motion-ease); }
+  .owl-mark:hover .owl-lid, .ws-space-switcher:hover .owl-lid {
+    animation: owl-blink 320ms ease-in-out;
+  }
+}
+@keyframes owl-blink {
+  0%, 100% { transform: scaleY(1); }
+  45% { transform: scaleY(.08); }
+}
 .shell-history {
   display: flex;
   align-items: center;
   flex: none;
-  margin-left: auto;
   gap: 2px;
 }
-.shell-titlebar button, .dock-toggle {
+.shell-titlebar button { --wails-draggable: no-drag; }
+.shell-sidebar-toggle, .shell-history button, .dock-toggle {
   --wails-draggable: no-drag;
   display: grid;
   flex: none;
@@ -205,18 +233,17 @@
   cursor: pointer;
   transition: background 150ms;
 }
-.shell-titlebar button:disabled {
+.shell-history button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-.shell-titlebar button:hover:enabled:not([aria-disabled="true"]), .dock-toggle:hover { background: var(--workspace-hover); color: var(--workspace-ink); }
-.workspace-titlebar[data-floating="true"] { width: var(--workspace-titlebar-width); z-index: 32; }
-.workspace-titlebar[data-floating="true"] .shell-titlebar {
-  background: var(--workspace-body);
+.shell-sidebar-toggle:hover, .dock-toggle:hover { background: var(--frame-hover); color: var(--workspace-ink); }
+.workspace-titlebar[data-floating="true"] { z-index: 32; }
+.workspace-titlebar[data-floating="true"] button:hover:enabled, .col-main .dock-toggle:hover, .shell-history button:enabled:hover {
+  background: var(--workspace-hover);
+  color: var(--workspace-ink);
 }
-.col-side[data-folded] { border-right: 0; }
 .workspace-tab-bar button, .workspace-tab-bar input, .workspace-tab { --wails-draggable: no-drag; }
-.shell-status { height: 26px; flex: none; }
 .shell-modal-overlay {
   position: fixed;
   inset: 0;
@@ -285,7 +312,7 @@
   max-width: min(45%, 320px);
   margin-inline-end: 4px;
 }
-.workspace-tab-bar:not([data-room]) .workspace-path,
+.workspace-tab-bar:not([data-room="wide"], [data-room="mid"]) .workspace-path,
 .workspace-tab-bar[data-room="mid"] .workspace-project .truncate { display: none; }
 .workspace-tab-bar[data-room="mid"] .workspace-project { flex-shrink: 0; }
 .workspace-tab-bar .workspace-project { max-width: 60%; }
@@ -294,8 +321,57 @@
 .hk-window[data-os="win"][data-frame="csd"] {
   --reserve-r: 138px;
 }
-.hk-window[data-os="win"] .shell-header:has(.dock-toggle) {
+.hk-window[data-os="win"] .cols:has(> .col-dock) > .col-main {
+  --reserve-r: 0px;
+}
+.hk-window[data-os="win"] .shell-header,
+.hk-window[data-os="win"] .task-strip {
   padding-inline-end: calc(var(--reserve-r) + 8px);
+}
+.hk-window[data-os="win"] :is(.workspace-tab-bar[data-top], .shell-header, .section-header) {
+  --workspace-active: var(--frame-active);
+  --workspace-hover: var(--frame-hover);
+  background: transparent;
+}
+.hk-window[data-os="win"] .workspace-tab-bar[data-top][data-focused="false"] {
+  --tab-selected: var(--frame-hover);
+}
+.hk-window[data-os="win"] :is(.workspace-pane:has(> .workspace-tab-bar[data-top]), .task-pane:not([data-split]), .task-agent-panel),
+.hk-window[data-os="win"] .cols:not([data-header-tabs]) > .col-main {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.hk-window[data-os="win"] .workspace-tab-bar[data-top] + .workspace-pane-body,
+.hk-window[data-os="win"] .task-pane:not([data-split]) > .workspace-layout,
+.hk-window[data-os="win"] .task-agent-panel > header + div,
+.hk-window[data-os="win"] .shell-header + * {
+  overflow: hidden;
+  border-radius: var(--sheet-radius);
+  background: var(--workspace-body);
+  box-shadow: 0 0 0 1px var(--sheet-ring), var(--sheet-shadow);
+}
+.hk-window[data-os="win"] .col-main .rail-page {
+  background: transparent;
+  isolation: isolate;
+  border-radius: 0 0 var(--sheet-radius) var(--sheet-radius);
+}
+.hk-window[data-os="win"] .rail-page::before {
+  content: "";
+  position: absolute;
+  inset: var(--app-header-height) 0 0;
+  z-index: -1;
+  background: var(--workspace-body);
+  border-radius: var(--sheet-radius);
+  box-shadow: 0 0 0 1px var(--sheet-ring), var(--sheet-shadow);
+}
+.hk-window[data-os="win"] .section-header + * {
+  border-start-start-radius: var(--sheet-radius);
+  border-start-end-radius: var(--sheet-radius);
+}
+.hk-window[data-os="win"] .rs-bar-side {
+  top: var(--app-header-height);
 }
 .windows-caption {
   position: absolute;
@@ -311,11 +387,14 @@
   width: 46px;
   color: var(--workspace-ink);
 }
-.windows-caption button:hover { background: var(--workspace-hover); }
+.hk-window[data-os="win"] .windows-caption button:hover { background: var(--frame-active); }
+.hk-window[data-os="win"] .caption-restore,
+html[data-maximized="true"] .hk-window[data-os="win"] [data-caption="maximize"] > :first-child { display: none; }
+html[data-maximized="true"] .hk-window[data-os="win"] .caption-restore { display: block; }
 .windows-caption [data-caption="minimize"] { --wails-non-client-region: minimize; }
 .windows-caption [data-caption="maximize"] { --wails-non-client-region: maximize; }
 .windows-caption [data-caption="close"] { --wails-non-client-region: close; }
-.windows-caption [data-caption="close"]:hover { color: var(--destructive-foreground); background: var(--destructive); }
+.hk-window[data-os="win"] .windows-caption [data-caption="close"]:hover { color: var(--on-scrim); background: var(--destructive); }
 html[data-fullscreen="true"] .hk-window[data-os="win"] { --reserve-r: 0px; }
 html[data-fullscreen="true"] .windows-caption { display: none; }
 
@@ -325,7 +404,6 @@ html[data-fullscreen="true"] .windows-caption { display: none; }
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  background: var(--workspace-body);
 }
 .task-agent-panel > header {
   display: flex;
@@ -336,7 +414,6 @@ html[data-fullscreen="true"] .windows-caption { display: none; }
   padding: 0 calc(8px + var(--reserve-r)) 0 12px;
   font-size: var(--text-ui);
   font-weight: 500;
-  border-bottom: 1px solid var(--workspace-line);
   --wails-draggable: drag;
 }
 .task-agent-panel > header button { --wails-draggable: no-drag; }

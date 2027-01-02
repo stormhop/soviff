@@ -50,7 +50,7 @@ export function DialogContent({
       <Radix.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] -translate-1/2 grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border border-floating-border bg-dialog-surface p-5 text-ui text-foreground shadow-dialog outline-none",
+          "fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] -translate-1/2 grid-cols-[minmax(0,1fr)] gap-3 rounded-2xl bg-dialog-surface p-5 text-ui text-foreground shadow-dialog outline-none",
           dialogMotion,
           scrollable === "body"
             ? "flex max-h-[min(80vh,calc(100vh-3rem))] flex-col"
@@ -99,7 +99,7 @@ export function DialogFooter({ className, start, variant, children, ...props }: 
   return (
     <div
       data-slot="dialog-footer"
-      className={cn("mt-2 flex flex-wrap items-center justify-end gap-2", variant && "mt-0 border-t border-border px-4 py-3", className)}
+      className={cn("mt-2 flex flex-wrap items-center justify-end gap-2", variant && "mt-0 px-4 py-3", className)}
       {...props}
     >
       {start && <div className="mr-auto flex min-w-0 items-center gap-2">{start}</div>}

@@ -108,7 +108,7 @@ export function JiraBoardStart({ siteId, onSelect }: { siteId: string; onSelect:
   const choices = useBoardChoices(siteId, true, onSelect);
   return (
     <div className="jira-start">
-      <JiraIcon className="size-7 text-muted-foreground" />
+      <JiraIcon className="size-7" />
       <h2>{msg("Choose your Jira board")}</h2>
       <p>{msg("Soviff will open it here next time. You can switch boards in the header.")}</p>
       <div className="jira-start-list"><ScopeList {...choices} autoFocus /></div>

@@ -377,12 +377,12 @@ function NotificationPermissionCard({
   if (permission === "unsupported") return null;
   if (permission === "checking") {
     return (
-      <section role="status" className="rounded-lg border border-border px-4 py-3.5 text-ui text-muted-foreground">{msg("Checking notification permission…")}</section>
+      <section role="status" className="rounded-lg bg-control px-4 py-3.5 text-ui text-muted-foreground">{msg("Checking notification permission…")}</section>
     );
   }
   if (permission === "enabled") {
     return (
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border px-4 py-3.5">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-control px-4 py-3.5">
         <div role="status" className="flex min-w-0 items-start gap-3">
           <Check className="mt-0.5 size-4 shrink-0" />
           <div className="min-w-0 space-y-0.5">

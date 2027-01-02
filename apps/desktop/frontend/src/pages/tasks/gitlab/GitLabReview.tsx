@@ -1,3 +1,4 @@
+import { ShellHistory } from "../../../shared/ui/shell-history";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -233,6 +234,7 @@ export function GitLabReview({
   return (
     <section className="review-detail gl-detail" data-provider={provider} data-view={tab}>
       <header className={onRefresh ? "review-bar section-header" : "review-bar"}>
+        {onRefresh && <ShellHistory />}
         {onBack && <TaskIconButton label={msg("Back to reviews")} onClick={onBack}><ArrowLeft /></TaskIconButton>}
         <div className="gl-review-heading">
           <MergeState item={task} compact={/^open(ed)?$/i.test(task.state) && !task.conflicts} />

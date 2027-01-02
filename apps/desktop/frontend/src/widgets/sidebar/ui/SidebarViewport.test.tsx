@@ -3,7 +3,8 @@ import { fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import type { Row } from "../model/sidebar-rows";
-import { SidebarViewport } from "./SidebarViewport";
+import type { ProjectlessSidebarItem } from "./ProjectlessHistory";
+import { SidebarViewport, type ViewRow } from "./SidebarViewport";
 
 function projectRow(id: string, displayName: string): Row {
   return {
@@ -167,5 +168,72 @@ describe("SidebarViewport", () => {
     const pinned = Array.from(view.container.querySelectorAll<HTMLElement>("[data-sticky-section]"));
     expect(pinned.map((el) => el.dataset.row)).toEqual(["p-0"]);
     expect(pinned[0].classList.contains("ws-sticky")).toBe(true);
+  });
+
+  it("virtualizes a mixed list and focuses task and projectless rows by their keys", () => {
+    const rows: ViewRow[] = [
+      { type: "waiting", key: "waiting", chats: [] },
+      { type: "task-heading", key: "tasks-heading", count: 1 },
+      {
+        type: "task",
+        key: "task:task-last",
+        row: {
+          task: { id: "task-last", displayName: "Last task" } as Project,
+          members: [],
+          state: "idle",
+          progress: "",
+        },
+      },
+      { type: "projects-heading", key: "projects-heading", count: 301 },
+      ...Array.from({ length: 301 }, (_, index) => ({
+        type: "project-row" as const,
+        key: "project-row:p-" + index,
+        row: projectRow("p-" + index, "Project " + index),
+      })),
+      { type: "chats-heading", key: "chats-heading", count: 1 },
+      {
+        type: "projectless",
+        key: "projectless:chat-last",
+        item: {
+          chat: { id: "chat-last", title: "Last chat", updatedAt: "2027-01-01T10:00:00Z" },
+          date: new Date("2027-01-01T10:00:00Z"),
+          header: "",
+        } as ProjectlessSidebarItem,
+      },
+    ];
+    const renderRow = (row: ViewRow) => {
+      if (row.type === "task") return <div className="ws-task-row"><button type="button">{row.row.task.displayName}</button></div>;
+      if (row.type === "projectless") return <div className="projectless-row"><button type="button">{row.item.chat.title}</button></div>;
+      return <div>{row.key}</div>;
+    };
+    const scrollToDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTo");
+    const scrollTo = vi.fn(function (this: HTMLElement, options: ScrollToOptions) {
+      if (typeof options.top === "number") this.scrollTop = options.top;
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: scrollTo });
+    try {
+      const view = render(
+        <SidebarViewport
+          rows={rows}
+          selectedKey="projectless:chat-last"
+          focus={{ id: "task:task-last" }}
+          render={renderRow}
+        />,
+      );
+
+      expect(view.container.querySelector('[data-row="task:task-last"] button')).toBe(document.activeElement);
+      expect(view.container.querySelectorAll("[data-index]").length).toBeLessThan(rows.length);
+      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: expect.any(Number) }));
+      expect(scrollTo.mock.calls.some(([options]) => Number(options.top) > 0)).toBe(true);
+
+      view.rerender(
+        <SidebarViewport rows={rows} focus={{ id: "projectless:chat-last" }} render={renderRow} />,
+      );
+
+      expect(view.container.querySelector('[data-row="projectless:chat-last"] button')).toBe(document.activeElement);
+    } finally {
+      if (scrollToDescriptor) Object.defineProperty(HTMLElement.prototype, "scrollTo", scrollToDescriptor);
+      else Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
+    }
   });
 });

@@ -270,7 +270,7 @@ function ProviderAccountGroup({
         <SkeletonRows label={msg("Loading accounts…")} rows={2} icon detail trailing />
       )}
       {catalog && (
-        <div id={id + "-rate-limits"} className="divide-y divide-border">
+        <div id={id + "-rate-limits"}>
           {[defaultAccount, ...accounts].map((account) => (
             <AccountRow
               key={account.id}
@@ -317,7 +317,7 @@ function ProviderAccountGroup({
       {error && !rename && (
         <p
           role="alert"
-          className="border-t border-border py-2 text-sm text-destructive"
+          className="py-2 text-sm text-destructive"
         >
           {error}
         </p>

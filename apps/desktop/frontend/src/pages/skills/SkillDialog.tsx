@@ -87,7 +87,7 @@ export function SkillDialog({ skill, onClose }: { skill: Skill; onClose: () => v
         busy={busy}
         className="flex h-[min(86dvh,760px)] max-w-2xl flex-col overflow-hidden"
       >
-        <DialogHeader className="border-b border-border px-5 py-4 pr-12">
+        <DialogHeader className="px-5 py-4 pr-12">
           <DialogTitle className="select-text">{skill.name}</DialogTitle>
           <DialogDescription size="compact">{skillOrigin(skill)}</DialogDescription>
         </DialogHeader>
@@ -117,7 +117,7 @@ export function SkillDialog({ skill, onClose }: { skill: Skill; onClose: () => v
         ) : (
           <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-none px-5 py-4 select-text">
             {skill.description && <p className="leading-5 [overflow-wrap:anywhere]">{skill.description}</p>}
-            <dl className="mt-4 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-2 border-t border-border pt-4 text-xs">
+            <dl className="mt-4 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-2 pt-4 text-xs">
               <dt className="text-muted-foreground">{msg("Agents")}</dt>
               <dd>{agentNames(skill.agents)}</dd>
               {skill.updated && (

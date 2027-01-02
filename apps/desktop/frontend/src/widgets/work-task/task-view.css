@@ -1,26 +1,14 @@
-.ws-tasks {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  margin: 0 8px;
-  color: var(--workspace-sub);
-}
-.ws-tasks .ws-heading { padding: 6px 0; gap: var(--navigation-gap); }
-.ws-tasks .ws-heading-title { color: var(--workspace-hint); }
-.ws-tasks > .ws-space-empty { padding-inline: 8px; }
-.ws-tasks-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: none; }
-.ws-tasks-list:not(:empty) { margin-bottom: 8px; }
 .ws-task-row {
   position: relative;
   display: flex;
   align-items: center;
   margin-top: var(--navigation-gap);
-  border-radius: var(--radius-md);
+  margin-inline: 8px 0;
+  border-radius: var(--radius-panel);
   font-size: var(--text-ui);
 }
-.ws-task-row:hover { background: var(--workspace-hover); color: var(--workspace-ink); }
-.ws-task-row[data-current] { background: var(--workspace-active); color: var(--workspace-ink); }
+.ws-task-row:hover { background: var(--frame-hover); color: var(--workspace-ink); }
+.ws-task-row[data-current] { --workspace-hint: var(--workspace-sub); background: var(--frame-active); color: var(--workspace-ink); }
 .ws-task-row > button:first-child {
   display: flex;
   align-items: center;
@@ -54,12 +42,17 @@
 }
 .ws-task-more:hover { color: var(--workspace-ink); }
 .ws-task-row:is(:hover, :has(> .ws-task-more:is(:focus-visible, [data-state="open"]))) .ws-task-text { padding-right: 22px; }
+.ws-task-row:is(:hover, :has(> .ws-task-more:is(:focus-visible, [data-state="open"]))) .ws-dot { display: none; }
 .ws-task-row:hover > .ws-task-more,
 .ws-task-row > .ws-task-more:is(:focus-visible, [data-state="open"]) { opacity: 1; pointer-events: auto; }
 
 .task-pane { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; }
 .task-pane > .workspace-layout { height: auto; }
-.task-strip { background: var(--workspace-side); }
+.task-pane[data-split] > .task-strip {
+  --workspace-hover: var(--frame-hover);
+  --workspace-active: var(--frame-active);
+  background: transparent;
+}
 .task-strip .workspace-tab-strip { flex: 0 1 auto; }
 .task-strip > .task-strip-more { margin-left: auto; }
 .task-strip-divider { flex: none; align-self: center; width: 1px; height: 16px; margin: 0 4px; background: var(--workspace-line); }
@@ -93,10 +86,9 @@
   align-items: center;
   justify-content: space-between;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--workspace-line);
 }
 .task-overview h2 { font-size: var(--text-heading); font-weight: 600; color: var(--workspace-ink); }
-.task-overview-row { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--workspace-line); }
+.task-overview-row { display: flex; align-items: center; gap: 4px; }
 .task-overview-main {
   display: flex;
   align-items: center;
@@ -152,7 +144,6 @@
   gap: 6px;
   min-height: 40px;
   padding: 5px 8px 5px 12px;
-  border-bottom: 1px solid var(--workspace-line);
   font-size: var(--text-xs);
 }
 .worktree-bar > span { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 60px; color: var(--workspace-sub); }
@@ -181,13 +172,12 @@
   color: var(--workspace-sub);
 }
 .task-setup > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 36px; padding: 4px 6px 4px 12px; }
-.task-setup > div + div { border-top: 1px solid var(--workspace-line); }
 .task-setup b { font-weight: 500; color: var(--workspace-ink); }
 .task-setup-message { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
 .task-setup-message[data-error] { color: var(--destructive); }
 
 .task-changes { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); font-size: var(--text-ui); }
-.task-changes > header { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); }
+.task-changes > header { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 6px 0 12px; color: var(--muted-foreground); }
 .task-changes > header > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .task-changes > div { display: flex; align-items: center; padding-right: 6px; }
 .task-changes > div > button:first-child { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; min-height: 34px; padding: 0 6px 0 12px; text-align: left; }

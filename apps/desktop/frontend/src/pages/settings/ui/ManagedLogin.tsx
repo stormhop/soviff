@@ -136,7 +136,7 @@ export function AccountLoginNotice({
       {link && (provider === "codex" || flow?.copyLink) && (
         <div
           role="status"
-          className="mb-3 space-y-2 rounded-md border border-border px-3 py-2 text-xs"
+          className="mb-3 space-y-2 rounded-md bg-control px-3 py-2 text-xs"
         >
           <p className="text-muted-foreground">
             {message ||

@@ -5,20 +5,20 @@ import { focusRing, icons, invalid } from "./overlay";
 
 const hover = "hover:bg-accent hover:text-accent-foreground";
 const variants = {
-  default: "bg-primary text-primary-foreground hover:bg-primary/90",
+  default: "bg-primary text-primary-foreground hover:bg-theme-accent-fill-hover",
   secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-  destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+  destructive: "bg-destructive text-destructive-foreground hover:bg-destructive-hover",
   "theme-accent": "bg-theme-accent-fill text-theme-accent-foreground hover:bg-theme-accent-fill-hover",
-  outline: `border border-input bg-card text-foreground shadow-xs hover:border-muted-foreground/35 ${hover}`,
+  outline: "border border-transparent bg-control text-foreground hover:bg-control-hover",
   ghost: hover,
   disclosure: `text-xs ${hover}`,
   "ghost-muted": `text-muted-foreground ${hover}`,
   "ghost-muted-destructive": "text-muted-foreground hover:bg-accent hover:text-destructive",
-  link: "text-primary hover:text-primary/80",
+  link: "text-primary hover:text-foreground",
   "chat-tool": "text-chat-foreground-faint hover:bg-accent hover:text-chat-foreground aria-expanded:bg-accent aria-expanded:text-chat-foreground aria-pressed:bg-theme-accent/16 aria-pressed:text-theme-accent",
   "queued-head-steer": `${hover} [[data-native-chat-root]:has([data-native-chat-steer-preview=steer-queued])_&]:bg-primary [[data-native-chat-root]:has([data-native-chat-steer-preview=steer-queued])_&]:text-primary-foreground`,
   "menu-launch": "min-w-0 flex-1 justify-start rounded-r-none text-foreground",
-  "menu-segment": "rounded-l-none border-l border-border",
+  "menu-segment": "rounded-l-none",
 };
 const small = "[&_svg:not([class*='size-'])]:size-3";
 const sizes = {

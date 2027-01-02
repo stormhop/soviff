@@ -8,7 +8,7 @@
   }
   :where(input, textarea, [contenteditable=true])::selection {
     color: inherit;
-    background: color-mix(in srgb, var(--workspace-accent) 28%, transparent);
+    background: var(--selection-surface);
   }
   :where(textarea, .scrollbar-sleek, .overflow-auto, .overflow-scroll) {
     overscroll-behavior: none;

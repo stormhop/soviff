@@ -20,14 +20,15 @@ export function chatRowGap(previous: ChatRow | undefined, row: ChatRow) {
   return 16;
 }
 
-export function estimateChatRow(row: ChatRow, width: number) {
+export function estimateChatRow(row: ChatRow, width: number, fontSize: number) {
   if (row.kind === "thinking") return 24;
   if (row.kind === "turn-status") return 24;
   if (row.kind === "status" || row.kind === "turn") return 28;
   if (row.kind !== "user" && row.kind !== "assistant") return 44;
+  const scale = fontSize / 13;
   const chars = Math.max(
     12,
-    Math.floor((width * (row.kind === "user" ? 0.8 : 1)) / 8)
+    Math.floor((width * (row.kind === "user" ? 0.8 : 1)) / (8 * scale))
   );
   let lines = 0;
   for (const line of row.text.slice(0, 8000).split("\n"))
@@ -36,7 +37,7 @@ export function estimateChatRow(row: ChatRow, width: number) {
     1600,
     Math.max(
       24,
-      lines * 20 + (row.kind === "user" ? 48 : 28) + (row.images ? 88 : 0)
+      Math.round(lines * 20 * scale) + (row.kind === "user" ? 48 : 28) + (row.images ? 88 : 0)
     )
   );
 }

@@ -149,7 +149,7 @@ function ResourceMemory({
   const total = totals.reduce((sum, value) => sum + value, 0);
   const scale = Math.max(total, capacity ?? 0, 1);
   return (
-    <div className="shrink-0 border-b border-border px-3 py-2.5 text-xs tabular-nums">
+    <div className="shrink-0 px-3 py-2.5 text-xs tabular-nums">
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium">{msg("Memory")}</span>
         <span>
@@ -393,7 +393,7 @@ export function ResourceManager() {
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-muted-foreground hover:bg-accent/70 aria-expanded:bg-accent aria-expanded:text-foreground aria-expanded:ring-1 aria-expanded:ring-ring"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-muted-foreground aria-expanded:text-foreground aria-expanded:ring-1 aria-expanded:ring-ring"
               aria-label={msg("Resource Manager")}
             >
               <ResourcesIcon />
@@ -436,7 +436,7 @@ export function ResourceManager() {
           }}
           className="min-h-0 flex-1 gap-0"
         >
-          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
+          <div className="flex h-10 shrink-0 items-center justify-between gap-2 px-3">
             <TabsList
               variant="line"
               size="header"
@@ -496,7 +496,7 @@ export function ResourceManager() {
           {error && (
             <p
               role="alert"
-              className="shrink-0 border-b border-border px-3 py-1.5 text-2xs text-destructive"
+              className="shrink-0 px-3 py-1.5 text-2xs text-destructive"
             >
               {error}
             </p>
@@ -517,7 +517,7 @@ export function ResourceManager() {
                   capacity={snapshot.totalMemory}
                 />
                 <div
-                  className={`${rowClass} shrink-0 rounded-none border-b border-border px-3 text-2xs text-muted-foreground`}
+                  className={`${rowClass} shrink-0 rounded-none px-3 text-2xs text-muted-foreground`}
                 >
                   {columns.map(({ key, label }) => (
                     <button
@@ -638,7 +638,7 @@ export function ResourceManager() {
                 {resources.isPending && <span className="loading-cue">{msg("Loading…")}</span>}
               </div>
             )}
-            <div className="shrink-0 border-t border-border p-1 text-xs">
+            <div className="shrink-0 p-1 text-xs">
               <button
                 type="button"
                 onClick={reviewCleanup}
@@ -692,7 +692,7 @@ export function ResourceManager() {
               return (
                 <div
                   key={pty.id}
-                  className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs"
+                  className="flex items-center gap-2 px-3 py-2 text-xs"
                 >
                   <Terminal className="size-3 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1">

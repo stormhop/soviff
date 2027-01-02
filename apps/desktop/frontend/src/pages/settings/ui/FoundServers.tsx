@@ -57,7 +57,7 @@ export function FoundServers({ servers, onImported }: { servers: MCPServer[]; on
         </p>
       )}
       {!!found.length && (
-        <ul className="divide-y divide-border">
+        <ul>
           {found.map((item) => (
             <li key={item.id} data-found-server={item.server.name} className="flex items-center gap-3 py-2.5">
               <div className="min-w-0 flex-1 space-y-0.5">
@@ -88,7 +88,7 @@ export function FoundServers({ servers, onImported }: { servers: MCPServer[]; on
         </ul>
       )}
       {data?.failures.map((item) => (
-        <p key={item.source.path} className="border-t border-border py-2 text-xs text-muted-foreground">
+        <p key={item.source.path} className="py-2 text-xs text-muted-foreground">
           {msg("Could not read {{path}}", { path: item.source.path })}
         </p>
       ))}
@@ -100,7 +100,7 @@ export function ServerCheck({ name, result, onCheck }: { name: string; result?: 
   const checking = result === "checking";
   const done = checking ? undefined : result;
   return (
-    <div data-server-check={name} className="flex items-start gap-3 border-t border-border py-3 text-sm">
+    <div data-server-check={name} className="flex items-start gap-3 py-3 text-sm">
       <div className="min-w-0 flex-1" role="status">
         {!result && <span className="text-muted-foreground">{msg("Connection not checked")}</span>}
         {checking && <span className="text-muted-foreground">{msg("Connecting…")}</span>}

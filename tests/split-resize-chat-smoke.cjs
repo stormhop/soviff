@@ -76,11 +76,17 @@ async function smoke() {
     const before = await measure();
     const divider = await page.locator(".workspace-divider").first().boundingBox();
     const y = 400;
-    await page.mouse.move(divider.x, y);
+    const x = divider.x + divider.width / 2;
+    assert.equal(divider.width, 8);
+    await page.mouse.move(x, y);
+    await page.waitForFunction(() => {
+      const style = getComputedStyle(document.querySelector(".workspace-divider"), "::before");
+      return style.width === "2px" && style.height === "36px" && Number(style.opacity) > 0;
+    });
     await page.mouse.down();
     const widths = new Set();
     for (const delta of [4, 9, 14, 18, 12, 5, -3, -8, -13, -18, -11, -6, 3, 10, 16]) {
-      await page.mouse.move(divider.x + delta, y);
+      await page.mouse.move(x + delta, y);
       const now = await measure();
       widths.add(now[0].width);
       now.forEach((pane, i) => {
@@ -89,7 +95,7 @@ async function smoke() {
       });
     }
     assert.ok(widths.size > 8, "The panes follow the pointer");
-    await page.mouse.move(divider.x - 90, y, { steps: 6 });
+    await page.mouse.move(x - 90, y, { steps: 6 });
     const far = await measure();
     assert.notEqual(far[0].rows, before[0].rows);
     assert.ok(far.every(pane => pane.end <= 1), JSON.stringify(far));

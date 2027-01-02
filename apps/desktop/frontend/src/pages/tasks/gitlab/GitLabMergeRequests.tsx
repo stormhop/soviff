@@ -85,7 +85,7 @@ function MergeTable({
             rows={rows}
             scrollElement={viewport}
             getRowKey={keyOf}
-            estimateRowHeightPx={55}
+            estimateRowHeightPx={59}
             activeRowKey={restore.url || undefined}
             revealOnce
             renderRow={(row) => (

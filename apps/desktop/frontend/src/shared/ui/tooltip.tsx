@@ -6,7 +6,7 @@ import { PortalContainerContext, usePortalContainer } from "./portal-container-c
 
 const looks = {
   default: "w-fit max-w-xs bg-foreground px-2.5 py-1.5 text-balance text-background",
-  "tab-preview": "w-64 max-w-[calc(100vw-1rem)] border border-border bg-popover p-3 text-popover-foreground shadow-floating",
+  "tab-preview": "w-64 max-w-[calc(100vw-1rem)] bg-popover p-3 text-popover-foreground shadow-floating",
 };
 
 export const Tooltip = Radix.Root;
@@ -38,7 +38,7 @@ export function TooltipContent({ className, variant = "default", showArrow = tru
       <Radix.Portal container={container ?? undefined}>
         <Radix.Content
           data-slot="tooltip-content"
-          className={cn("pointer-events-none z-[90] rounded-md text-xs motion-safe:animate-in motion-safe:fade-in-0", looks[variant], className)}
+          className={cn("pointer-events-none z-[90] rounded-panel text-xs shadow-floating motion-safe:animate-in motion-safe:fade-in-0", looks[variant], className)}
           {...props}
         >
           {children}

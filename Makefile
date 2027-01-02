@@ -1,4 +1,4 @@
-.PHONY: help dev types frontend package-dev build build-frontend connector remote-site check test test-ui test-go test-runner test-race test-perf run preview clean macos-icon windows-icon remote-icons smoke smoke-all smoke-vite-dev \
+.PHONY: help dev types frontend package-dev build build-frontend connector remote-site check test test-ui test-go test-runner test-race test-perf run preview clean macos-icon windows-icon remote-icons brand-assets smoke smoke-all smoke-vite-dev \
         install web-install web-dev web-build web-preview web-check web-scenes web-assets web-screenshots web-check-docs web-clean
 
 DESKTOP_DIR := apps/desktop
@@ -27,7 +27,7 @@ help:
 	@printf '  %-24s %s\n' 'make test-perf' 'Run startup, navigation, checkout, stream and memory checks'
 	@printf '  %-24s %s\n' 'make test-race' 'Run Go tests with the race detector'
 	@printf '  %-24s %s\n' 'make macos-icon' 'Regenerate the macOS icon layer and icon.icns from icon.svg'
-	@printf '  %-24s %s\n' 'make windows-icon' 'Regenerate icon.ico and Windows resources from icon.png'
+	@printf '  %-24s %s\n' 'make windows-icon' 'Regenerate icon.ico and Windows resources from the SVG icon sources'
 	@printf '  %-24s %s\n' 'make clean' 'Remove desktop build artifacts'
 	@printf '%s\n' ''
 	@printf '%s\n' 'Web (soviff.dev landing & docs) targets:'
@@ -38,7 +38,8 @@ help:
 	@printf '  %-24s %s\n' 'make web-check' 'Run astro check on apps/web'
 	@printf '  %-24s %s\n' 'make web-scenes' 'Regenerate painterly hero/CTA WebP scenes'
 	@printf '  %-24s %s\n' 'make remote-icons' 'Regenerate the phone client icons from icon.svg'
-	@printf '  %-24s %s\n' 'make web-assets' 'Regenerate favicon, logo and OG image from icon.svg'
+	@printf '  %-24s %s\n' 'make brand-assets' 'Regenerate Soviff and menu bar icons'
+	@printf '  %-24s %s\n' 'make web-assets' 'Regenerate favicon, logo and OG image from site-logo.svg'
 	@printf '  %-24s %s\n' 'make web-screenshots' 'Capture documentation screenshots from the demo'
 	@printf '  %-24s %s\n' 'make web-check-docs' 'Check links and screenshots in the built docs'
 	@printf '  %-24s %s\n' 'make web-clean' 'Remove apps/web/dist and apps/web/.astro'
@@ -104,6 +105,9 @@ windows-icon:
 
 remote-icons:
 	node scripts/gen-remote-icons.mjs
+
+brand-assets:
+	node scripts/gen-brand-assets.mjs
 
 web-install:
 	npm install --no-audit --no-fund

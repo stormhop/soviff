@@ -98,9 +98,9 @@ export function InstallSkillsDialog({ sources, onClose }: { sources: SkillSource
           </form>
         ) : (
           <div className="grid gap-3">
-            <div className="overflow-hidden rounded-md border border-border">
+            <div className="overflow-hidden rounded-md bg-control">
               {preview.skills.length > 1 && (
-                <label className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground">
+                <label className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
                   <Checkbox
                     checked={all ? true : selected.length ? "indeterminate" : false}
                     onCheckedChange={() => setSelected(all ? [] : preview.skills.map((skill) => skill.id))}
@@ -108,7 +108,7 @@ export function InstallSkillsDialog({ sources, onClose }: { sources: SkillSource
                   {msg("Selected {{selected}} of {{total}}", { selected: selected.length, total: preview.skills.length })}
                 </label>
               )}
-              <ul aria-label={msg("Skills")} className="scrollbar-sleek max-h-64 divide-y divide-border overflow-y-auto overscroll-none">
+              <ul aria-label={msg("Skills")} className="scrollbar-sleek max-h-64 overflow-y-auto overscroll-none">
                 {preview.skills.map((skill) => (
                   <li key={skill.id} className="px-3 py-2">
                     <div className="flex items-start gap-2">

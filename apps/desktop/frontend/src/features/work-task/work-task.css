@@ -1,8 +1,8 @@
 .task-picker {
   overflow: hidden;
-  border: 1px solid var(--workspace-outline);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--workspace-card);
+  background: var(--control-fill);
 }
 .task-picker:focus-within { border-color: var(--workspace-accent); }
 .task-picker-search {
@@ -11,7 +11,6 @@
   gap: 8px;
   height: 34px;
   padding: 0 11px;
-  border-bottom: 1px solid var(--workspace-line);
   color: var(--workspace-hint);
 }
 .task-picker-search input {
@@ -118,9 +117,8 @@
   gap: 2px;
   padding: 2px;
   overflow: hidden;
-  border: 1px solid var(--workspace-line);
   border-radius: var(--radius-panel);
-  background: var(--workspace-side);
+  background: var(--control-fill);
 }
 .task-modes button {
   display: inline-flex;
@@ -138,19 +136,16 @@
 .task-modes button > span { overflow: hidden; text-overflow: ellipsis; }
 .task-modes button:hover { color: var(--workspace-ink); }
 .task-modes button[aria-pressed="true"] {
-  background: var(--workspace-card);
+  background: var(--control-hover);
   color: var(--workspace-ink);
   font-weight: 500;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--workspace-ink) 12%, transparent);
 }
-.chat-start .task-modes { margin-bottom: 18px; }
-.task-rows { border-top: 1px solid var(--border); }
+.home-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 .task-line {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 42px;
-  border-bottom: 1px solid var(--border);
   font-size: var(--text-ui);
 }
 .task-line > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }

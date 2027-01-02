@@ -28,8 +28,10 @@
 }
 
 .session-transcript-message {
-  border-top: 1px solid var(--border);
+  margin-block: 4px;
   padding: 10px 8px;
+  border-radius: var(--radius-panel);
+  background: var(--workspace-card);
 }
 
 .session-transcript-message > strong {
@@ -40,6 +42,8 @@
 
 .session-transcript-text {
   margin-top: 6px;
+  font-size: var(--chat-font-size);
+  line-height: var(--chat-line-height);
   overflow-wrap: anywhere;
   user-select: text;
   -webkit-user-select: text;

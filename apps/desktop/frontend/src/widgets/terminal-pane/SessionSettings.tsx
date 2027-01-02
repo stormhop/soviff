@@ -58,7 +58,7 @@ export function SessionSettings() {
           )}
           {!!list.data?.length && (
             <>
-              <ul className="max-h-64 divide-y divide-border overflow-y-auto scrollbar-sleek">
+              <ul className="max-h-64 overflow-y-auto scrollbar-sleek">
                 {list.data.map((s) => (
                   <li
                     key={s.id}

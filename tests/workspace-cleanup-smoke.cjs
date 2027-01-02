@@ -121,7 +121,7 @@ async function smoke() {
     assert.equal(await (await findCommand("Workspace Board")).count(), 0);
     await page.keyboard.press("Escape");
     await (await findCommand("Show Activity")).click();
-    await page.locator(".ws-heading-title", { hasText: "Activity inbox" }).waitFor();
+    await page.locator(".inbox-screen .section-header", { hasText: "Activity inbox" }).waitFor();
     await page.getByRole("button", { name: "Activity inbox", exact: true }).click();
     await page.getByRole("button", { name: "Filter workspace visibility" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Workspace details" }).click();

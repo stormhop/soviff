@@ -400,7 +400,8 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
           bars.every(
             (el) =>
               el.clientWidth === width &&
-              el.hasAttribute("data-narrow") === width < 280,
+              el.hasAttribute("data-narrow") ===
+                width - (el.hasAttribute("data-lead") ? 92 : 0) < 280,
           )
         );
       }, width);

@@ -78,16 +78,19 @@ async function run() {
         const size = (canvas.width = canvas.height = image.naturalWidth);
         const context = canvas.getContext("2d");
         context.drawImage(image, 0, 0);
-        const yellow = [
+        const darkEdges = [
           [0, 0],
           [size / 2, 0],
           [0, size / 2],
           [0, size - 1],
         ].every(([x, y]) => {
           const [red, green, blue, alpha] = context.getImageData(x, y, 1, 1).data;
-          return red > 240 && green > 170 && blue < 40 && alpha === 255;
+          return red < 46 && red > green && green > blue && alpha === 255;
         });
-        result.push([src, yellow]);
+        const top = context.getImageData(size / 2, 0, 1, 1).data;
+        const bottom = context.getImageData(size / 2, size - 1, 1, 1).data;
+        const beak = context.getImageData(size * .5, size * .67, 1, 1).data;
+        result.push([src, darkEdges && top[0] - bottom[0] > 20 && beak[0] > 220 && beak[3] === 255]);
       }
       return result;
     });

@@ -92,7 +92,6 @@ async function applyReviewQuery(
   if (!nextSourceRepo) {
     ws.setActiveRepo(snapshot.repo);
     ws.setSourceBranch(snapshot.branch);
-    ws.rememberRepo(snapshot.repo);
   } else {
     ws.setActiveRepo(nextSourceRepo);
   }
@@ -151,16 +150,14 @@ export async function openProject(
     const route = useRouterStore.getState().route;
     if (restore) {
       const main = Object.values(useWorkspacesStore.getState().byId).find(w => w.isMain && w.path === project.repo);
-      useWorkspaceStore.setState((s) => ({
+      useWorkspaceStore.setState({
         activeRepo: project.repo,
         sourceBranch: main?.branch ?? "",
-        recent: [project.repo, ...s.recent.filter((p) => p !== project.repo)].slice(0, 8),
         taskSourceRepo: "",
         welcomeError: "",
-      }));
+      });
     } else if (options?.keepRoute && route.screen === "review") {
       ws.setActiveRepo(route.sourceRepo || route.repo || project.repo);
-      ws.rememberRepo(route.sourceRepo || route.repo || project.repo);
     } else {
       await applyReviewQuery(
         { repo: project.repo, mode: "working", base: "" },

@@ -51,6 +51,11 @@ export type CodeTheme = ThemeRegistration & { name: string };
 export const codeThemes = {
   light: lightPlus as CodeTheme,
   dark: darkPlus as CodeTheme,
+  graphite: {
+    ...darkPlus,
+    name: "graphite",
+    colors: { ...darkPlus.colors, "editor.background": "#181a1e", "editor.foreground": "#eceef2" },
+  } as CodeTheme,
   "catppuccin-mocha": { ...catppuccinMocha, tokenColors: mochaRules() } as CodeTheme,
   "flexoki-paper": { ...lightPlus, name: "flexoki-paper", tokenColors: flexokiRules } as CodeTheme,
 };

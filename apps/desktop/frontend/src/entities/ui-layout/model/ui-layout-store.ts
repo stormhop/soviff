@@ -38,7 +38,6 @@ function readCommitPanel() {
 
 type WorkspaceState = {
   initializing: boolean;
-  recent: string[];
   activeRepo: string;
   taskSourceRepo: string;
   sourceBranch: string;
@@ -62,8 +61,6 @@ type WorkspaceState = {
   creatingDefaultChat: string[];
   setCreatingDefaultChat: (workspaceId: string, creating: boolean) => void;
   setInitializing: (v: boolean) => void;
-  setRecent: (list: string[]) => void;
-  rememberRepo: (repo: string) => void;
   setActiveRepo: (repo: string) => void;
   setTaskSourceRepo: (repo: string) => void;
   setSourceBranch: (branch: string) => void;
@@ -89,7 +86,6 @@ type WorkspaceState = {
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   initializing: true,
-  recent: [],
   activeRepo: "",
   taskSourceRepo: "",
   sourceBranch: "",
@@ -118,11 +114,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         : state.creatingDefaultChat.filter((id) => id !== workspaceId),
     })),
   setInitializing: (initializing) => set({ initializing }),
-  setRecent: (recent) => set({ recent }),
-  rememberRepo: (repo) =>
-    set((state) => ({
-      recent: repo ? [repo, ...state.recent.filter((p) => p !== repo)].slice(0, 8) : state.recent,
-    })),
   setActiveRepo: (activeRepo) => set({ activeRepo }),
   setTaskSourceRepo: (taskSourceRepo) => set({ taskSourceRepo }),
   setSourceBranch: (sourceBranch) => set({ sourceBranch }),
@@ -180,12 +171,3 @@ compactReview?.addEventListener("change", () => {
 wideWorkspace?.addEventListener("change", (event) => {
   if (readStorage("split-diff-open") === null) useWorkspaceStore.setState({ dockOpen: event.matches });
 });
-
-export function selectProjects(state: Pick<WorkspaceState, "activeRepo" | "recent">): string[] {
-  const list: string[] = [];
-  if (state.activeRepo) list.push(state.activeRepo);
-  for (const r of state.recent) {
-    if (r && !list.includes(r)) list.push(r);
-  }
-  return list;
-}

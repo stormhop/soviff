@@ -191,9 +191,9 @@ function Calendar({ day, min, locale, pick }: { day: string; min?: string; local
                   }}
                   className={cn(
                     "grid h-7 w-full place-items-center rounded-md text-xs tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40",
-                    date.slice(0, 7) !== cursor.slice(0, 7) && "text-muted-foreground opacity-60",
+                    date.slice(0, 7) !== cursor.slice(0, 7) && "text-(--workspace-hint)",
                     date === today && "font-semibold text-primary",
-                    date === day && "bg-primary text-primary-foreground opacity-100 hover:bg-primary/90",
+                    date === day && "bg-primary text-primary-foreground opacity-100 hover:bg-theme-accent-fill-hover",
                   )}
                 >
                   {Number(date.slice(8))}
@@ -212,7 +212,7 @@ function TimeField({ value, disabled, onChange, onDone }: { value: string; disab
   const [draft, type] = useState<string>();
   const typed = draft === undefined ? value : parseClock(draft);
   return (
-    <label className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2.5 pl-1.5 text-xs">
+    <label className="mt-2 flex items-center justify-between gap-2 pt-2.5 pl-1.5 text-xs">
       {msg("Time")}
       <Input
         density="compact"
