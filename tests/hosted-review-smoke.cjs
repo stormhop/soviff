@@ -7,7 +7,7 @@ const { execFileSync } = require("node:child_process");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 async function run() {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-14-")),
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-14-")),
     fixtures = path.resolve("apps/desktop/internal/github/testdata");
   let browser, preview;
   try {

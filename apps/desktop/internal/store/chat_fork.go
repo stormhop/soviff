@@ -2,7 +2,7 @@ package store
 
 import (
 	"database/sql"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 	"time"
 )
 

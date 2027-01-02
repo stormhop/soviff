@@ -26,7 +26,7 @@ import { mergeScope, mergeViewKey, type QueueState, type Selection } from "./mer
 import { reviewWords } from "./words";
 import "./gitlab.css";
 
-const layoutKey = "soviff.gitlab.mergeRequests.layout";
+const layoutKey = "tovvu.gitlab.mergeRequests.layout";
 const keyOf = (item: Entry) => item.url;
 
 type QueuePosition = ListPosition & { url: string };

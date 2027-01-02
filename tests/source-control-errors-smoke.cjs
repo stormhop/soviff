@@ -9,7 +9,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function main() {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-scm-errors-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-scm-errors-"));
   const repo = path.join(dir, "repo");
   const bare = path.join(dir, "bare.git");
   const other = path.join(dir, "other");
@@ -43,7 +43,7 @@ async function main() {
     });
     await new Promise((resolve) => mockGit.listen(0, "127.0.0.1", resolve));
     const mockGitUrl = `http://user:token-secret@127.0.0.1:${mockGit.address().port}/repo.git`;
-    preview = await startTempPreview("soviff-scm-errors-preview-");
+    preview = await startTempPreview("tovvu-scm-errors-preview-");
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch({
       headless: true,
       executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,

@@ -4,7 +4,7 @@ import { api } from "../../../shared/api/client";
 import type { Entry } from "../ReviewInbox";
 import { running, uniqueById, type HistoryPage, type Pipeline, type PipelineRequest } from "./pipelines";
 
-const autoRefreshKey = "soviff.github.auto-refresh.v1";
+const autoRefreshKey = "tovvu.github.auto-refresh.v1";
 
 type Submitted = { run: Pipeline; previous?: string; attempts: number };
 const delays = [1200, 2500, 5000];

@@ -224,9 +224,9 @@ function SettingsSync() {
     document.documentElement.classList.toggle("dark", !light);
     document.documentElement.classList.toggle("light", light);
     document.documentElement.dataset.theme = appTheme;
-    localStorage.setItem("soviff.themeMode", themeMode);
-    localStorage.setItem("soviff.lightTheme", lightTheme || "light");
-    localStorage.setItem("soviff.darkTheme", darkTheme || "dark");
+    localStorage.setItem("tovvu.themeMode", themeMode);
+    localStorage.setItem("tovvu.lightTheme", lightTheme || "light");
+    localStorage.setItem("tovvu.darkTheme", darkTheme || "dark");
   }, [themeMode, lightTheme, darkTheme, systemLight, settingsLoaded]);
 
   useEffect(() => {
@@ -262,7 +262,7 @@ function WorkspaceBootstrap() {
     const initialRoute = useRouterStore.getState().route;
     const getRoute = () => useRouterStore.getState().route;
     const isCurrent = () => getRoute() === initialRoute;
-    const focusedWorkspaceId = localStorage.getItem("soviff.focusedWorkspaceId");
+    const focusedWorkspaceId = localStorage.getItem("tovvu.focusedWorkspaceId");
     api<{ repo: string }>("preferences")
       .then(async (p) => {
         const route = getRoute();
@@ -284,7 +284,7 @@ function WorkspaceBootstrap() {
         const target = workspaces.find(w => w.id === focusedWorkspaceId)
           ?? workspaces.find(w => w.isMain && w.path === p.repo)
           ?? workspaces.find(w => w.isMain);
-        const tabId = target && target.id === focusedWorkspaceId ? localStorage.getItem("soviff.focusedTabId") || undefined : undefined;
+        const tabId = target && target.id === focusedWorkspaceId ? localStorage.getItem("tovvu.focusedTabId") || undefined : undefined;
         if (openingWorkspace && target && !tabId && !target.setupLog) {
           await loadLayout(target.id);
           if (!isWorkspaceLanding(getRoute())) return;
@@ -351,7 +351,7 @@ function ReviewDataSync() {
     if (route.screen === "review") {
       if (!catalogLoaded) return;
       const workspaces = useWorkspacesStore.getState().byId;
-      const focused = workspaces[localStorage.getItem("soviff.focusedWorkspaceId") || ""];
+      const focused = workspaces[localStorage.getItem("tovvu.focusedWorkspaceId") || ""];
       const repo = route.repo || activeRepo || (focused && !focused.isArchived && focused.path) ||
         Object.values(workspaces).find(w => w.isMain && !w.isArchived)?.path || "";
       navigateReview({ repo, mode: route.mode || "working", base: route.base || "", head: route.head }, route.path, route.sourceRepo, true);
@@ -522,7 +522,7 @@ function EventStreamSync() {
     let scan: AbortController | undefined;
     const focusedId = () => {
       const route = useRouterStore.getState().route;
-      return (route.screen === "workspaces" && route.workspaceId) || localStorage.getItem("soviff.focusedWorkspaceId") || "";
+      return (route.screen === "workspaces" && route.workspaceId) || localStorage.getItem("tovvu.focusedWorkspaceId") || "";
     };
     const refreshCatalog = async (force = false) => {
       refreshRequested ||= force;
@@ -592,7 +592,7 @@ function EventStreamSync() {
       void refreshCatalog(true).catch(error => workspace.setToast(String(error)));
     };
     window.addEventListener("focus", refreshVisibleCatalog);
-    window.addEventListener("soviff-project-located", refreshLocatedProject);
+    window.addEventListener("tovvu-project-located", refreshLocatedProject);
     document.addEventListener("visibilitychange", refreshVisibleCatalog);
     let deltaFrame = 0;
     let deltas: Parameters<ReturnType<typeof useThreadsStore.getState>["applyDeltas"]>[0] = [];
@@ -745,7 +745,7 @@ function EventStreamSync() {
       document.removeEventListener("visibilitychange", recheck);
       window.clearInterval(catalogTimer);
       window.removeEventListener("focus", refreshVisibleCatalog);
-      window.removeEventListener("soviff-project-located", refreshLocatedProject);
+      window.removeEventListener("tovvu-project-located", refreshLocatedProject);
       document.removeEventListener("visibilitychange", refreshVisibleCatalog);
       stopRoute();stopCatalog();stopWorkspace();
       stopReview();
@@ -789,12 +789,12 @@ function CommandSync() {
       const path = (event as CustomEvent<unknown>).detail;
       if (typeof path === "string" && path) void openProject(path);
     };
-    window.addEventListener("soviff:open-folder", onOpenFolder);
-    window.addEventListener("soviff:command", onNativeCommand);
+    window.addEventListener("tovvu:open-folder", onOpenFolder);
+    window.addEventListener("tovvu:command", onNativeCommand);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("soviff:open-folder", onOpenFolder);
-      window.removeEventListener("soviff:command", onNativeCommand);
+      window.removeEventListener("tovvu:open-folder", onOpenFolder);
+      window.removeEventListener("tovvu:command", onNativeCommand);
     };
   }, []);
 

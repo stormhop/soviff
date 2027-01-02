@@ -19,7 +19,7 @@ func Name(state, service string) string {
 		dir = state
 	}
 	key := sha256.Sum256([]byte(service + "\x00" + strings.ToLower(filepath.Clean(dir))))
-	return fmt.Sprintf(`\\.\pipe\soviff-%x`, key[:20])
+	return fmt.Sprintf(`\\.\pipe\tovvu-%x`, key[:20])
 }
 
 func Listen(name string) (net.Listener, error) {
@@ -31,8 +31,8 @@ func Listen(name string) (net.Listener, error) {
 }
 
 func Dial(ctx context.Context, name string) (net.Conn, error) {
-	if !strings.HasPrefix(name, `\\.\pipe\soviff-`) {
-		return nil, fmt.Errorf("Invalid Soviff pipe name")
+	if !strings.HasPrefix(name, `\\.\pipe\tovvu-`) {
+		return nil, fmt.Errorf("Invalid Tovvu pipe name")
 	}
 	dial, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()

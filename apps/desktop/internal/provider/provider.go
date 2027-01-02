@@ -11,8 +11,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/dirlink"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/dirlink"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 type Capabilities = model.ProviderCapabilities

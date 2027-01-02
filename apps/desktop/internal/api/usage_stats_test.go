@@ -19,7 +19,7 @@ func TestUsageCardNativeSave(t *testing.T) {
 			content, _ := io.ReadAll(source)
 			data := string(content)
 			called = true
-			if name != "soviff-usage.png" || data != image {
+			if name != "tovvu-usage.png" || data != image {
 				t.Fatal(name, data)
 			}
 			return save, nil

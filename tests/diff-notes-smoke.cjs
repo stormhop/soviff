@@ -6,7 +6,7 @@ const engines = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-diff-notes-");
+  const preview = await startTempPreview("tovvu-diff-notes-");
   const engine = process.env.REVIEW_BROWSER || "chromium";
   let browser;
   try {

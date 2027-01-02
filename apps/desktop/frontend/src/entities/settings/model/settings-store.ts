@@ -173,8 +173,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   shareCodexHistory: true,
   terminalShellArgs: "-l",
   askBeforeClosingRunningTerminals: true,
-  terminalLightTheme: "soviff",
-  terminalDarkTheme: "soviff",
+  terminalLightTheme: "tovvu",
+  terminalDarkTheme: "tovvu",
   terminalShell: "",
   terminalLimit: 0,
   terminalScrollback: 10000,
@@ -230,7 +230,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   keepComputerAwake: "off",
   agentWorkspaceTrustEnabled: true,
   shortcutOverrides: {},
-  terminalShortcutPolicy: "soviff-first",
+  terminalShortcutPolicy: "tovvu-first",
   autoCleanup: false,
   deleteWorkspaceChats: false,
   alwaysForceDelete: false,
@@ -340,7 +340,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         if (("headerProviders" in patch && !("headerProviders" in saved)) ||
             ("usageDetailed" in patch && !("usageDetailed" in saved)) ||
             ("usageRemaining" in patch && !("usageRemaining" in saved))) {
-          throw new Error(msg("Reopen Soviff to use the updated usage panel."));
+          throw new Error(msg("Reopen Tovvu to use the updated usage panel."));
         }
         confirmed = { ...DEFAULT_APP_SETTINGS, ...saved };
         return true;

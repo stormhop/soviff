@@ -100,7 +100,7 @@ func TestConnectorInstallRejected(t *testing.T) {
 	}{
 		{"modified", name, func(b []byte) []byte { b = bytes.Clone(b); b[len(b)/2] ^= 1; return b }, errSignature},
 		{"truncated", name, func(b []byte) []byte { return b[:len(b)/2] }, errSignature},
-		{"other asset", "soviff-darwin-universal", nil, errSignature},
+		{"other asset", "tovvu-darwin-universal", nil, errSignature},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			source, _ := signedRelease(t, test.comment, test.change)

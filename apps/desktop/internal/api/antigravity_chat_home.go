@@ -3,10 +3,10 @@ package api
 import (
 	"context"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/tovvu/apps/desktop/internal/accounts"
 )
 
-const antigravityChatHome = "soviff-chat"
+const antigravityChatHome = "tovvu-chat"
 
 func (h *Harness) antigravityGoogleLoginAvailable(ctx context.Context, p Provider) bool {
 	catalog, err := h.accountCatalog()

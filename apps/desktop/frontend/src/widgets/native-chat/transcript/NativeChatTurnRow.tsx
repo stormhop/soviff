@@ -149,7 +149,7 @@ export function NativeChatTurnRow({
     store.setTurnDiffSummaryHidden(true);
     store.addUndoToast({
       id: "hide-turn-diff",
-      text: msg("Soviff won't show turn diffs anymore"),
+      text: msg("Tovvu won't show turn diffs anymore"),
       actionLabel: msg("Undo"),
       onAction: () => useWorkspaceStore.getState().setTurnDiffSummaryHidden(false),
     });

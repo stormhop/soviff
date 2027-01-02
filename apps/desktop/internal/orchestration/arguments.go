@@ -25,7 +25,7 @@ func BooleanFlag(key string) bool {
 }
 func Help(method string) (string, error) {
 	if method == "" {
-		return "Usage: soviff <command> [--json]\nCommands: status, skills get orchestration, skills get jira, skills get github, skills get gitlab, jira, github, gitlab, worktree, orchestration\nUse soviff <command> --help for commands and flags.", nil
+		return "Usage: tovvu <command> [--json]\nCommands: status, skills get orchestration, skills get jira, skills get github, skills get gitlab, jira, github, gitlab, worktree, orchestration\nUse tovvu <command> --help for commands and flags.", nil
 	}
 	name := strings.ReplaceAll(method, ".", " ")
 	prefix := method + "."
@@ -37,7 +37,7 @@ func Help(method string) (string, error) {
 	}
 	if len(subcommands) > 0 {
 		slices.Sort(subcommands)
-		return "Usage: soviff " + name + " <command> [--json]\nCommands: " + strings.Join(subcommands, ", ") + "\nUse soviff " + name + " <command> --help for flags.", nil
+		return "Usage: tovvu " + name + " <command> [--json]\nCommands: " + strings.Join(subcommands, ", ") + "\nUse tovvu " + name + " <command> --help for flags.", nil
 	}
 	args, ok := commands[method]
 	if !ok {
@@ -57,13 +57,13 @@ func Help(method string) (string, error) {
 			flags = append(flags, "--"+key+"-file <path>")
 		}
 	}
-	usage := "Usage: soviff " + name + " [flags]\nFlags: " + strings.Join(flags, ", ")
+	usage := "Usage: tovvu " + name + " [flags]\nFlags: " + strings.Join(flags, ", ")
 	switch method {
 	case "orchestration.worker-start", "orchestration.task-create":
 		usage += "\nSaved teams: use the existing run. Create with --task-title and either --spec or --spec-file. Set --deps to a taskId or a JSON array of task IDs at creation only."
 		usage += "\nAssign with worker-start --run <run_id> --role implementation and either a new spec or --task <task_id>. Omit --agent, --model, --effort and --worktree. A queued task is already assigned."
 		usage += "\nIn a shared team, use --role research for sandboxed Codex readers. Give the final implementation --checks <plan> once. Use --complex only when adaptive effort is enabled."
-		usage += "\nExamples: soviff skills get orchestration --reference references/team.md"
+		usage += "\nExamples: tovvu skills get orchestration --reference references/team.md"
 	case "orchestration.run-show":
 		usage += "\nShow the current or specified run and its counts without consuming messages."
 	}

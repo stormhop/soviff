@@ -189,7 +189,7 @@ func (c Client) AttachmentContent(ctx context.Context, key, id string) ([]byte, 
 		return nil, "", "", err
 	}
 	request.Header.Set("Accept", "image/png,image/jpeg,image/gif,image/webp,image/bmp,image/svg+xml")
-	request.Header.Set("User-Agent", "Soviff")
+	request.Header.Set("User-Agent", "Tovvu")
 	if c.Email != "" {
 		request.SetBasicAuth(c.Email, c.Token)
 	} else if c.Token != "" {

@@ -26,7 +26,7 @@ import { ReviewLineDraft } from "./ReviewLineDraft";
 export type CodeTarget = { path: string; line?: number };
 type Jump = { key: string; align: "start" | "center" };
 
-const filesKey = "soviff.review.files";
+const filesKey = "tovvu.review.files";
 const noThreads: Thread[] = [];
 const noDrafts: Record<string, { path: string; line: number }> = {};
 const rowKey = (row: ReviewRow) => row.key;

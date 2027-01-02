@@ -100,7 +100,7 @@ export const settingLabels = {
   notificationVolume: "Notification volume",
   agentPermissionDefault: "Agent permissions",
   checkAgentCliUpdates: "Check for agent CLI updates",
-  agentWorkspaceTrustEnabled: "Trust the folder when Soviff starts an agent",
+  agentWorkspaceTrustEnabled: "Trust the folder when Tovvu starts an agent",
   keepComputerAwake: "Keep computer awake",
   retry: "Retry transient errors",
   promptCacheTimerEnabled: "Cache timer",

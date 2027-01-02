@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 func TestReviewRestartsWhenTheWorkspaceChanges(t *testing.T) {
@@ -59,7 +59,7 @@ func TestReviewRestartsWhenTheWorkspaceChanges(t *testing.T) {
 		return row
 	}
 	finish := func(role, result string) error {
-		return s.FinishTeamWorker(t.Context(), role, "Report\nSOVIFF_RESULT "+last(role).str("id")+" "+result)
+		return s.FinishTeamWorker(t.Context(), role, "Report\nTOVVU_RESULT "+last(role).str("id")+" "+result)
 	}
 	waiting := func() (yes bool) {
 		t.Helper()

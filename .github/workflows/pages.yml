@@ -21,8 +21,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      SOVIFF_SITE_URL: https://stormhop.github.io
-      SOVIFF_SITE_BASE: /soviff
+      TOVVU_SITE_URL: https://stormhop.github.io
+      TOVVU_SITE_BASE: /tovvu
     steps:
       - uses: actions/checkout@v7
         with:

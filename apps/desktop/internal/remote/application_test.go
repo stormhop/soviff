@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 func TestApplicationGrant(t *testing.T) {
@@ -18,7 +18,7 @@ func TestApplicationGrant(t *testing.T) {
 	now := time.Now()
 	p.now = func() time.Time { return now }
 	i := mustPanel(t, p, "issue", store.ApplicationScope).Invite
-	if strings.Contains(i.Link, "|") || !strings.HasPrefix(i.Link, p.origin+"/#v4.") {
+	if strings.Contains(i.Link, "|") || !strings.HasPrefix(i.Link, p.origin+"/#v5.") {
 		t.Fatal("unsafe QR syntax")
 	}
 	now = now.Add(55 * time.Second)

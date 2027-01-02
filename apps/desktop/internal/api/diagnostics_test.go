@@ -57,7 +57,7 @@ func TestDiagnosticsReportVersionAndRedactedLog(t *testing.T) {
 		t.Fatalf("version = %q", got.Version)
 	}
 	text := strings.Join(got.Log, "\n")
-	if strings.Count(text, "Render failed") != 1 || !strings.Contains(text, "Soviff 1.2.3 started") {
+	if strings.Count(text, "Render failed") != 1 || !strings.Contains(text, "Tovvu 1.2.3 started") {
 		t.Fatalf("log = %s", text)
 	}
 	for _, private := range []string{home, "secret", "abcdef123"} {

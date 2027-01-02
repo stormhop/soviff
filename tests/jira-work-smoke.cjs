@@ -3,7 +3,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function run() {
-  const preview = await startTempPreview("soviff-jira-work-", process.env, { fixture: "jira" });
+  const preview = await startTempPreview("tovvu-jira-work-", process.env, { fixture: "jira" });
   const shots = process.env.SHOTS;
   let browser;
   let page;

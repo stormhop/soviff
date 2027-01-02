@@ -6,7 +6,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview, freePort } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const home = await fs.mkdtemp(path.join(require("node:os").tmpdir(), "soviff-sidebar07-home-"));
+  const home = await fs.mkdtemp(path.join(require("node:os").tmpdir(), "tovvu-sidebar07-home-"));
   const sessions = path.join(home, ".codex", "sessions", "2026", "12", "04");
   await fs.mkdir(sessions, { recursive: true });
   const line = (type, payload) => JSON.stringify({ timestamp: "2026-12-04T10:00:00Z", type, payload });
@@ -18,7 +18,7 @@ async function smoke() {
       line("response_item", { type: "message", role: "assistant", content: [{ type: "output_text", text: "Done." }] }),
     ].join("\n") + "\n",
   );
-  const preview = await startTempPreview("soviff-sidebar07-", { ...process.env, HOME: home });
+  const preview = await startTempPreview("tovvu-sidebar07-", { ...process.env, HOME: home });
   let browser, server;
   try {
     const repo = path.join(preview.dir, "notebook"),

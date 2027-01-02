@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 type Store struct {
@@ -23,7 +23,7 @@ func NewStore() (*Store, error) {
 	if e != nil {
 		return nil, e
 	}
-	return &Store{Dir: filepath.Join(d, "Soviff")}, nil
+	return &Store{Dir: filepath.Join(d, "Tovvu")}, nil
 }
 
 func ScopeKey(scope string) string {

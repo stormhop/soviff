@@ -13,7 +13,7 @@ The marked image and the numbered notes go to your draft. Nothing is sent until 
 
 ## Mark up a video
 
-Videos attached to a message or linked by an agent play in the same viewer. Pause, add a note, and Soviff attaches the frame with its time. A message holds up to eight frames.
+Videos attached to a message or linked by an agent play in the same viewer. Pause, add a note, and Tovvu attaches the frame with its time. A message holds up to eight frames.
 
 ## Links to files
 

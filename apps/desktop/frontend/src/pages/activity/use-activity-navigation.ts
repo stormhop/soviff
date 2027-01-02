@@ -102,8 +102,8 @@ export function useActivityNavigation() {
     window.addEventListener("focus", presence);
     window.addEventListener("blur", presence);
     document.addEventListener("visibilitychange", presence);
-    window.addEventListener("soviff:notification-sound", playNotificationSound);
-    window.addEventListener("soviff:service-event", openNotification);
+    window.addEventListener("tovvu:notification-sound", playNotificationSound);
+    window.addEventListener("tovvu:service-event", openNotification);
     return () => {
       leaving = true;
       pending.abort();
@@ -116,8 +116,8 @@ export function useActivityNavigation() {
       window.removeEventListener("focus", presence);
       window.removeEventListener("blur", presence);
       document.removeEventListener("visibilitychange", presence);
-      window.removeEventListener("soviff:notification-sound", playNotificationSound);
-      window.removeEventListener("soviff:service-event", openNotification);
+      window.removeEventListener("tovvu:notification-sound", playNotificationSound);
+      window.removeEventListener("tovvu:service-event", openNotification);
     };
   }, []);
 }

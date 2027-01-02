@@ -65,13 +65,13 @@ export function applyTerminalAppearance(
   const base =
     selected === "solarized"
       ? solarizedThemes[dark ? "dark" : "light"]
-      : selected !== "soviff"
+      : selected !== "tovvu"
         ? appTerminalThemes[knownTheme(dark ? "dark" : "light", selected)]
         : s.terminalTheme === "light" && appTheme === "light"
           ? terminalThemes.tangoLight
           : appTerminalThemes[appTheme];
   const theme = { ...base, ...colors, overviewRulerBorder: "transparent" };
-  const matchesApp = s.terminalTheme === "match" && selected === "soviff";
+  const matchesApp = s.terminalTheme === "match" && selected === "tovvu";
   if (matchesApp) {
     const styles = getComputedStyle(document.documentElement);
     const background = styles.getPropertyValue("--terminal-background").trim();

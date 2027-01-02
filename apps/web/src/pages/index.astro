@@ -12,16 +12,16 @@ const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL :
 const site = Astro.site ? new URL(base, Astro.site).toString() : base;
 const href = (path: string) => `${base}${path.replace(/^\//, '')}`;
 
-const title = 'Soviff — The agentic IDE for local coding agents';
+const title = 'Tovvu — The agentic IDE for local coding agents';
 const description = 'Run Codex, Claude Code and Antigravity side by side in Git worktrees, let a coordinator split the work between them, then review every diff, fix it in place and ship the commit and pull request from one window. No account, no cloud, your own CLI sign-ins.';
-const terms = /(\/soviff-orchestration|codex app-server|stream-json|agy acp|soviff\.yaml|\.worktreeinclude|⌘N|⌘K|⌘J|⌘P|⌘⏎|⌘S|⌘,|⌘1–⌘6|\bsoviff\b|\bgh\b|\bglab\b|\brg\b|SQLite|Keychain)/g;
+const terms = /(\/tovvu-orchestration|codex app-server|stream-json|agy acp|tovvu\.yaml|\.worktreeinclude|⌘N|⌘K|⌘J|⌘P|⌘⏎|⌘S|⌘,|⌘1–⌘6|\btovvu\b|\bgh\b|\bglab\b|\brg\b|SQLite|Keychain)/g;
 
 const workflows = [
   {
     tag: 'crew',
     label: 'CREW',
     name: 'Coordinator',
-    target: '/soviff-orchestration · oauth-pkce',
+    target: '/tovvu-orchestration · oauth-pkce',
     status: '3 workers active',
     conf: [
       ['Coordinator', 'Claude Code · Opus · High'],
@@ -74,7 +74,7 @@ const workflows = [
     status: '4 workspaces',
     conf: [
       ['Create (⌘N)', 'Auto, Branch or Name'],
-      ['Setup hook', 'soviff.yaml · runs after approval'],
+      ['Setup hook', 'tovvu.yaml · runs after approval'],
       ['Shared files', '.worktreeinclude · .env.local'],
       ['Lifecycle', 'Sleep, Archive, Restore, Delete'],
     ],
@@ -87,7 +87,7 @@ const workflows = [
     ],
     reply: [
       ['ok', 'git worktree add', 'Created rate-limit + copied .worktreeinclude files', '140 ms'],
-      ['ok', 'soviff.yaml setup', 'npm ci --offline && go mod download · ready for chat', 'exit 0'],
+      ['ok', 'tovvu.yaml setup', 'npm ci --offline && go mod download · ready for chat', 'exit 0'],
     ],
   },
   {
@@ -145,7 +145,7 @@ const features = [
   },
   {
     title: 'Worktrees without friction.',
-    text: 'Press ⌘N to open a new workspace in Auto, Branch or Name mode with a live preview of the branch and folder path. Automate setup and teardown in soviff.yaml, copy ignored files with .worktreeinclude, and Sleep or Archive idle trees with daily cleanup.',
+    text: 'Press ⌘N to open a new workspace in Auto, Branch or Name mode with a live preview of the branch and folder path. Automate setup and teardown in tovvu.yaml, copy ignored files with .worktreeinclude, and Sleep or Archive idle trees with daily cleanup.',
     link: 'docs/guides/workspaces/',
     linkLabel: 'Workspaces guide',
     plate: 'b',
@@ -211,14 +211,14 @@ const parts = [
   { part: 'Codex', details: 'Local codex app-server CLI with your own ChatGPT plan or CLI login, effort modes and saved reset tracking.', status: 'Yes', tone: 'yes' },
   { part: 'Claude Code', details: 'Local Claude Code CLI (stream-json) with approvals, subagents, background tasks and quota meters.', status: 'Yes', tone: 'yes' },
   { part: 'Antigravity', details: 'Local agy acp CLI with unified timeline cards, plans, diffs and profile sign-in.', status: 'Yes', tone: 'yes' },
-  { part: 'Teams', details: 'Saved coordinator, worker and reviewer with their own models, run statistics and recovery, or a one-off crew with /soviff-orchestration.', status: 'Yes', tone: 'yes' },
-  { part: 'Git worktrees', details: '⌘N creation from a name, branch or issue, soviff.yaml hooks, .worktreeinclude, Sleep, Archive and Resource Manager.', status: 'Yes', tone: 'yes' },
+  { part: 'Teams', details: 'Saved coordinator, worker and reviewer with their own models, run statistics and recovery, or a one-off crew with /tovvu-orchestration.', status: 'Yes', tone: 'yes' },
+  { part: 'Git worktrees', details: '⌘N creation from a name, branch or issue, tovvu.yaml hooks, .worktreeinclude, Sleep, Archive and Resource Manager.', status: 'Yes', tone: 'yes' },
   { part: 'Source Control & Diffs', details: 'Staged/unstaged hunks, list or tree view, editable Monaco inline diff, View all, line notes and Git Graph.', status: 'Yes', tone: 'yes' },
   { part: 'Editor & Viewers', details: 'Monaco editor with autosave and disk-conflict handling; Markdown, CSV, PDF, Mermaid and image views.', status: 'Yes', tone: 'yes' },
   { part: 'Daemon terminals', details: 'Persistent PTY daemon surviving window close, search, clickable links and quick commands.', status: 'Yes', tone: 'yes' },
   { part: 'Local servers', details: 'Ports grouped by workspace. Open a server in your browser, copy its address or stop it.', status: 'Yes', tone: 'yes' },
   { part: 'GitHub, GitLab & Jira', details: 'PR/MR queues, inline discussions, CI checks, issues and Jira sprint boards linked to workspaces.', status: 'Yes', tone: 'yes' },
-  { part: 'Account & Cloud', details: 'No Soviff server, login or sync. Agents send what they need to their own providers.', status: 'None', tone: 'yes' },
+  { part: 'Account & Cloud', details: 'No Tovvu server, login or sync. Agents send what they need to their own providers.', status: 'None', tone: 'yes' },
   { part: 'Telemetry', details: 'Zero analytics or usage tracking.', status: 'None', tone: 'yes' },
   { part: 'macOS 15+', details: 'One app for Apple silicon and Intel, signed and notarized by Apple.', status: 'Beta', tone: 'yes' },
   { part: 'Windows 11', details: 'x64 and ARM64 installers, not signed yet. Testing on real devices is not finished.', status: 'Preview', tone: 'part' },
@@ -226,36 +226,36 @@ const parts = [
 
 const faq = [
   {
-    q: 'Which coding agents does Soviff work with?',
-    a: 'Codex (codex app-server), Claude Code (stream-json) and Antigravity (agy acp). All three run as local CLIs on your machine with their own sign-ins and plans. Soviff can also install and update managed copies of the CLIs in Settings → Providers.',
+    q: 'Which coding agents does Tovvu work with?',
+    a: 'Codex (codex app-server), Claude Code (stream-json) and Antigravity (agy acp). All three run as local CLIs on your machine with their own sign-ins and plans. Tovvu can also install and update managed copies of the CLIs in Settings → Providers.',
     link: 'docs/guides/providers/',
   },
   {
-    q: 'Do I need a Soviff account or API keys?',
-    a: 'No. Soviff has no account system, no cloud backend and no API-key proxy. You sign in directly through the coding agent CLIs you already pay for.',
+    q: 'Do I need a Tovvu account or API keys?',
+    a: 'No. Tovvu has no account system, no cloud backend and no API-key proxy. You sign in directly through the coding agent CLIs you already pay for.',
   },
   {
-    q: 'How does /soviff-orchestration work?',
-    a: 'Start a chat with /soviff-orchestration and that agent becomes a coordinator. It breaks the task into independent steps, starts worker chats via the soviff CLI, in separate Git worktrees if needed, and waits for their reports before summarizing. By default workers use the coordinator’s permission mode. You can also save a team with a coordinator, a worker and a reviewer.',
+    q: 'How does /tovvu-orchestration work?',
+    a: 'Start a chat with /tovvu-orchestration and that agent becomes a coordinator. It breaks the task into independent steps, starts worker chats via the tovvu CLI, in separate Git worktrees if needed, and waits for their reports before summarizing. By default workers use the coordinator’s permission mode. You can also save a team with a coordinator, a worker and a reviewer.',
     link: 'docs/guides/orchestration/',
   },
   {
     q: 'Where do my chats, settings and tokens live?',
-    a: 'Conversations, preferences and local usage stats live in ~/Library/Application Support/Soviff/ inside SQLite. GitHub, GitLab and Jira tokens stay in the macOS Keychain.',
+    a: 'Conversations, preferences and local usage stats live in ~/Library/Application Support/Tovvu/ inside SQLite. GitHub, GitLab and Jira tokens stay in the macOS Keychain.',
     link: 'privacy/',
   },
   {
-    q: 'Does Soviff work offline?',
+    q: 'Does Tovvu work offline?',
     a: 'Git review, diff editing, staging, commits, Git Graph, file editing and terminals all work offline. Only your agent CLI turns and remote Git/PR/Jira sync need network access.',
   },
   {
-    q: 'How do I install Soviff right now?',
-    a: 'On macOS 15 or later, download the DMG and drag Soviff to Applications. On Windows 11, run the installer for x64 or ARM64. It is an early preview and is not signed yet, so SmartScreen shows a warning. You can also build Soviff from source.',
+    q: 'How do I install Tovvu right now?',
+    a: 'On macOS 15 or later, download the DMG and drag Tovvu to Applications. On Windows 11, run the installer for x64 or ARM64. It is an early preview and is not signed yet, so SmartScreen shows a warning. You can also build Tovvu from source.',
     link: 'download/',
   },
   {
-    q: 'Is Soviff built on Electron?',
-    a: 'No. Soviff is written in Go with Wails and uses the system web view: WebKit on macOS and WebView2 on Windows.',
+    q: 'Is Tovvu built on Electron?',
+    a: 'No. Tovvu is written in Go with Wails and uses the system web view: WebKit on macOS and WebView2 on Windows.',
   },
 ];
 
@@ -279,7 +279,7 @@ const ldJson = structuredData({
   ]}
 >
   <section class="s-hero" data-hero aria-labelledby="hero-title">
-    <Scene variant="dusk" owl />
+    <Scene variant="dusk" ibex />
     <p class="s-hint" data-hint aria-hidden="true">Click the sky <svg width="38" height="22" viewBox="0 0 38 22" fill="none"><path d="M2 4c10 0 22 2 32 14m0 0-1-8m1 8-8-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
     <div class="s-hero-copy">
       <a class="s-pill" href="#crews"><b>Beta</b><span>Codex, Claude Code and Antigravity in one window</span><i aria-hidden="true">→</i></a>
@@ -297,9 +297,9 @@ const ldJson = structuredData({
   <section class="s-crews" id="crews" aria-labelledby="crews-title">
     <div class="s-crews-in">
       <div class="s-crews-head">
-        <p class="s-crews-badge"><span>Orchestration</span>/soviff-orchestration</p>
+        <p class="s-crews-badge"><span>Orchestration</span>/tovvu-orchestration</p>
         <h2 class="s-crews-title" id="crews-title"><span>Agent <em>crews.</em></span><span>Every worktree.</span></h2>
-        <p class="s-crews-lead">Start a chat with <code>/soviff-orchestration</code> and the agent becomes a coordinator. It splits your task into steps, starts worker chats, in separate worktrees if you want, surfaces approvals above the composer and brings every diff back into one review loop.</p>
+        <p class="s-crews-lead">Start a chat with <code>/tovvu-orchestration</code> and the agent becomes a coordinator. It splits your task into steps, starts worker chats, in separate worktrees if you want, surfaces approvals above the composer and brings every diff back into one review loop.</p>
       </div>
 
       <div class="s-win" data-crew-demo>
@@ -332,20 +332,20 @@ const ldJson = structuredData({
 
       <div class="s-specs">
         <div class="s-spec">
-          <p class="s-cap"><b>soviff.yaml</b>Repeatable hooks for every Git worktree</p>
+          <p class="s-cap"><b>tovvu.yaml</b>Repeatable hooks for every Git worktree</p>
           <pre><code><span class="k">scripts</span>:
   <span class="k">setup</span>: |
     <span class="v">npm ci</span>
     <span class="v">npm run db:migrate</span>
   <span class="k">archive</span>: <span class="v">npm run db:drop</span>
 <span class="d">also reads</span>  <span class="v">.worktreeinclude</span>  <span class="d">&amp; shared dirs</span></code></pre>
-          <p class="s-note">Soviff shows the commands and waits for your approval, again after every change. The archive script runs before the folder is removed.</p>
+          <p class="s-note">Tovvu shows the commands and waits for your approval, again after every change. The archive script runs before the folder is removed.</p>
         </div>
         <div class="s-spec">
-          <p class="s-cap"><b>soviff CLI</b>How a coordinator drives worker chats</p>
-          <pre><code><span class="d">$</span> soviff orchestration worker-start --agent codex \
+          <p class="s-cap"><b>tovvu CLI</b>How a coordinator drives worker chats</p>
+          <pre><code><span class="d">$</span> tovvu orchestration worker-start --agent codex \
     --worktree new-child --spec <span class="v">"Add PKCE verifier"</span>
-<span class="d">$</span> soviff orchestration worker-list
+<span class="d">$</span> tovvu orchestration worker-list
 <span class="k">dock</span>  2 running · 1 done · 0 waiting
 <span class="d">rules</span>  inherits permissions · auto-close on finish</code></pre>
           <p class="s-note">Limits, nesting depth and auto-close live in <code>Settings → Orchestration</code>. Every worker stays inspectable right beside the coordinator.</p>
@@ -360,7 +360,7 @@ const ldJson = structuredData({
 
       <div class="s-crews-cta">
         <a class="s-crews-btn" href={href('docs/guides/orchestration/')}><b>Read orchestration guide</b><i aria-hidden="true">→</i></a>
-        <a class="s-source" href={href('download/')}>Download Soviff</a>
+        <a class="s-source" href={href('download/')}>Download Tovvu</a>
       </div>
     </div>
   </section>
@@ -384,7 +384,7 @@ const ldJson = structuredData({
               <figcaption><span>Composer · oauth-pkce</span><span>3 providers</span></figcaption>
 <pre><span class="dim">model</span>   <span class="k">Claude Code</span> · Opus · <span class="s">High effort</span>
 <span class="dim">mode</span>    <span class="b">Accept edits</span> · context <span class="ok">28%</span>
-<span class="dim">refs</span>    <span class="n">@internal/auth/pkce.go</span>  <span class="n">/soviff-orchestration</span>
+<span class="dim">refs</span>    <span class="n">@internal/auth/pkce.go</span>  <span class="n">/tovvu-orchestration</span>
 
 <span class="dim">queue</span>   1. Verify refresh token rotation on 401
         2. Run go test -race ./internal/auth/...</pre>
@@ -394,11 +394,11 @@ const ldJson = structuredData({
           {feature.visual === 'worktree' && (
             <figure class="s-card">
               <figcaption><span>New workspace · ⌘N</span><span>Auto</span></figcaption>
-<pre><span class="dim">project</span>  <span class="k">stormhop/soviff</span>
+<pre><span class="dim">project</span>  <span class="k">stormhop/tovvu</span>
 <span class="dim">base</span>     main <span class="dim">(up to date)</span>
 <span class="dim">branch</span>   <span class="s">oauth-pkce</span>
-<span class="dim">folder</span>   ~/Library/Application Support/Soviff/worktrees/soviff/oauth-pkce
-<span class="dim">hooks</span>    <span class="ok">✓</span> soviff.yaml · <span class="ok">✓</span> .worktreeinclude (2 files)</pre>
+<span class="dim">folder</span>   ~/Library/Application Support/Tovvu/worktrees/tovvu/oauth-pkce
+<span class="dim">hooks</span>    <span class="ok">✓</span> tovvu.yaml · <span class="ok">✓</span> .worktreeinclude (2 files)</pre>
               <div class="s-out"><span class="dim">Sleep · Archive · Restore · Auto-cleanup</span><span class="ok">Create &amp; start chat</span></div>
             </figure>
           )}

@@ -10,7 +10,7 @@ async function run() {
   const root = path.resolve("apps/desktop/frontend");
   const vite = require.resolve("vite", { paths: [root] });
   const { createServer } = await import(pathToFileURL(vite).href);
-  const preview = await startTempPreview("soviff-editor-scroll-");
+  const preview = await startTempPreview("tovvu-editor-scroll-");
   const isWebKit = process.env.REVIEW_BROWSER === "webkit";
   const shots = process.env.REVIEW_SCREENSHOTS;
   let server, browser;

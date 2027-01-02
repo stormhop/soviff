@@ -3,7 +3,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 func (s *Store) SetWorkspaceReview(expected model.Workspace, summary *model.HostedReview, title string) error {

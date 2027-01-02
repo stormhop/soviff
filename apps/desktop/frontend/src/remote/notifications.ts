@@ -2,7 +2,7 @@ import { deadline } from "/secure.js";
 import { useEffect, useState } from "react";
 import { post, read } from "./model";
 
-const storage = "soviff.notifications";
+const storage = "tovvu.notifications";
 type Choice = "on" | "off" | "";
 export type NotificationState =
   | "unsupported"
@@ -30,7 +30,7 @@ function choose(value: Choice) {
   try {
     localStorage.setItem(storage, value);
   } catch {}
-  window.dispatchEvent(new Event("soviff-notifications"));
+  window.dispatchEvent(new Event("tovvu-notifications"));
 }
 
 function current(): NotificationState {
@@ -45,10 +45,10 @@ export function useNotifications() {
   const [state, setState] = useState(current);
   useEffect(() => {
     const update = () => setState(current());
-    window.addEventListener("soviff-notifications", update);
+    window.addEventListener("tovvu-notifications", update);
     document.addEventListener("visibilitychange", update);
     return () => {
-      window.removeEventListener("soviff-notifications", update);
+      window.removeEventListener("tovvu-notifications", update);
       document.removeEventListener("visibilitychange", update);
     };
   }, []);

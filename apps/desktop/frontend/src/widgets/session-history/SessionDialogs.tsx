@@ -57,7 +57,7 @@ export function DeleteSessionDialog({
         <DialogDescription>
           {!disk
             ? msg(
-                "This permanently deletes the chat from Soviff. Session files on disk are kept.",
+                "This permanently deletes the chat from Tovvu. Session files on disk are kept.",
               )
             : disk.agent === "antigravity"
               ? msg("The entire Antigravity session folder will move to Trash.")
@@ -66,7 +66,7 @@ export function DeleteSessionDialog({
                     "The transcript and its companion folder, if present, will move to Trash.",
                   )
                 : msg("The transcript file will move to Trash.")}
-          {disk?.chatId && <> {msg("The chat in Soviff will be kept.")}</>}
+          {disk?.chatId && <> {msg("The chat in Tovvu will be kept.")}</>}
         </DialogDescription>
         {path && (
           <p className="select-text break-all rounded-md bg-muted p-2 font-mono text-xs">

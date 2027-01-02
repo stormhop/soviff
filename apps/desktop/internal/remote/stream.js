@@ -87,7 +87,7 @@ export function subscribeChat(project, thread, onChange, onStatus = () => {}) {
       if (!current) {
         request = new AbortController();
         const response = await remoteFetch("/v1/chat/snapshot?" + query, {
-          headers: { "X-Soviff-Remote": "1" },
+          headers: { "X-Tovvu-Remote": "1" },
           cache: "no-store",
           redirect: "error",
           signal: request.signal,

@@ -27,4 +27,4 @@ If a check fails while the team is being prepared, open **Details**, then choose
 
 ## Permissions
 
-Workers use the permission mode of their coordinator while **Workers inherit permissions** is on. The coordinator must be allowed to run the `soviff` command. **Let coordinators approve worker permission prompts** is off by default, so those requests come to you.
+Workers use the permission mode of their coordinator while **Workers inherit permissions** is on. The coordinator must be allowed to run the `tovvu` command. **Let coordinators approve worker permission prompts** is off by default, so those requests come to you.

@@ -20,4 +20,4 @@ The chat pauses and shows when the limit resets.
 
 ![Card with the Claude limit and the time it resets](../../../../../assets/screenshots/chat-limit.png)
 
-With **Continue when a usage limit resets** turned on, which is the default, Soviff picks the work up by itself. You can also [hand the chat off](/docs/guides/chat/history/#hand-off-to-another-agent) to an agent that still has quota.
+With **Continue when a usage limit resets** turned on, which is the default, Tovvu picks the work up by itself. You can also [hand the chat off](/docs/guides/chat/history/#hand-off-to-another-agent) to an agent that still has quota.

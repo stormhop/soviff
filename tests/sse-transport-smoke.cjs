@@ -9,13 +9,13 @@ const { chromium, webkit } = require(
 );
 
 (async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-sse-smoke-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-sse-smoke-"));
   const repo = path.join(dir, "sse-repo");
   await fs.mkdir(repo);
   const git = (...args) =>
     execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
   git("init", "-b", "main");
-  git("config", "user.name", "Soviff Test");
+  git("config", "user.name", "Tovvu Test");
   git("config", "user.email", "test@example.invalid");
   await fs.writeFile(path.join(repo, "README.md"), "SSE transport fixture\n");
   git("add", "README.md");
@@ -28,7 +28,7 @@ const { chromium, webkit } = require(
     { op: "text_delta", text: "Pushed live over SSE." },
     { op: "suggestion", text: "Run the unit tests" },
   ].map((step) => JSON.stringify(step) + "\n").join(""));
-  const preview = process.env.REVIEW_URL ? null : await startTempPreview("soviff-sse-");
+  const preview = process.env.REVIEW_URL ? null : await startTempPreview("tovvu-sse-");
 
   const browser = await (
     process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium

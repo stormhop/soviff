@@ -191,27 +191,43 @@
 :root:not([data-fullscreen="true"]) .hk-window[data-os="mac"][data-native="true"] {
   --titlebar-inset: 80px;
 }
-.owl-mark {
-  display: inline-flex;
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
   flex: none;
   width: 22px;
   height: 22px;
-  color: var(--workspace-ink);
 }
-.owl-mark svg { width: 100%; height: 100%; }
-.owl-eyes { fill: var(--workspace-rail); }
-.owl-home .owl-eyes { fill: var(--workspace-body); }
-.owl-home { width: 39px; height: 39px; }
-.owl-lid { transform-origin: 50% 52%; }
+.brand-tile {
+  position: relative;
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 22%;
+  overflow: hidden;
+}
+.brand-tile img { width: 100%; height: 100%; }
+.brand-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 .6px var(--brand-edge);
+}
+.brand-home { width: 39px; height: 39px; }
+.brand-home .brand-tile { width: 28px; height: 28px; }
+.brand-eye {
+  position: absolute;
+  left: 75.5%;
+  top: 43.5%;
+  width: 7%;
+  height: 7%;
+  border-radius: 50%;
+  background: var(--brand-ivory);
+  box-shadow: 0 0 0 1.5px var(--brand-ink);
+}
 @media (prefers-reduced-motion: no-preference) {
-  .owl-eyes { transition: transform var(--motion-fast) var(--motion-ease); }
-  .owl-mark:hover .owl-lid, .ws-space-switcher:hover .owl-lid {
-    animation: owl-blink 320ms ease-in-out;
-  }
-}
-@keyframes owl-blink {
-  0%, 100% { transform: scaleY(1); }
-  45% { transform: scaleY(.08); }
+  .brand-eye { transition: transform var(--motion-fast) var(--motion-ease); }
 }
 .shell-history {
   display: flex;

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func TestReviewFromPreviousAccountIsDropped(t *testing.T) {
@@ -38,7 +38,7 @@ func TestReviewFromPreviousAccountIsDropped(t *testing.T) {
 		{ID: "old", Provider: "GitHub", Login: "me", Host: host, Token: "sample"},
 		{ID: "next", Provider: "GitHub", Login: "other", Host: host, Token: "sample-next"},
 	}})
-	if err := secrets.Save(t.Context(), hostedService, "Soviff", string(raw)); err != nil {
+	if err := secrets.Save(t.Context(), hostedService, "Tovvu", string(raw)); err != nil {
 		t.Fatal(err)
 	}
 	h, p := stageFourFixture(t)
@@ -113,7 +113,7 @@ func TestSpaceChangeIsAtomic(t *testing.T) {
 			if err = h.db.SetWorkspaceReview(w, &model.HostedReview{Provider: "GitLab", Number: 11}, ""); err != nil {
 				t.Fatal(err)
 			}
-			db, err := sql.Open("sqlite", filepath.Join(h.store.Dir, "soviff.db"))
+			db, err := sql.Open("sqlite", filepath.Join(h.store.Dir, "tovvu.db"))
 			if err != nil {
 				t.Fatal(err)
 			}

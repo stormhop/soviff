@@ -40,10 +40,10 @@ const (
 
 type canvas struct {
 	*image.RGBA
-	scale float64
-	sky   *image.RGBA
-	owls  [10]*image.RGBA
-	faces map[style]font.Face
+	scale      float64
+	sky        *image.RGBA
+	ibexFrames [10]*image.RGBA
+	faces      map[style]font.Face
 	palette
 }
 
@@ -64,14 +64,14 @@ func newCanvas(dpi int) *canvas {
 	}
 	c.sky = image.NewRGBA(c.area(0, 0, width, banner))
 	xdraw.CatmullRom.Scale(c.sky, c.area(0, 0, width, banner), sky, sky.Bounds(), draw.Src, nil)
-	strip, err := png.Decode(bytes.NewReader(asset("owl.png")))
+	strip, err := png.Decode(bytes.NewReader(asset("ibex.png")))
 	if err != nil {
 		panic(err)
 	}
-	for i := range c.owls {
-		owl := image.NewRGBA(c.area(0, 0, owlSize, owlSize))
-		xdraw.CatmullRom.Scale(owl, owl.Bounds(), strip, image.Rect(i*240, 0, (i+1)*240, 240), draw.Src, nil)
-		c.owls[i] = owl
+	for i := range c.ibexFrames {
+		ibex := image.NewRGBA(c.area(0, 0, ibexSize, ibexSize))
+		xdraw.CatmullRom.Scale(ibex, ibex.Bounds(), strip, image.Rect(i*240, 0, (i+1)*240, 240), draw.Src, nil)
+		c.ibexFrames[i] = ibex
 	}
 	for _, spec := range []struct {
 		key  style

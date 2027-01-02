@@ -335,7 +335,7 @@ function notificationProblem(result: NotificationResult) {
   switch (result) {
     case "blocked":
       return translate(
-        "Notifications are blocked. Allow them for Soviff in the phone settings.",
+        "Notifications are blocked. Allow them for Tovvu in the phone settings.",
       );
     case "unreachable":
       return translate(
@@ -469,7 +469,7 @@ function ConnectionSheet({
       <h3>{translate("Access")}</h3>
       <p>{rights.join(", ")}</p>
       <p className="field-note">
-        {translate("Change access in Soviff on your computer.")}
+        {translate("Change access in Tovvu on your computer.")}
       </p>
       <NotificationSetting offline={disconnected} />
       {confirm ? (
@@ -499,12 +499,12 @@ type InstallPrompt = Event & { prompt(): Promise<unknown> };
 
 function InstallApp() {
   const pending = () =>
-    (window as unknown as { soviffInstall?: InstallPrompt }).soviffInstall;
+    (window as unknown as { tovvuInstall?: InstallPrompt }).tovvuInstall;
   const [prompt, setPrompt] = useState(pending);
   useEffect(() => {
     const ready = () => setPrompt(pending());
-    window.addEventListener("soviff-install", ready);
-    return () => window.removeEventListener("soviff-install", ready);
+    window.addEventListener("tovvu-install", ready);
+    return () => window.removeEventListener("tovvu-install", ready);
   }, []);
   if (!prompt) return null;
   return (
@@ -516,7 +516,7 @@ function InstallApp() {
         }}
       >
         <Download size={18} />
-        {translate("Install Soviff on this phone")}
+        {translate("Install Tovvu on this phone")}
       </button>
     </div>
   );
@@ -680,7 +680,7 @@ function Reader({
     catalog && app
       ? {
           ...catalog,
-          name: label(owner) || "Soviff",
+          name: label(owner) || "Tovvu",
           chats: catalog.chats
             .filter((c) => !owner || c.owner === owner)
             .map((c) => ({
@@ -792,7 +792,7 @@ function Reader({
                   ? title(chat)
                   : route.list || route.files
                     ? project?.name
-                    : "Soviff"}
+                    : "Tovvu"}
           </strong>
           <span className="metadata">
             {commands.quiet ? (

@@ -6,7 +6,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { addFilter, pickFilter } = require("./lib/task-navigation.cjs");
 
 async function run() {
-  const preview = await startTempPreview("soviff-mr-", process.env, { fixture: "jira" });
+  const preview = await startTempPreview("tovvu-mr-", process.env, { fixture: "jira" });
   const errors = [];
   let browser, page;
   const shots = process.env.SHOTS;

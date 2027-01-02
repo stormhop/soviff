@@ -16,7 +16,7 @@ async function run() {
     ...process.env,
     HOME: home,
     USERPROFILE: home,
-    SOVIFF_SMOKE_PAIRING: "1",
+    TOVVU_SMOKE_PAIRING: "1",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: path.join(home, "no-gitconfig"),
   });

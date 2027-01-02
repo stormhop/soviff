@@ -14,12 +14,12 @@ import (
 )
 
 func init() {
-	if os.Getenv("SOVIFF_COMMAND_HELPER") != "1" {
+	if os.Getenv("TOVVU_COMMAND_HELPER") != "1" {
 		return
 	}
 	input, _ := io.ReadAll(os.Stdin)
 	_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"args": os.Args[1:], "stdin": string(input)})
-	if os.Getenv("SOVIFF_COMMAND_HELPER_EXIT") == "7" {
+	if os.Getenv("TOVVU_COMMAND_HELPER_EXIT") == "7" {
 		os.Exit(7)
 	}
 	os.Exit(0)
@@ -48,7 +48,7 @@ func TestCommandWindowsNPMScriptKeepsArgumentAndStdinBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	t.Setenv("SOVIFF_COMMAND_HELPER", "1")
+	t.Setenv("TOVVU_COMMAND_HELPER", "1")
 	cmd := CommandContext(context.Background(), shim, "one value", "&", "%PATH%", "100%", "Русский")
 	cmd.Stdin = strings.NewReader("protocol request\n")
 	output, err := cmd.Output()
@@ -88,8 +88,8 @@ func TestCommandWindowsExecutablePropagatesExitStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("SOVIFF_COMMAND_HELPER", "1")
-	t.Setenv("SOVIFF_COMMAND_HELPER_EXIT", "7")
+	t.Setenv("TOVVU_COMMAND_HELPER", "1")
+	t.Setenv("TOVVU_COMMAND_HELPER_EXIT", "7")
 	if err := Command(self, "unused").Run(); err == nil {
 		t.Fatal("nonzero helper exit status was lost")
 	}

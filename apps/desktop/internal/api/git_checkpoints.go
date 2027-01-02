@@ -30,7 +30,7 @@ func CreateCheckpoint(repo, threadID, turnID, phase string) (Checkpoint, error) 
 	if !checkpointPart.MatchString(threadID) || !checkpointPart.MatchString(turnID) || (phase != "before" && phase != "after") {
 		return Checkpoint{}, errors.New("Invalid checkpoint identity")
 	}
-	prefix := fmt.Sprintf("refs/soviff/checkpoints/%s/%s-", threadID, turnID)
+	prefix := fmt.Sprintf("refs/tovvu/checkpoints/%s/%s-", threadID, turnID)
 	beforeRef := ""
 	if phase == "after" {
 		beforeRef = prefix + "before"
@@ -83,7 +83,7 @@ func captureCheckpoint(repo, beforeRef string) (Checkpoint, *turnComparison, err
 	if checkout.Head != "" {
 		parents = append(parents, checkout.Head)
 	}
-	indexCommit, err := writeCommit(repo, checkout.IndexTree, parents, "Soviff checkpoint index")
+	indexCommit, err := writeCommit(repo, checkout.IndexTree, parents, "Tovvu checkpoint index")
 	if err != nil {
 		return Checkpoint{}, nil, err
 	}
@@ -95,7 +95,7 @@ func captureCheckpoint(repo, beforeRef string) (Checkpoint, *turnComparison, err
 	if record.Turn != nil {
 		parents = append(parents, record.Turn.Base, record.Turn.Head)
 	}
-	commit, err := writeCommit(repo, tree, parents, "Soviff checkpoint\n\n"+string(data))
+	commit, err := writeCommit(repo, tree, parents, "Tovvu checkpoint\n\n"+string(data))
 	return Checkpoint{Head: checkout.Head, Branch: checkout.Branch, IndexTree: checkout.IndexTree, Commit: commit, CreatedAt: time.Now().UTC()}, record.Turn, err
 }
 
@@ -157,7 +157,7 @@ func snapshotTree(repo string) (string, error) {
 }
 
 func snapshotTrees(repo string) (string, string, error) {
-	index, err := os.CreateTemp("", "soviff-index-")
+	index, err := os.CreateTemp("", "tovvu-index-")
 	if err != nil {
 		return "", "", err
 	}
@@ -408,7 +408,7 @@ func undoableDiscard(repo string, paths []string, discard func() error) (string,
 	if err != nil {
 		return "", err
 	}
-	ref := "refs/soviff/discard/" + fmt.Sprintf("%d-%s", time.Now().UTC().UnixNano(), token)
+	ref := "refs/tovvu/discard/" + fmt.Sprintf("%d-%s", time.Now().UTC().UnixNano(), token)
 	if _, err = git(repo, "update-ref", ref, commit); err != nil {
 		return "", err
 	}
@@ -492,7 +492,7 @@ func discardIndexTree(repo string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir, err := os.MkdirTemp("", "soviff-discard-index-")
+	dir, err := os.MkdirTemp("", "tovvu-discard-index-")
 	if err != nil {
 		return "", err
 	}
@@ -513,7 +513,7 @@ func discardIndexTree(repo string) (string, error) {
 }
 
 func discardSnapshotCommit(repo string, paths []string) (string, error) {
-	worktreeCommit, err := snapshotCommit(repo, "Soviff discard working tree")
+	worktreeCommit, err := snapshotCommit(repo, "Tovvu discard working tree")
 	if err != nil {
 		return "", err
 	}
@@ -548,7 +548,7 @@ func discardSnapshotCommit(repo string, paths []string) (string, error) {
 		{mode: "040000", kind: "tree", oid: strings.TrimSpace(worktreeTree), name: "worktree"},
 		{mode: "100644", kind: "blob", oid: pathsBlob, name: "paths"},
 	}
-	return discardCommit(repo, entries, "Soviff discard undo")
+	return discardCommit(repo, entries, "Tovvu discard undo")
 }
 
 type treeEntry struct {
@@ -625,7 +625,7 @@ func finalizeDiscardSnapshot(repo, beforeCommit string, paths []string) (string,
 	if err != nil {
 		return "", err
 	}
-	worktreeCommit, err := snapshotCommit(repo, "Soviff discard result")
+	worktreeCommit, err := snapshotCommit(repo, "Tovvu discard result")
 	if err != nil {
 		return "", err
 	}
@@ -650,7 +650,7 @@ func finalizeDiscardSnapshot(repo, beforeCommit string, paths []string) (string,
 		treeEntry{mode: "040000", kind: "tree", oid: strings.TrimSpace(indexTree), name: "after-index"},
 		treeEntry{mode: "040000", kind: "tree", oid: strings.TrimSpace(worktreeTree), name: "after-worktree"},
 	)
-	return discardCommit(repo, entries, "Soviff discard undo")
+	return discardCommit(repo, entries, "Tovvu discard undo")
 }
 
 func readTreeEntry(repo, tree, name string) (treeEntry, error) {
@@ -782,11 +782,11 @@ func UndoDiscard(repo, token string) error {
 	if err != nil {
 		return err
 	}
-	name := strings.TrimPrefix(token, "refs/soviff/discard/")
+	name := strings.TrimPrefix(token, "refs/tovvu/discard/")
 	if !checkpointPart.MatchString(name) {
 		return errors.New("Invalid undo token")
 	}
-	ref := "refs/soviff/discard/" + name
+	ref := "refs/tovvu/discard/" + name
 	commit, err := commitRef(root, ref)
 	if err != nil {
 		return errors.New("Undo record not found")
@@ -825,7 +825,7 @@ func UndoDiscard(repo, token string) error {
 	if err != nil {
 		return errors.New("Invalid undo record")
 	}
-	currentWorktree, err := snapshotCommit(root, "Soviff undo comparison")
+	currentWorktree, err := snapshotCommit(root, "Tovvu undo comparison")
 	if err != nil {
 		return err
 	}
@@ -936,7 +936,7 @@ func writeCommit(repo, tree string, parents []string, message string) (string, e
 		args = append(args, "-p", parent)
 	}
 	args = append(args, "-m", message)
-	extra := []string{"GIT_AUTHOR_NAME=Soviff", "GIT_AUTHOR_EMAIL=soviff@local", "GIT_COMMITTER_NAME=Soviff", "GIT_COMMITTER_EMAIL=soviff@local"}
+	extra := []string{"GIT_AUTHOR_NAME=Tovvu", "GIT_AUTHOR_EMAIL=tovvu@local", "GIT_COMMITTER_NAME=Tovvu", "GIT_COMMITTER_EMAIL=tovvu@local"}
 	commit, err := gitCommand(context.Background(), 15*time.Second, repo, nil, extra, args...)
 	return strings.TrimSpace(commit), err
 }
@@ -950,7 +950,7 @@ func gitWithExtraEnv(repo string, env []string, args ...string) (string, error) 
 }
 
 func checkpointCommit(repo, ref string) (string, error) {
-	if strings.HasPrefix(ref, "refs/soviff/checkpoints/") {
+	if strings.HasPrefix(ref, "refs/tovvu/checkpoints/") {
 		if _, err := git(repo, "check-ref-format", ref); err != nil {
 			return "", errors.New("Invalid checkpoint ref")
 		}
@@ -959,7 +959,7 @@ func checkpointCommit(repo, ref string) (string, error) {
 	if ref == "" || strings.ContainsAny(ref, "/\\") || !checkpointPart.MatchString(ref) {
 		return "", errors.New("Invalid checkpoint")
 	}
-	refs, err := git(repo, "for-each-ref", "--format=%(refname)", "refs/soviff/checkpoints")
+	refs, err := git(repo, "for-each-ref", "--format=%(refname)", "refs/tovvu/checkpoints")
 	if err != nil {
 		return "", err
 	}
@@ -1059,7 +1059,7 @@ func restoreSnapshotFile(repo, tree, path string) error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(dir, ".soviff-restore-"+id)
+	tmp := filepath.Join(dir, ".tovvu-restore-"+id)
 	mode := os.FileMode(0666)
 	if fields[0] == "100755" {
 		mode = 0777
@@ -1138,7 +1138,7 @@ func GCCheckpointRefs(repo, threadID string, olderThan time.Time) error {
 	if threadID != "" && !checkpointPart.MatchString(threadID) {
 		return errors.New("Invalid thread ID")
 	}
-	refs, err := git(root, "for-each-ref", "--format=%(refname) %(committerdate:unix)", "refs/soviff/checkpoints")
+	refs, err := git(root, "for-each-ref", "--format=%(refname) %(committerdate:unix)", "refs/tovvu/checkpoints")
 	if err != nil {
 		return err
 	}
@@ -1147,7 +1147,7 @@ func GCCheckpointRefs(repo, threadID string, olderThan time.Time) error {
 		if len(fields) != 2 || fields[0] == "" {
 			continue
 		}
-		if threadID != "" && !strings.HasPrefix(fields[0], "refs/soviff/checkpoints/"+threadID+"/") {
+		if threadID != "" && !strings.HasPrefix(fields[0], "refs/tovvu/checkpoints/"+threadID+"/") {
 			continue
 		}
 		if olderThan.IsZero() {
@@ -1167,7 +1167,7 @@ func GCCheckpointRefs(repo, threadID string, olderThan time.Time) error {
 	if olderThan.IsZero() {
 		return nil
 	}
-	discardRefs, err := git(root, "for-each-ref", "--format=%(refname) %(committerdate:unix)", "refs/soviff/discard")
+	discardRefs, err := git(root, "for-each-ref", "--format=%(refname) %(committerdate:unix)", "refs/tovvu/discard")
 	if err != nil {
 		return err
 	}

@@ -67,7 +67,7 @@ function StatsContent({ data, days, provider, metric, card, error }: {
       {error && <p role="alert">{error}</p>}
       <div className="usage-export" aria-hidden="true">
         <div ref={card} className="usage-export-card">
-          <h2>{msg("Soviff · Stats & Usage")}</h2>
+          <h2>{msg("Tovvu · Stats & Usage")}</h2>
           <p>{hourly ? msg("{{scope}} · Last 24 hours", { scope }) : msg("{{scope}} · Last {{count}} days", { scope, count: days })}</p>
           <strong>{money(totals.cost)}</strong>
           <p>{msg("API estimate")}</p>
@@ -177,7 +177,7 @@ export function UsageStatsPane() {
       });
       if ((await saveUsageCard(content)) === "download") {
         const link = document.createElement("a");
-        link.download = "soviff-usage.png";
+        link.download = "tovvu-usage.png";
         link.href = content;
         link.click();
       }

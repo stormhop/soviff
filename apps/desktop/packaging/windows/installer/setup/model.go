@@ -10,7 +10,7 @@ const (
 	height = 411
 	banner = 184
 
-	owlSize = 80
+	ibexSize = 80
 )
 
 type screen int
@@ -56,17 +56,17 @@ type problem struct {
 func failure(code int) problem {
 	switch code {
 	case 11:
-		return problem{"Microsoft Edge WebView2 is missing", "Soviff needs the WebView2 Runtime. Install it from Microsoft, then try again.", true}
+		return problem{"Microsoft Edge WebView2 is missing", "Tovvu needs the WebView2 Runtime. Install it from Microsoft, then try again.", true}
 	case 12:
 		return problem{"Can’t write to this folder", "Choose another installation folder or check your Windows account permissions.", false}
 	case 13:
-		return problem{"Couldn’t replace Soviff", "Close Soviff, including any running background processes, and try again.", true}
+		return problem{"Couldn’t replace Tovvu", "Close Tovvu, including any running background processes, and try again.", true}
 	case 14:
 		return problem{"Couldn’t create a shortcut", "Check your Start menu and desktop permissions or go back to change the shortcut option.", false}
 	case 15:
 		return problem{"Couldn’t finish setup", "Windows couldn’t register the uninstaller. Check available disk space and try again.", true}
 	case 16:
-		return problem{"Couldn’t launch Soviff", "Soviff is installed. Try opening the app from the Start menu.", false}
+		return problem{"Couldn’t launch Tovvu", "Tovvu is installed. Try opening the app from the Start menu.", false}
 	case 17:
 		return problem{"This folder is already in use", "Choose another folder to avoid overwriting existing files.", false}
 	default:
@@ -116,7 +116,7 @@ func (m model) controls() []control {
 			add(primary, "Close", 444, 359, 96, 36)
 		} else {
 			add(cancel, "Close", 342, 359, 78, 36)
-			add(primary, "Launch Soviff", 429, 359, 111, 36)
+			add(primary, "Launch Tovvu", 429, 359, 111, 36)
 		}
 	case failed:
 		add(cancel, "Cancel", 357, 359, 78, 36)
@@ -171,7 +171,7 @@ func (m *model) fail(code int) {
 	if m.uninstall {
 		switch code {
 		case 21:
-			m.issue = problem{"Couldn’t remove Soviff", "Close Soviff and try again. If Soviff is already closed, check that you have permission to remove it.", true}
+			m.issue = problem{"Couldn’t remove Tovvu", "Close Tovvu and try again. If Tovvu is already closed, check that you have permission to remove it.", true}
 		case 22:
 			m.issue = problem{"Couldn’t finish uninstalling", "Windows couldn’t remove all shortcuts or installation details. Check your folder permissions and try again.", true}
 		default:
@@ -185,9 +185,9 @@ func (m *model) fail(code int) {
 
 func (m model) title() string {
 	if m.uninstall {
-		return [...]string{"Uninstall Soviff?", "Uninstalling Soviff", "Soviff uninstalled", "Uninstall paused"}[m.page]
+		return [...]string{"Uninstall Tovvu?", "Uninstalling Tovvu", "Tovvu uninstalled", "Uninstall paused"}[m.page]
 	}
-	return [...]string{"Install Soviff", "Installing Soviff", "Soviff is ready", "Setup paused"}[m.page]
+	return [...]string{"Install Tovvu", "Installing Tovvu", "Tovvu is ready", "Setup paused"}[m.page]
 }
 
 func (m model) keyAction(enter bool) action {
@@ -219,11 +219,11 @@ func (m model) task() string {
 		return "Copying application files…"
 	case shortcuts:
 		if !m.desktop {
-			return "Adding Soviff to the Start menu…"
+			return "Adding Tovvu to the Start menu…"
 		}
 		return "Creating shortcuts…"
 	case finishing:
-		return "Registering Soviff…"
+		return "Registering Tovvu…"
 	}
 	return "Preparing to install…"
 }
@@ -245,8 +245,8 @@ func (m model) workerOptions() string {
 
 func destination(selected string) string {
 	clean := strings.TrimRight(selected, "\\")
-	if strings.EqualFold(clean, "Soviff") || strings.HasSuffix(strings.ToLower(clean), "\\soviff") {
+	if strings.EqualFold(clean, "Tovvu") || strings.HasSuffix(strings.ToLower(clean), "\\tovvu") {
 		return clean
 	}
-	return clean + "\\Soviff"
+	return clean + "\\Tovvu"
 }

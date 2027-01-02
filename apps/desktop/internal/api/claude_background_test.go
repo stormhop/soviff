@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func claudeScriptHarness(t *testing.T, script string) (*Harness, string) {

@@ -17,11 +17,11 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ vars.SITE_DEPLOY_ENABLED == 'true' }}
+    if: ${{ vars.TOVVU_SITE_DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://soviff.dev
+      url: https://tovvu.dev
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,12 +37,12 @@ jobs:
 
       - name: Build site
         env:
-          SOVIFF_SITE_URL: ${{ vars.SOVIFF_SITE_URL }}
-          SOVIFF_SITE_BASE: ${{ vars.SOVIFF_SITE_BASE }}
+          TOVVU_SITE_URL: ${{ vars.TOVVU_SITE_URL }}
+          TOVVU_SITE_BASE: ${{ vars.TOVVU_SITE_BASE }}
         run: npm run web:build
 
       - name: Check documentation links
-        if: ${{ vars.SOVIFF_SITE_BASE == '' || vars.SOVIFF_SITE_BASE == '/' }}
+        if: ${{ vars.TOVVU_SITE_BASE == '' || vars.TOVVU_SITE_BASE == '/' }}
         run: npm run web:check-docs
 
       - name: Publish
@@ -50,7 +50,7 @@ jobs:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          SITE_ROOT: /srv/soviff.dev
+          SITE_ROOT: /srv/tovvu.dev
           KEEP_RELEASES: '5'
         run: |
           set -euo pipefail

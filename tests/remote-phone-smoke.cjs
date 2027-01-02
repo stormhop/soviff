@@ -63,12 +63,12 @@ async function until(check, message, ms = 10000) {
 }
 
 async function run() {
-  const record = path.join(os.tmpdir(), `soviff-push-${process.pid}`);
+  const record = path.join(os.tmpdir(), `tovvu-push-${process.pid}`);
   const preview = await startTempPreview("remote-phone-", {
     ...process.env,
-    SOVIFF_SMOKE_PAIRING: "1",
-    SOVIFF_SMOKE_CLIENT: "1",
-    SOVIFF_SMOKE_PUSH: record,
+    TOVVU_SMOKE_PAIRING: "1",
+    TOVVU_SMOKE_CLIENT: "1",
+    TOVVU_SMOKE_PUSH: record,
   });
   const push = pushReader(record);
   const speech = path.join(preview.dir, "speech.wav");

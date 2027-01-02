@@ -47,7 +47,7 @@ func pickFolder(owner uintptr, current string) (string, error) {
 	if status := dialog.call(setOptions, pickFolders|forceFileSystem|pathMustExist); status != 0 {
 		return "", fmt.Errorf("SetOptions (%#x)", status)
 	}
-	title := utf16("Choose where to install Soviff")
+	title := utf16("Choose where to install Tovvu")
 	dialog.call(setTitle, uintptr(unsafe.Pointer(title)))
 	parent := utf16(filepath.Dir(current))
 	hr, _, _ = shell32.NewProc("SHCreateItemFromParsingName").Call(uintptr(unsafe.Pointer(parent)), 0, uintptr(unsafe.Pointer(&itemID)), uintptr(unsafe.Pointer(&folder)))

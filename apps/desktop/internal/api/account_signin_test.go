@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/accounts"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func TestSignInReadsOnlyCompleteProviderLinks(t *testing.T) {

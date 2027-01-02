@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 const connectAttempts = 3
@@ -60,7 +60,7 @@ func NewManager(db *store.Store, manual *Server, transport http.RoundTripper, re
 		agents: agents, reader: reader, db: db, state: "off", connect: connectTunnel, source: source, prepare: source.install, progress: -1,
 		startupTimeout: 2 * time.Minute, probeInterval: 15 * time.Second, retryInterval: 3 * time.Second,
 		retryBase: 15 * time.Second, lostLimit: 3 * time.Minute,
-		base: newRegistry(db), client: cmp.Or(os.Getenv("SOVIFF_REMOTE_CLIENT_ORIGIN"), defaultClient),
+		base: newRegistry(db), client: cmp.Or(os.Getenv("TOVVU_REMOTE_CLIENT_ORIGIN"), defaultClient),
 	}
 	m.base.agents = agents
 	m.base.pushClient = pushClient(transport)
@@ -85,7 +85,7 @@ func NewManager(db *store.Store, manual *Server, transport http.RoundTripper, re
 			p.mu.Lock()
 			p.agents = agents
 			p.pushClient = pushClient(transport)
-			if os.Getenv("SOVIFF_REMOTE_PORT") != "" {
+			if os.Getenv("TOVVU_REMOTE_PORT") != "" {
 				if vault, ok := agents.(Vault); ok {
 					p.vault, p.vaultScope = vault, p.origin+" "+p.client
 					p.restore()
@@ -492,7 +492,7 @@ func (m *Manager) Desktop(w http.ResponseWriter, r *http.Request) {
 		Action, ID string
 		FileAccess
 	}
-	if r.Header.Get("X-Soviff-Desktop") != "1" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&cmd) != nil {
+	if r.Header.Get("X-Tovvu-Desktop") != "1" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&cmd) != nil {
 		w.WriteHeader(400)
 		return
 	}

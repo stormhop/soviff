@@ -20,20 +20,20 @@ const links = [
 ];
 ---
 
-<div class="soviff-header-shell" data-docs={useDocsHeader ? '' : undefined}>
-  <div class="soviff-header">
-    <div class="soviff-header-title">
-      <a class="soviff-brand" href={base} aria-label="Soviff home">
+<div class="tovvu-header-shell" data-docs={useDocsHeader ? '' : undefined}>
+  <div class="tovvu-header">
+    <div class="tovvu-header-title">
+      <a class="tovvu-brand" href={base} aria-label="Tovvu home">
         <img src={logo.src} alt="" width="30" height="30" />
-        <span>soviff</span>
+        <span>tovvu</span>
       </a>
       {useDocsHeader && <a class="docs-home" href={`${base}docs/`} aria-current={path === DOCS_HOME ? 'page' : undefined}>Docs</a>}
     </div>
-    <div class="soviff-header-search print:hidden">
+    <div class="tovvu-header-search print:hidden">
       <Search />
     </div>
-    <div class="soviff-header-end sl-hidden md:sl-flex print:hidden">
-      <nav class="soviff-header-nav" aria-label="Site">
+    <div class="tovvu-header-end sl-hidden md:sl-flex print:hidden">
+      <nav class="tovvu-header-nav" aria-label="Site">
         {links.map(link => (
           <a href={link.href} aria-current={link.active ? 'page' : undefined}>{link.label}</a>
         ))}
@@ -69,27 +69,27 @@ const links = [
 </div>
 
 <style>
-  :global(html:has(.soviff-header-shell[data-docs])) {
-    --soviff-header-row-height: 3.625rem;
-    --sl-nav-height: calc(var(--soviff-header-row-height) + 2.625rem);
+  :global(html:has(.tovvu-header-shell[data-docs])) {
+    --tovvu-header-row-height: 3.625rem;
+    --sl-nav-height: calc(var(--tovvu-header-row-height) + 2.625rem);
   }
-  :global(header.header:has(.soviff-header-shell[data-docs])) {
+  :global(header.header:has(.tovvu-header-shell[data-docs])) {
     padding: 0;
     background: color-mix(in srgb, var(--sl-color-black) 94%, transparent);
   }
-  .soviff-header-shell {
+  .tovvu-header-shell {
     height: 100%;
   }
-  .soviff-header-shell[data-docs] {
+  .tovvu-header-shell[data-docs] {
     --docs-control-size: 2.25rem;
     --docs-control-radius: 0.55rem;
     --docs-hover: color-mix(in srgb, var(--sl-color-white) 6%, transparent);
   }
-  .soviff-header-shell[data-docs] .soviff-header {
-    height: var(--soviff-header-row-height);
+  .tovvu-header-shell[data-docs] .tovvu-header {
+    height: var(--tovvu-header-row-height);
     padding-inline: var(--sl-nav-pad-x);
   }
-  .soviff-header {
+  .tovvu-header {
     display: flex;
     align-items: center;
     gap: var(--sl-nav-gap);
@@ -97,7 +97,7 @@ const links = [
     max-width: 98rem;
     margin-inline: auto;
   }
-  .soviff-header-title {
+  .tovvu-header-title {
     display: flex;
     align-items: center;
     flex-shrink: 0;
@@ -106,7 +106,7 @@ const links = [
     padding: 0.25rem;
     margin: -0.25rem;
   }
-  .soviff-brand {
+  .tovvu-brand {
     display: flex;
     align-items: center;
     gap: 0.55rem;
@@ -116,10 +116,10 @@ const links = [
     font-weight: 700;
     letter-spacing: -0.03em;
   }
-  .soviff-brand img {
+  .tovvu-brand img {
     border-radius: 8px;
   }
-  .soviff-header-shell[data-docs] .soviff-brand {
+  .tovvu-header-shell[data-docs] .tovvu-brand {
     font-size: 1.2rem;
   }
   .docs-home {
@@ -144,21 +144,21 @@ const links = [
     border-color: transparent;
     color: var(--sl-color-accent-high);
   }
-  .soviff-header-search {
+  .tovvu-header-search {
     display: flex;
     flex: 1 1 auto;
     justify-content: flex-start;
   }
-  .soviff-header-end {
+  .tovvu-header-end {
     align-items: center;
     gap: 1.25rem;
   }
-  .soviff-header-nav {
+  .tovvu-header-nav {
     display: flex;
     align-items: center;
     gap: 1.25rem;
   }
-  .soviff-header-nav a {
+  .tovvu-header-nav a {
     font-family: var(--sl-font-mono);
     font-size: 0.75rem;
     font-weight: 500;
@@ -168,24 +168,24 @@ const links = [
     color: var(--sl-color-gray-2);
     transition: color 0.15s ease;
   }
-  .soviff-header-nav a:hover,
-  .soviff-header-nav a[aria-current='page'] {
+  .tovvu-header-nav a:hover,
+  .tovvu-header-nav a[aria-current='page'] {
     color: var(--sl-color-white);
   }
-  .soviff-header-shell[data-docs] .soviff-header-end,
-  .soviff-header-shell[data-docs] .soviff-header-nav {
+  .tovvu-header-shell[data-docs] .tovvu-header-end,
+  .tovvu-header-shell[data-docs] .tovvu-header-nav {
     gap: 0.4rem;
   }
-  .soviff-header-shell[data-docs] .soviff-header-search {
+  .tovvu-header-shell[data-docs] .tovvu-header-search {
     justify-content: center;
     min-width: 0;
   }
-  .soviff-header-shell[data-docs] .soviff-header-search :global(button[data-open-modal]) {
+  .tovvu-header-shell[data-docs] .tovvu-header-search :global(button[data-open-modal]) {
     max-width: 26rem;
     height: var(--docs-control-size);
     border-radius: var(--docs-control-radius);
   }
-  .soviff-header-shell[data-docs] .soviff-header-nav a {
+  .tovvu-header-shell[data-docs] .tovvu-header-nav a {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -199,16 +199,16 @@ const links = [
     letter-spacing: normal;
     text-transform: none;
   }
-  .soviff-header-shell[data-docs] .soviff-header-nav a:hover,
-  .soviff-header-shell[data-docs] :global(starlight-theme-select label:hover) {
+  .tovvu-header-shell[data-docs] .tovvu-header-nav a:hover,
+  .tovvu-header-shell[data-docs] :global(starlight-theme-select label:hover) {
     background: var(--docs-hover);
   }
-  .soviff-header-shell[data-docs] :global(starlight-theme-select label) {
+  .tovvu-header-shell[data-docs] :global(starlight-theme-select label) {
     width: 2.75rem;
     height: var(--docs-control-size);
     border-radius: var(--docs-control-radius);
   }
-  .soviff-header-shell[data-docs] :global(starlight-theme-select select) {
+  .tovvu-header-shell[data-docs] :global(starlight-theme-select select) {
     width: 100%;
     height: 100%;
     margin: 0;
@@ -216,18 +216,18 @@ const links = [
     border-radius: inherit;
     color: transparent;
   }
-  .soviff-header-shell[data-docs] :global(starlight-theme-select .label-icon) {
+  .tovvu-header-shell[data-docs] :global(starlight-theme-select .label-icon) {
     inset-inline-start: 0.5rem;
     font-size: 1rem;
   }
-  .soviff-header-shell[data-docs] :global(starlight-theme-select .caret) {
+  .tovvu-header-shell[data-docs] :global(starlight-theme-select .caret) {
     inset-inline-end: 0.35rem;
     font-size: 0.875rem;
   }
   .docs-sections {
     display: flex;
     align-items: center;
-    height: calc(var(--sl-nav-height) - var(--soviff-header-row-height));
+    height: calc(var(--sl-nav-height) - var(--tovvu-header-row-height));
     max-width: 98rem;
     margin-inline: auto;
     padding-inline: var(--sl-nav-pad-x);
@@ -274,7 +274,7 @@ const links = [
     padding-inline: 0.65rem;
     border: 0;
     border-radius: var(--docs-control-radius);
-    background: var(--soviff-surface);
+    background: var(--tovvu-surface);
     color: var(--sl-color-white);
     font-size: 0.875rem;
     font-weight: 550;
@@ -297,34 +297,34 @@ const links = [
     box-shadow: var(--sl-shadow-lg);
   }
   @media (max-width: 49.999rem) {
-    :global(html:has(.soviff-header-shell[data-docs])) {
-      --soviff-header-row-height: 3.5rem;
-      --sl-nav-height: calc(var(--soviff-header-row-height) + 3rem);
+    :global(html:has(.tovvu-header-shell[data-docs])) {
+      --tovvu-header-row-height: 3.5rem;
+      --sl-nav-height: calc(var(--tovvu-header-row-height) + 3rem);
       --sl-menu-button-size: 2.5rem;
     }
-    .soviff-header-shell[data-docs] {
+    .tovvu-header-shell[data-docs] {
       --docs-control-size: 2.5rem;
     }
-    .soviff-header-shell[data-docs] .soviff-header {
+    .tovvu-header-shell[data-docs] .tovvu-header {
       gap: 0.5rem;
     }
-    :global([data-has-sidebar]) .soviff-header-shell[data-docs] .soviff-header {
+    :global([data-has-sidebar]) .tovvu-header-shell[data-docs] .tovvu-header {
       padding-inline-end: calc(var(--sl-nav-pad-x) + var(--sl-menu-button-size) + 0.5rem);
     }
-    :global(html:has(.soviff-header-shell[data-docs]) .sl-menu-button) {
-      top: calc((var(--soviff-header-row-height) - var(--sl-menu-button-size)) / 2);
+    :global(html:has(.tovvu-header-shell[data-docs]) .sl-menu-button) {
+      top: calc((var(--tovvu-header-row-height) - var(--sl-menu-button-size)) / 2);
       border: 1px solid var(--sl-color-hairline);
       border-radius: 0.55rem;
-      background: var(--soviff-surface);
+      background: var(--tovvu-surface);
       color: var(--sl-color-white);
       box-shadow: none;
     }
-    :global(html:has(.soviff-header-shell[data-docs]) .sl-menu-button:has(~ :popover-open)) {
+    :global(html:has(.tovvu-header-shell[data-docs]) .sl-menu-button:has(~ :popover-open)) {
       background: var(--sl-color-accent-low);
       color: var(--sl-color-accent-high);
     }
-    .soviff-header-search,
-    .soviff-header-shell[data-docs] .soviff-header-search {
+    .tovvu-header-search,
+    .tovvu-header-shell[data-docs] .tovvu-header-search {
       justify-content: flex-end;
     }
     .docs-section-picker[popover] .docs-mobile-links {
@@ -338,11 +338,11 @@ const links = [
     }
   }
   @media (min-width: 64rem) {
-    .soviff-header-shell[data-docs] .soviff-header {
+    .tovvu-header-shell[data-docs] .tovvu-header {
       display: grid;
       grid-template-columns: minmax(0, 1fr) min(33vw, 26rem) minmax(0, 1fr);
     }
-    .soviff-header-shell[data-docs] .soviff-header-end {
+    .tovvu-header-shell[data-docs] .tovvu-header-end {
       justify-self: end;
     }
   }

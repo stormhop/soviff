@@ -9,9 +9,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
-	"github.com/stormhop/soviff/apps/desktop/internal/usage"
+	"github.com/stormhop/tovvu/apps/desktop/internal/accounts"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/usage"
 )
 
 func TestUsagePollingWithoutWindow(t *testing.T) {
@@ -19,9 +19,9 @@ func TestUsagePollingWithoutWindow(t *testing.T) {
 	script := providerHelperBinary(t, dir, "agy")
 	calls := filepath.Join(dir, "calls")
 	ready := filepath.Join(dir, "ready")
-	t.Setenv("SOVIFF_PROVIDER_HELPER", "usage")
-	t.Setenv("SOVIFF_PROVIDER_CALLS", calls)
-	t.Setenv("SOVIFF_PROVIDER_READY", ready)
+	t.Setenv("TOVVU_PROVIDER_HELPER", "usage")
+	t.Setenv("TOVVU_PROVIDER_CALLS", calls)
+	t.Setenv("TOVVU_PROVIDER_READY", ready)
 	synctest.Test(t, func(t *testing.T) {
 		h := NewHarness(&Store{Dir: dir})
 		defer h.Close()
@@ -86,7 +86,7 @@ func TestUsageRefreshError(t *testing.T) {
 
 func TestReadUsageTimeoutReturnsFriendlyError(t *testing.T) {
 	script := providerHelperBinary(t, t.TempDir(), "slow-cli")
-	t.Setenv("SOVIFF_PROVIDER_HELPER", "wait")
+	t.Setenv("TOVVU_PROVIDER_HELPER", "wait")
 
 	t.Run("antigravity", func(t *testing.T) {
 		prev := antigravityUsageTimeout

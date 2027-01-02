@@ -18,7 +18,7 @@ function ErrorScreen({ details }: { details: string }) {
   const info = useQuery({ queryKey: ["app-info"], queryFn: () => api<AppInfo>("app/info"), staleTime: Infinity });
   const copy = async () => {
     try {
-      await copyText([info.data && "Soviff " + info.data.version, details].filter(Boolean).join("\n"));
+      await copyText([info.data && "Tovvu " + info.data.version, details].filter(Boolean).join("\n"));
       setCopied(msg("Error copied"));
     } catch (error) {
       setCopied(String(error));
@@ -27,7 +27,7 @@ function ErrorScreen({ details }: { details: string }) {
   return (
     <main className="app-error flex h-screen flex-col items-center justify-center gap-4 bg-background p-8 text-foreground">
       <div role="alert" className="max-w-md text-center">
-        <h1 className="text-lg font-semibold">{msg("Soviff ran into a problem")}</h1>
+        <h1 className="text-lg font-semibold">{msg("Tovvu ran into a problem")}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {msg("Your chats are saved. Reload the window to continue. If the problem comes back, open Home.")}
         </p>

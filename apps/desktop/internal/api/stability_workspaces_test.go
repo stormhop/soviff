@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/workspaces"
 )
 
 func mergedWorktree(t *testing.T, h *Harness, p model.Project, name string) model.Workspace {

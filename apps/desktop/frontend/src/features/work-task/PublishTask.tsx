@@ -69,7 +69,7 @@ export function PublishTask({ task }: { task: Project }) {
   return (
     <TaskDialogFrame
       title={msg("Commit and push the task")}
-      description={msg("Soviff commits all changes, new files included, and pushes the branch of each repository.")}
+      description={msg("Tovvu commits all changes, new files included, and pushes the branch of each repository.")}
       busy={busy}
       error={Object.keys(failures).length ? msg("Some repositories were not pushed. The others are already on the server.") : ""}
       size="list"

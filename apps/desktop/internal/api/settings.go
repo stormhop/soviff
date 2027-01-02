@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
 	"io"
 	"maps"
 	"net/url"
@@ -18,8 +18,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/kballard/go-shellquote"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
 )
 
 const appSettingsKey = "app"
@@ -100,12 +100,12 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 		s.TerminalMinimumContrast = def.TerminalMinimumContrast
 	}
 	switch s.TerminalDarkTheme {
-	case "soviff", "dark", "catppuccin-mocha", "solarized":
+	case "tovvu", "dark", "catppuccin-mocha", "solarized":
 	default:
 		s.TerminalDarkTheme = def.TerminalDarkTheme
 	}
 	switch s.TerminalLightTheme {
-	case "soviff", "solarized":
+	case "tovvu", "solarized":
 	default:
 		s.TerminalLightTheme = def.TerminalLightTheme
 	}
@@ -279,7 +279,7 @@ func validateAppSettings(s AppSettings) error {
 	if s.CleanupInactiveDays < 1 || s.CleanupInactiveDays > 3650 {
 		return errors.New("Cleanup interval must be between 1 and 3650 days")
 	}
-	if !slices.Contains([]string{"off", "agent", "on"}, s.KeepComputerAwake) || !slices.Contains([]string{"soviff-first", "terminal-first"}, s.TerminalShortcutPolicy) {
+	if !slices.Contains([]string{"off", "agent", "on"}, s.KeepComputerAwake) || !slices.Contains([]string{"tovvu-first", "terminal-first"}, s.TerminalShortcutPolicy) {
 		return errors.New("Unknown settings option")
 	}
 
@@ -508,7 +508,7 @@ func settingsCLI(route string) (map[string]any, error) {
 	exe := orchestration.Command()
 	if route == "settings/cli/register" {
 		if _, err = os.Stat(exe); err != nil {
-			return nil, errors.New("The bundled Soviff CLI is unavailable")
+			return nil, errors.New("The bundled Tovvu CLI is unavailable")
 		}
 	}
 	return settingsCLILink(route, exe, home, filepath.SplitList(os.Getenv("PATH")))
@@ -534,7 +534,7 @@ func (a *API) settingsProjectFiles(id string) (map[string]any, error) {
 		}
 	}
 	var yaml, filename string
-	for _, name := range []string{"soviff.yaml"} {
+	for _, name := range []string{"tovvu.yaml"} {
 		info, e := root.Stat(name)
 		if os.IsNotExist(e) {
 			continue

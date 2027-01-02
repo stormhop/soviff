@@ -6,14 +6,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-new-workspace-");
+  const preview = await startTempPreview("tovvu-new-workspace-");
   let browser;
   try {
     const repo = path.join(preview.dir, "notebook");
     execFileSync("git", ["init", "-q", "-b", "main", repo]);
     await fs.writeFile(
-      path.join(repo, "soviff.yaml"),
-      'scripts:\n  setup: |\n    test ! -f "$SOVIFF_ROOT_PATH/fail-setup"\n    echo "$SOVIFF_WORKSPACE_NAME" > installed\nsetupAgentStartupPolicy: wait-for-setup\n',
+      path.join(repo, "tovvu.yaml"),
+      'scripts:\n  setup: |\n    test ! -f "$TOVVU_ROOT_PATH/fail-setup"\n    echo "$TOVVU_WORKSPACE_NAME" > installed\nsetupAgentStartupPolicy: wait-for-setup\n',
     );
     execFileSync("git", ["-C", repo, "add", "."]);
     execFileSync("git", [
@@ -131,7 +131,7 @@ async function smoke() {
         );
         await page.keyboard.press("Meta+Shift+n");
         await dialog.waitFor();
-        await dialog.getByText("soviff.yaml", { exact: true }).waitFor();
+        await dialog.getByText("tovvu.yaml", { exact: true }).waitFor();
         for (const tab of [
           "Auto",
           hosted,

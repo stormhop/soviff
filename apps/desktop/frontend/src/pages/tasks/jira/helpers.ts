@@ -47,10 +47,10 @@ export const JIRA_LIST_COLUMNS: readonly JiraListColumn[] = [
   { id: "updated", label: "Updated", defaultVisible: true, width: "100px", widths: [92, 108, 128] },
 ];
 
-const COLUMNS_STORAGE_KEY = "soviff.jira.list-columns.v1";
-const PROJECT_STORAGE_KEY = "soviff.jira.selected-project.v1";
-const VIEW_MODE_STORAGE_KEY = "soviff.jira.view-mode.v1";
-const SAVED_PRESETS_STORAGE_KEY = "soviff.jira.saved-presets.v1";
+const COLUMNS_STORAGE_KEY = "tovvu.jira.list-columns.v1";
+const PROJECT_STORAGE_KEY = "tovvu.jira.selected-project.v1";
+const VIEW_MODE_STORAGE_KEY = "tovvu.jira.view-mode.v1";
+const SAVED_PRESETS_STORAGE_KEY = "tovvu.jira.saved-presets.v1";
 
 export type JiraSavedPreset = {
   id: string;
@@ -153,7 +153,7 @@ export function saveViewMode(mode: JiraViewMode) {
 
 export function loadJiraState<T>(name: string, site: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem("soviff.jira." + name + "." + site);
+    const raw = localStorage.getItem("tovvu.jira." + name + "." + site);
     return raw === null ? fallback : (JSON.parse(raw) as T);
   } catch {
     return fallback;
@@ -162,7 +162,7 @@ export function loadJiraState<T>(name: string, site: string, fallback: T): T {
 
 export function saveJiraState(name: string, site: string, value: unknown) {
   try {
-    localStorage.setItem("soviff.jira." + name + "." + site, JSON.stringify(value));
+    localStorage.setItem("tovvu.jira." + name + "." + site, JSON.stringify(value));
   } catch {
     return;
   }

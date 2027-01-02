@@ -31,7 +31,7 @@ it("has notes for this version in both languages with the same structure", async
 
 it("opens once after an update", async () => {
   start(version, true);
-  await screen.findByRole("dialog", { name: "What's new in Soviff " + version });
+  await screen.findByRole("dialog", { name: "What's new in Tovvu " + version });
   expect(screen.getByRole("heading", { name: "Fixed" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Got it" }));
   expect(screen.queryByRole("dialog")).toBeNull();

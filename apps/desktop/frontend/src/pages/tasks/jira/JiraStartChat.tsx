@@ -244,7 +244,7 @@ export function JiraStartChat({ issue: initial, onClose, onOpen }: { issue: Jira
                 onChange={setPicked}
               />
               <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-                {!all.length ? msg("Add a project in Soviff first") : msg("The agent works in this folder, on its current branch.")}
+                {!all.length ? msg("Add a project in Tovvu first") : msg("The agent works in this folder, on its current branch.")}
                 {!!selected && (selected.added > 0 || selected.deleted > 0) && <span className="flex items-center gap-1">{msg("Uncommitted changes:")} <DiffStat added={selected.added} deleted={selected.deleted} hideZero /></span>}
               </p>
             </div>}

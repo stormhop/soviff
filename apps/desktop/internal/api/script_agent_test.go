@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 type scriptTurn func(ctx context.Context, cfg provider.SessionConfig, in provider.TurnInput, sink provider.Sink) error

@@ -27,8 +27,8 @@ const show = (node: React.ReactNode) =>
 const options = () => screen.getAllByRole("option").map((row) => row.textContent);
 
 it("reads the board and the project saved by earlier versions", () => {
-  localStorage.setItem("soviff.jira.selected-project.v1:work:site", "APP");
-  localStorage.setItem("soviff.jira.board.work:site", '{"id":7,"name":"Atlas Kanban"}');
+  localStorage.setItem("tovvu.jira.selected-project.v1:work:site", "APP");
+  localStorage.setItem("tovvu.jira.board.work:site", '{"id":7,"name":"Atlas Kanban"}');
   expect(loadSavedProjectKey("work:site")).toBe("APP");
   saveSelectedProjectKey("", "work:site");
   expect([loadSavedProjectKey("work:site"), loadJiraState("board", "work:site", null)]).toEqual(["", { id: 7, name: "Atlas Kanban" }]);

@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 func openStreamStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(filepath.Join(t.TempDir(), "soviff.db"))
+	s, err := Open(filepath.Join(t.TempDir(), "tovvu.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestLongAssistantStreamMatchesSavedMessage(t *testing.T) {
 }
 
 func TestItemUpdatesKeepOnlyTheLatestEvent(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "soviff.db"))
+	s, err := Open(filepath.Join(t.TempDir(), "tovvu.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestItemUpdatesKeepOnlyTheLatestEvent(t *testing.T) {
 }
 
 func TestRestartClosesItemsStuckInFinishedChats(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "soviff.db"))
+	s, err := Open(filepath.Join(t.TempDir(), "tovvu.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

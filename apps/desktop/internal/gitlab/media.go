@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 const maxAvatarBytes = 1 << 20

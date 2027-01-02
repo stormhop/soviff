@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 const (
@@ -170,7 +170,7 @@ func fetchHTTPImage(ctx context.Context, client *http.Client, rawURL string) []b
 	if err != nil {
 		return nil
 	}
-	req.Header.Set("User-Agent", "Soviff")
+	req.Header.Set("User-Agent", "Tovvu")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil
@@ -222,7 +222,7 @@ func fetchGitLabProjectJSON(ctx context.Context, client *http.Client, dir, host,
 	if err != nil {
 		return nil
 	}
-	req.Header.Set("User-Agent", "Soviff")
+	req.Header.Set("User-Agent", "Tovvu")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil

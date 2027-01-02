@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 env:
-  GO_MODULE: github.com/stormhop/soviff/apps/desktop/internal/api
-  UPDATE_REPOSITORY: stormhop/soviff
+  GO_MODULE: github.com/stormhop/tovvu/apps/desktop/internal/api
+  UPDATE_REPOSITORY: stormhop/tovvu
   UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
   WINDOWS_RELEASE: ${{ vars.WINDOWS_RELEASE_ENABLED }}
 
@@ -86,22 +86,22 @@ jobs:
         run: |
           set -euo pipefail
           LDFLAGS="-s -w -extldflags=-mmacosx-version-min=15.0 -X ${GO_MODULE}.appVersion=${VERSION} -X ${GO_MODULE}.githubRepo=${UPDATE_REPOSITORY} -X ${GO_MODULE}.updatePublicKey=${UPDATE_PUBLIC_KEY}"
-          mkdir -p build/bin/Soviff.app/Contents/MacOS build/bin/Soviff.app/Contents/Resources build/universal
+          mkdir -p build/bin/Tovvu.app/Contents/MacOS build/bin/Tovvu.app/Contents/Resources build/universal
 
-          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=arm64 go build -tags production -trimpath -ldflags="$LDFLAGS" -o build/universal/soviff-desktop-arm64 .
-          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=amd64 go build -tags production -trimpath -ldflags="$LDFLAGS" -o build/universal/soviff-desktop-amd64 .
-          lipo -create -output build/bin/Soviff.app/Contents/MacOS/soviff-desktop build/universal/soviff-desktop-arm64 build/universal/soviff-desktop-amd64
+          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=arm64 go build -tags production -trimpath -ldflags="$LDFLAGS" -o build/universal/tovvu-desktop-arm64 .
+          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=amd64 go build -tags production -trimpath -ldflags="$LDFLAGS" -o build/universal/tovvu-desktop-amd64 .
+          lipo -create -output build/bin/Tovvu.app/Contents/MacOS/tovvu-desktop build/universal/tovvu-desktop-arm64 build/universal/tovvu-desktop-amd64
 
-          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=arm64 go build -tags production -trimpath -ldflags="$LDFLAGS -X main.cliVersion=${VERSION}" -o build/universal/soviff-arm64 ./cmd/soviff
-          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=amd64 go build -tags production -trimpath -ldflags="$LDFLAGS -X main.cliVersion=${VERSION}" -o build/universal/soviff-amd64 ./cmd/soviff
-          lipo -create -output build/bin/Soviff.app/Contents/MacOS/soviff build/universal/soviff-arm64 build/universal/soviff-amd64
+          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=arm64 go build -tags production -trimpath -ldflags="$LDFLAGS -X main.cliVersion=${VERSION}" -o build/universal/tovvu-arm64 ./cmd/tovvu
+          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=amd64 go build -tags production -trimpath -ldflags="$LDFLAGS -X main.cliVersion=${VERSION}" -o build/universal/tovvu-amd64 ./cmd/tovvu
+          lipo -create -output build/bin/Tovvu.app/Contents/MacOS/tovvu build/universal/tovvu-arm64 build/universal/tovvu-amd64
 
-          sh packaging/darwin/bundle-resources.sh build/bin/Soviff.app/Contents --require-catalog
-          plutil -replace CFBundleShortVersionString -string "${VERSION}" build/bin/Soviff.app/Contents/Info.plist
-          plutil -replace CFBundleVersion -string "${VERSION}" build/bin/Soviff.app/Contents/Info.plist
-          cp ../../LICENSE build/bin/Soviff.app/Contents/Resources/LICENSE
-          node ../../scripts/gen-third-party-notices.mjs build/bin/Soviff.app/Contents/Resources/THIRD_PARTY_NOTICES.txt
-          codesign --force --deep --sign - build/bin/Soviff.app
+          sh packaging/darwin/bundle-resources.sh build/bin/Tovvu.app/Contents --require-catalog
+          plutil -replace CFBundleShortVersionString -string "${VERSION}" build/bin/Tovvu.app/Contents/Info.plist
+          plutil -replace CFBundleVersion -string "${VERSION}" build/bin/Tovvu.app/Contents/Info.plist
+          cp ../../LICENSE build/bin/Tovvu.app/Contents/Resources/LICENSE
+          node ../../scripts/gen-third-party-notices.mjs build/bin/Tovvu.app/Contents/Resources/THIRD_PARTY_NOTICES.txt
+          codesign --force --deep --sign - build/bin/Tovvu.app
         working-directory: apps/desktop
 
       - name: Build Windows binaries and installer
@@ -116,12 +116,12 @@ jobs:
           $env:GOOS = "windows"
           $env:GOARCH = "${{ matrix.arch }}"
           $ldflags = "-s -w -H=windowsgui -X $($env:GO_MODULE).appVersion=$($env:VERSION) -X $($env:GO_MODULE).githubRepo=$($env:UPDATE_REPOSITORY) -X $($env:GO_MODULE).updatePublicKey=$($env:UPDATE_PUBLIC_KEY)"
-          go build -tags production -trimpath -ldflags $ldflags -o build\bin\soviff-desktop.exe .
-          if ($LASTEXITCODE -ne 0) { throw "go build soviff-desktop.exe failed" }
-          go run ./packaging/windows/resources check build\bin\soviff-desktop.exe
-          if ($LASTEXITCODE -ne 0) { throw "soviff-desktop.exe has no application icon" }
-          go build -tags production -trimpath -ldflags "-s -w -X main.cliVersion=$env:VERSION" -o build\bin\soviff.exe .\cmd\soviff
-          if ($LASTEXITCODE -ne 0) { throw "go build soviff.exe failed" }
+          go build -tags production -trimpath -ldflags $ldflags -o build\bin\tovvu-desktop.exe .
+          if ($LASTEXITCODE -ne 0) { throw "go build tovvu-desktop.exe failed" }
+          go run ./packaging/windows/resources check build\bin\tovvu-desktop.exe
+          if ($LASTEXITCODE -ne 0) { throw "tovvu-desktop.exe has no application icon" }
+          go build -tags production -trimpath -ldflags "-s -w -X main.cliVersion=$env:VERSION" -o build\bin\tovvu.exe .\cmd\tovvu
+          if ($LASTEXITCODE -ne 0) { throw "go build tovvu.exe failed" }
 
           makensis /DPRODUCT_VERSION="$env:VERSION" /DARCH="${{ matrix.arch }}" packaging\windows\installer\project.nsi
           if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
@@ -134,13 +134,13 @@ jobs:
           MSIX_CERTIFICATE_BASE64: ${{ secrets.MSIX_CERTIFICATE_BASE64 }}
           MSIX_CERTIFICATE_PASSWORD: ${{ secrets.MSIX_CERTIFICATE_PASSWORD }}
         run: |
-          $certificatePath = Join-Path $env:RUNNER_TEMP "soviff-msix.pfx"
+          $certificatePath = Join-Path $env:RUNNER_TEMP "tovvu-msix.pfx"
           [System.IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:MSIX_CERTIFICATE_BASE64))
 
           ./packaging/windows/package-msix.ps1 `
             -Version "$env:VERSION" `
             -Architecture "${{ matrix.arch }}" `
-            -OutputPath "build/bin/soviff-$env:VERSION-windows-${{ matrix.arch }}.msix" `
+            -OutputPath "build/bin/tovvu-$env:VERSION-windows-${{ matrix.arch }}.msix" `
             -CertificatePath "$certificatePath" `
             -CertificatePassword "$env:MSIX_CERTIFICATE_PASSWORD"
         working-directory: apps/desktop
@@ -149,7 +149,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           mkdir -p release
-          ditto -c -k --keepParent apps/desktop/build/bin/Soviff.app release/unsigned.zip
+          ditto -c -k --keepParent apps/desktop/build/bin/Tovvu.app release/unsigned.zip
 
       - name: Package Windows artifacts
         if: runner.os == 'Windows'
@@ -159,29 +159,29 @@ jobs:
           New-Item -ItemType Directory -Force release | Out-Null
           $installer = Get-ChildItem apps\desktop\build\bin\*installer.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $installer) { throw "NSIS installer not found in build\bin" }
-          Copy-Item $installer.FullName "release\soviff-$env:VERSION-windows-${{ matrix.arch }}-installer.exe"
+          Copy-Item $installer.FullName "release\tovvu-$env:VERSION-windows-${{ matrix.arch }}-installer.exe"
 
           if ($env:MSIX -eq "true") {
             $msix = Get-ChildItem apps\desktop\build\bin\*.msix -ErrorAction SilentlyContinue | Select-Object -First 1
             if (-not $msix) { throw "MSIX package not found in build\bin" }
-            Copy-Item $msix.FullName "release\soviff-$env:VERSION-windows-${{ matrix.arch }}.msix"
+            Copy-Item $msix.FullName "release\tovvu-$env:VERSION-windows-${{ matrix.arch }}.msix"
           }
 
-          $raw = "apps\desktop\build\bin\soviff-desktop.exe"
+          $raw = "apps\desktop\build\bin\tovvu-desktop.exe"
           if (-not (Test-Path -LiteralPath $raw)) { throw "Raw Windows binary not found in build\bin" }
-          $cli = "apps\desktop\build\bin\soviff.exe"
-          Compress-Archive -Path $raw, $cli -DestinationPath "release\soviff-$env:VERSION-windows-${{ matrix.arch }}-portable.zip"
+          $cli = "apps\desktop\build\bin\tovvu.exe"
+          Compress-Archive -Path $raw, $cli -DestinationPath "release\tovvu-$env:VERSION-windows-${{ matrix.arch }}-portable.zip"
 
       - name: Smoke test the Windows binary
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $out = Join-Path $env:RUNNER_TEMP "soviff-version.txt"
-          $portable = Join-Path $env:RUNNER_TEMP "soviff-portable"
-          Expand-Archive "release\soviff-$env:VERSION-windows-${{ matrix.arch }}-portable.zip" -DestinationPath $portable
-          $cliVersion = & "$portable\soviff.exe" --version
-          if ($cliVersion -ne "soviff $env:VERSION") { throw "Unexpected CLI version" }
-          $process = Start-Process -FilePath "$portable\soviff-desktop.exe" `
+          $out = Join-Path $env:RUNNER_TEMP "tovvu-version.txt"
+          $portable = Join-Path $env:RUNNER_TEMP "tovvu-portable"
+          Expand-Archive "release\tovvu-$env:VERSION-windows-${{ matrix.arch }}-portable.zip" -DestinationPath $portable
+          $cliVersion = & "$portable\tovvu.exe" --version
+          if ($cliVersion -ne "tovvu $env:VERSION") { throw "Unexpected CLI version" }
+          $process = Start-Process -FilePath "$portable\tovvu-desktop.exe" `
             -ArgumentList "--version" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out
           if ($process.ExitCode -ne 0) {
             throw "built binary exited with $($process.ExitCode)"
@@ -195,7 +195,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ runner.os == 'macOS' && 'unsigned-macos' || format('soviff-{0}', matrix.artifact) }}
+          name: ${{ runner.os == 'macOS' && 'unsigned-macos' || format('tovvu-{0}', matrix.artifact) }}
           path: release/*
           if-no-files-found: error
           retention-days: 1
@@ -213,7 +213,7 @@ jobs:
         run: sh scripts/build-connectors.sh "$GITHUB_WORKSPACE/release"
       - uses: actions/upload-artifact@v7
         with:
-          name: soviff-connector
+          name: tovvu-connector
           path: release/*
           if-no-files-found: error
           retention-days: 1
@@ -245,36 +245,36 @@ jobs:
           APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: apps/desktop/packaging/darwin/sign-ci.sh "$RUNNER_TEMP/unsigned/Soviff.app" release "$VERSION"
+        run: apps/desktop/packaging/darwin/sign-ci.sh "$RUNNER_TEMP/unsigned/Tovvu.app" release "$VERSION"
 
       - name: Smoke test the macOS binary
         shell: bash
         run: |
           set -euo pipefail
-          output="$(release/soviff-darwin-universal --version)"
+          output="$(release/tovvu-darwin-universal --version)"
           echo "$output"
           case "$output" in
             *"$VERSION"*) ;;
             *) echo "::error::built binary reports '$output', expected version $VERSION"; exit 1 ;;
           esac
           bundle_dir="$(mktemp -d)"
-          ditto -x -k release/soviff-darwin-universal.app.zip "$bundle_dir"
-          bundle_version="$(plutil -extract CFBundleShortVersionString raw -o - "$bundle_dir/Soviff.app/Contents/Info.plist")"
+          ditto -x -k release/tovvu-darwin-universal.app.zip "$bundle_dir"
+          bundle_version="$(plutil -extract CFBundleShortVersionString raw -o - "$bundle_dir/Tovvu.app/Contents/Info.plist")"
           if [ "$bundle_version" != "$VERSION" ]; then
             echo "::error::the app bundle reports version '$bundle_version', expected $VERSION"
             exit 1
           fi
-          test -s "$bundle_dir/Soviff.app/Contents/Resources/icon.icns"
-          test -s "$bundle_dir/Soviff.app/Contents/Resources/Assets.car"
-          test "$(plutil -extract CFBundleIconName raw -o - "$bundle_dir/Soviff.app/Contents/Info.plist")" = icon
-          test -s "$bundle_dir/Soviff.app/Contents/Resources/LICENSE"
-          test -s "$bundle_dir/Soviff.app/Contents/Resources/THIRD_PARTY_NOTICES.txt"
-          test -x "$bundle_dir/Soviff.app/Contents/MacOS/soviff-desktop"
-          test "$("$bundle_dir/Soviff.app/Contents/MacOS/soviff" --version)" = "soviff $VERSION"
+          test -s "$bundle_dir/Tovvu.app/Contents/Resources/icon.icns"
+          test -s "$bundle_dir/Tovvu.app/Contents/Resources/Assets.car"
+          test "$(plutil -extract CFBundleIconName raw -o - "$bundle_dir/Tovvu.app/Contents/Info.plist")" = icon
+          test -s "$bundle_dir/Tovvu.app/Contents/Resources/LICENSE"
+          test -s "$bundle_dir/Tovvu.app/Contents/Resources/THIRD_PARTY_NOTICES.txt"
+          test -x "$bundle_dir/Tovvu.app/Contents/MacOS/tovvu-desktop"
+          test "$("$bundle_dir/Tovvu.app/Contents/MacOS/tovvu" --version)" = "tovvu $VERSION"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: soviff-macos
+          name: tovvu-macos
           path: release/*
           if-no-files-found: error
           retention-days: 1
@@ -313,7 +313,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: release
-          pattern: soviff-*
+          pattern: tovvu-*
           merge-multiple: true
 
       - name: Sign update artifacts
@@ -334,9 +334,9 @@ jobs:
           key_file="$(mktemp)"
           printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key_file"
           trap 'rm -f "$key_file"' EXIT
-          assets=(release/soviff-darwin-universal release/soviff-darwin-universal.app.zip)
+          assets=(release/tovvu-darwin-universal release/tovvu-darwin-universal.app.zip)
           if [[ "$WINDOWS_RELEASE" == true ]]; then
-            assets+=("release/soviff-${GITHUB_REF_NAME#v}-windows-amd64-portable.zip" "release/soviff-${GITHUB_REF_NAME#v}-windows-arm64-portable.zip")
+            assets+=("release/tovvu-${GITHUB_REF_NAME#v}-windows-amd64-portable.zip" "release/tovvu-${GITHUB_REF_NAME#v}-windows-arm64-portable.zip")
           fi
           for asset in "${assets[@]}"; do
             if [ ! -f "$asset" ]; then
@@ -344,10 +344,10 @@ jobs:
               exit 1
             fi
 
-            minisign -S -W -s "$key_file" -t "soviff $GITHUB_REF_NAME $(basename "$asset")" -m "$asset"
+            minisign -S -W -s "$key_file" -t "tovvu $GITHUB_REF_NAME $(basename "$asset")" -m "$asset"
             test -f "${asset}.minisig"
           done
-          for asset in release/soviff-connector-*.gz; do
+          for asset in release/tovvu-connector-*.gz; do
             minisign -S -W -s "$key_file" -t "$(basename "$asset")" -m "$asset"
             test -f "${asset}.minisig"
           done
@@ -412,20 +412,20 @@ jobs:
           UPDATE_REPOSITORY: ${{ env.UPDATE_REPOSITORY }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          URL="https://github.com/${UPDATE_REPOSITORY}/releases/download/v${VERSION}/soviff-${VERSION}-darwin-universal.dmg"
+          URL="https://github.com/${UPDATE_REPOSITORY}/releases/download/v${VERSION}/tovvu-${VERSION}-darwin-universal.dmg"
           SHA="$(curl -fsSL "$URL" | shasum -a 256 | awk '{print $1}')"
           mkdir -p tap/Casks
-          cat > tap/Casks/soviff.rb << RUBY
-          cask "soviff" do
+          cat > tap/Casks/tovvu.rb << RUBY
+          cask "tovvu" do
             version "$VERSION"
             sha256 "$SHA"
 
             url "$URL"
-            name "Soviff"
+            name "Tovvu"
             desc "Local Git diff, review and coding agent workspace"
-            homepage "https://github.com/stormhop/soviff"
+            homepage "https://github.com/stormhop/tovvu"
 
-            app "Soviff.app"
+            app "Tovvu.app"
           end
           RUBY
 
@@ -434,6 +434,6 @@ jobs:
           cd tap
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Casks/soviff.rb
-          git commit -m "Update Soviff to ${GITHUB_REF_NAME}" || exit 0
+          git add Casks/tovvu.rb
+          git commit -m "Update Tovvu to ${GITHUB_REF_NAME}" || exit 0
           git push

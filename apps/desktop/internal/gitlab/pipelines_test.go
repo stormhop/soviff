@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func pipelineFixtureServer(t *testing.T, fork bool) (*httptest.Server, *atomic.Int32) {

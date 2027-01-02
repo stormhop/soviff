@@ -17,7 +17,7 @@ import (
 )
 
 var updatePairMu sync.Mutex
-var pairNames = [...]string{"soviff.exe", "soviff-desktop.exe"}
+var pairNames = [...]string{"tovvu.exe", "tovvu-desktop.exe"}
 
 func unpackWindowsPair(archive, dest string) error {
 	z, err := zip.OpenReader(archive)
@@ -82,7 +82,7 @@ func checkWindowsPair(ctx context.Context, dir, version string) error {
 		hideCmdWindow(cmd)
 		data, err := cmd.Output()
 		cancel()
-		if err != nil || strings.TrimSpace(string(data)) != "soviff "+version {
+		if err != nil || strings.TrimSpace(string(data)) != "tovvu "+version {
 			return fmt.Errorf("Unexpected version of %s", name)
 		}
 	}
@@ -134,10 +134,10 @@ func applyWindowsPair(ctx context.Context, archive, version string) error {
 		return err
 	}
 	if !strings.EqualFold(filepath.Base(exe), pairNames[1]) {
-		return errors.New("Update the complete Soviff installation")
+		return errors.New("Update the complete Tovvu installation")
 	}
 	dir := filepath.Dir(exe)
-	stage, err := os.MkdirTemp(dir, ".soviff-update-")
+	stage, err := os.MkdirTemp(dir, ".tovvu-update-")
 	if err != nil {
 		return err
 	}
@@ -148,7 +148,7 @@ func applyWindowsPair(ctx context.Context, archive, version string) error {
 	if err = checkWindowsPair(ctx, stage, version); err != nil {
 		return err
 	}
-	backup := filepath.Join(dir, ".soviff-previous")
+	backup := filepath.Join(dir, ".tovvu-previous")
 	if err = replaceWindowsPair(dir, stage, backup, func() error {
 		if err := checkWindowsPair(ctx, dir, version); err != nil {
 			return err
@@ -170,7 +170,7 @@ func ConfirmWindowsUpdate() {
 	if err != nil || !strings.EqualFold(filepath.Base(exe), pairNames[1]) {
 		return
 	}
-	backup := filepath.Join(filepath.Dir(exe), ".soviff-previous")
+	backup := filepath.Join(filepath.Dir(exe), ".tovvu-previous")
 	info, err := os.Lstat(backup)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return

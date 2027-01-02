@@ -13,11 +13,11 @@ Press `⇧⌘N`, or click **+** next to a Git project and choose **New worktree�
 | **Branch** | Check out a branch that already exists |
 | **Name** | Set the name exactly as you type it |
 
-If you leave the name empty, Soviff picks one, such as `nautilus`. The line under the field shows the branch and the full path before anything is created.
+If you leave the name empty, Tovvu picks one, such as `nautilus`. The line under the field shows the branch and the full path before anything is created.
 
 ## Options
 
-- **Start from** sets the base branch. Soviff fetches the latest version of it only if **Refresh local base** is on.
+- **Start from** sets the base branch. Tovvu fetches the latest version of it only if **Refresh local base** is on.
 - **Parent workspace** groups related work. Children appear under their parent.
 - **Agent** and the message start a chat as soon as the workspace is ready.
 - **Advanced** has a custom branch name and [sparse checkout](https://git-scm.com/docs/git-sparse-checkout) presets.
@@ -25,4 +25,4 @@ If you leave the name empty, Soviff picks one, such as `nautilus`. The line unde
 
 ## Where worktrees are kept
 
-By default, in `~/Library/Application Support/Soviff/worktrees/`, in a folder named after the project. Change it for all projects in **Settings → Worktrees** or for one in its settings. **Settings → Git** has an optional branch prefix.
+By default, in `~/Library/Application Support/Tovvu/worktrees/`, in a folder named after the project. Change it for all projects in **Settings → Worktrees** or for one in its settings. **Settings → Git** has an optional branch prefix.

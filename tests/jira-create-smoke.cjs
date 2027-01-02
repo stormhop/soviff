@@ -4,7 +4,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function run() {
-  const preview = await startTempPreview("soviff-jira-create-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-jira-create-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await (process.env.WEBKIT ? webkit : chromium).launch();
@@ -59,7 +59,7 @@ async function run() {
       return route.fulfill({ json: replies[method] ?? [] });
     });
     await page.goto(preview.url + "/#screen=tasks");
-    await page.evaluate(() => localStorage.setItem("soviff.jira.viewMode", "list"));
+    await page.evaluate(() => localStorage.setItem("tovvu.jira.viewMode", "list"));
     await page.getByText("Список", { exact: true }).click();
     const row = (key) => page.locator(`[data-issue-key="${key}"]`);
     await row("APP-9002").waitFor();

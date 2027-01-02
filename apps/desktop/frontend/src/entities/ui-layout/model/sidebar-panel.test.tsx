@@ -63,7 +63,7 @@ it("closes a standalone conversation on Home even after opening it from the inbo
   expect(useWorkspaceStore.getState().sidebarOpen).toBe(true);
   expect(useRouterStore.getState().route).toEqual({ screen: "welcome" });
   expect(useRouterStore.getState().historyIndex).toBe(index);
-  expect(localStorage.getItem("soviff.startupRoute")).toBe("#/welcome");
+  expect(localStorage.getItem("tovvu.startupRoute")).toBe("#/welcome");
 });
 
 it("leaves other screens alone and keeps a manually collapsed sidebar closed", () => {

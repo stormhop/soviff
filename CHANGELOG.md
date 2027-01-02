@@ -10,6 +10,9 @@
 
 ### Changed
 
+- Soviff is now Tovvu. Install this beta separately. Tovvu starts with its own local profile, so reconnect your projects and accounts and pair your phone again. Your Soviff data stays in place.
+- The CLI is now `tovvu`. Rename `soviff.yaml` to `tovvu.yaml` in projects that use setup scripts or shared directories.
+
 - The sidebars and status bar now share a single background. The workspace sits on a rounded sheet that narrows when you open the right sidebar. Chats opened beside Jira, GitLab or GitHub get their own sheet.
 - Each split pane has its own rounded sheet. Drag the gap between panes to resize them. Back and Forward now sit next to the tabs.
 - Tasks, projects and chats share one scrolling sidebar. Expand tasks or chats with More and return to the short list with Show less. The current item stays visible.
@@ -17,7 +20,7 @@
 - The message box groups queued messages, plans and requests with the current draft and has a thinner focus ring. History separates open and closed chats.
 - The space menu shows activity or connected services next to each space, with a check mark for the current space.
 - Jira board columns have rounded backgrounds that extend to the bottom of the board, including empty columns.
-- Updated the app icon on macOS, Windows and phones, along with the owl in the sidebar and menu bar. Claude Code, Codex and Antigravity have new icons throughout the app.
+- Updated the app icon on macOS, Windows and phones, along with the ibex in the sidebar and menu bar. Claude Code, Codex and Antigravity have new icons throughout the app.
 
 ### Fixed
 

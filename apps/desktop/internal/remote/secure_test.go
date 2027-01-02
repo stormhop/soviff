@@ -38,7 +38,7 @@ func sealForTest(t *testing.T, p *pairing, key string, e envelope) ([]byte, *cha
 }
 
 func TestEncryptedRequest(t *testing.T) {
-	t.Setenv("SOVIFF_REMOTE_CLIENT_ORIGIN", "https://client.example")
+	t.Setenv("TOVVU_REMOTE_CLIENT_ORIGIN", "https://client.example")
 	p, err := newPairing(database(t), "https://relay.example")
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestStableRemoteRestart(t *testing.T) {
 	proxy := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
 		r.URL.Scheme = "http"
-		r.URL.Host = "127.0.0.1:" + os.Getenv("SOVIFF_REMOTE_PORT")
+		r.URL.Host = "127.0.0.1:" + os.Getenv("TOVVU_REMOTE_PORT")
 		req, _ := http.NewRequestWithContext(r.Context(), "GET", r.URL.String(), nil)
 		req.Host = host
 		resp, err := http.DefaultClient.Do(req)
@@ -132,8 +132,8 @@ func TestStableRemoteRestart(t *testing.T) {
 	u, _ := url.Parse("http://" + temp.Addr())
 	port, _ := strconv.Atoi(u.Port())
 	temp.Close()
-	t.Setenv("SOVIFF_REMOTE_PORT", strconv.Itoa(port))
-	t.Setenv("SOVIFF_REMOTE_ORIGIN", proxy.URL)
+	t.Setenv("TOVVU_REMOTE_PORT", strconv.Itoa(port))
+	t.Setenv("TOVVU_REMOTE_ORIGIN", proxy.URL)
 	start := func() (*Manager, *pairing) {
 		srv, err := StartIfRequested([]string{"--remote"}, db, nil)
 		if err != nil {

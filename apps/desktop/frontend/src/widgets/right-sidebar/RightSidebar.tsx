@@ -52,14 +52,14 @@ export function RightSidebar({
   base: string;
 }) {
   const beside = useContext(DockBeside);
-  const [position, setPosition] = useState<"top" | "side">(() => read("soviff.right.position", "top"));
+  const [position, setPosition] = useState<"top" | "side">(() => read("tovvu.right.position", "top"));
   const [target, setTarget] = useState<Panel>();
   const [chosen, setChosen] = useState<Panel>(() => {
-    const saved = read<Panel>("soviff.right.panel", read("soviff.right.panel." + ws, "Explorer"));
+    const saved = read<Panel>("tovvu.right.panel", read("tovvu.right.panel." + ws, "Explorer"));
     return panels.includes(saved) ? saved : "Explorer";
   });
   const [order, reorder] = useState<Panel[]>(() => {
-    const saved = read<Panel[]>("soviff.right.order", [...panels]);
+    const saved = read<Panel[]>("tovvu.right.order", [...panels]);
     const valid = Array.isArray(saved) ? saved.filter((p) => panels.includes(p)) : [];
     return [...new Set([...valid, ...panels])];
   });
@@ -75,7 +75,7 @@ export function RightSidebar({
   const [reveal, setReveal] = useState<{ path: string }>();
   function choose(p: Panel) {
     setChosen(p);
-    store("soviff.right.panel", p);
+    store("tovvu.right.panel", p);
   }
   useEffect(() => {
     const handle = (e: Event) => {
@@ -97,7 +97,7 @@ export function RightSidebar({
     next.splice(order.indexOf(from), 1);
     next.splice(order.indexOf(to), 0, from);
     reorder(next);
-    store("soviff.right.order", next);
+    store("tovvu.right.order", next);
   };
   const navBar = (
     <ContextMenu>
@@ -163,7 +163,7 @@ export function RightSidebar({
         <ContextMenuItem
           onSelect={() => {
             reorder([...panels]);
-            store("soviff.right.order", panels);
+            store("tovvu.right.order", panels);
           }}
         >
           {msg("Reset tab order")}
@@ -177,7 +177,7 @@ export function RightSidebar({
             aria-checked={position === value}
             onSelect={() => {
               setPosition(value);
-              store("soviff.right.position", value);
+              store("tovvu.right.position", value);
             }}
           >
             {position === value ? <Check /> : <span className="size-4" />}

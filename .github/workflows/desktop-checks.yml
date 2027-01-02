@@ -69,9 +69,9 @@ jobs:
           npm --prefix apps/desktop/frontend run check:styles
           npm --prefix apps/desktop/frontend run test
           make build
-          codesign --verify --deep --strict apps/desktop/build/bin/Soviff.app
+          codesign --verify --deep --strict apps/desktop/build/bin/Tovvu.app
           clang -fobjc-arc -framework AppKit tests/macos-icon.m -o "$RUNNER_TEMP/check-icon"
-          "$RUNNER_TEMP/check-icon" apps/desktop/build/bin/Soviff.app
+          "$RUNNER_TEMP/check-icon" apps/desktop/build/bin/Tovvu.app
           REVIEW_BROWSER=webkit node tests/sse-transport-smoke.cjs
       - name: Build Windows desktop, CLI and frontend
         if: runner.os == 'Windows'
@@ -85,7 +85,7 @@ jobs:
         shell: pwsh
         run: |
           $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
-          node tests/windows-native-smoke.cjs "apps/desktop/build/windows-$arch/soviff-desktop.exe"
+          node tests/windows-native-smoke.cjs "apps/desktop/build/windows-$arch/tovvu-desktop.exe"
       - name: Browser regressions
         if: success() || failure()
         shell: bash
@@ -135,7 +135,7 @@ jobs:
         if: matrix.part == 'packages'
         run: |
           mkdir -p frontend/dist
-          echo '<!doctype html><title>Soviff</title>' > frontend/dist/index.html
+          echo '<!doctype html><title>Tovvu</title>' > frontend/dist/index.html
           go vet ./...
           go test $TEST_FLAGS $(go list ./... | grep -v '/internal/api$')
       - name: Test API

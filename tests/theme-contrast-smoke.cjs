@@ -47,7 +47,7 @@ async function smoke() {
   const source = await fs.readFile("apps/desktop/frontend/src/shared/lib/app-themes.ts", "utf8");
   const themes = [...source.matchAll(/\{ id: "([\w-]+)", scheme: "(light|dark)"/g)];
   assert.ok(themes.length >= 12);
-  const preview = await startTempPreview("soviff-contrast-", process.env, { fixture: "jira" });
+  const preview = await startTempPreview("tovvu-contrast-", process.env, { fixture: "jira" });
   const shots = process.env.SMOKE_SHOTS;
   let browser;
   try {

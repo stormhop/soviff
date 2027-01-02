@@ -40,10 +40,10 @@ export const DOCS_SECTIONS = [
     label: 'Getting started',
     link: '/docs/getting-started/',
     icon: 'rocket',
-    description: 'Build Soviff, sign in to your agents, open a project and follow step-by-step tutorials.',
+    description: 'Build Tovvu, sign in to your agents, open a project and follow step-by-step tutorials.',
     groups: [
       {
-        label: 'Start using Soviff',
+        label: 'Start using Tovvu',
         items: [
           start('Installation', 'installation', true),
           start('Your first workspace', 'first-workspace'),
@@ -107,7 +107,7 @@ export const DOCS_SECTIONS = [
     label: 'Reference',
     link: '/docs/reference/',
     icon: 'open-book',
-    description: 'Look up the editor and terminal, settings, shortcuts, soviff.yaml and the soviff command.',
+    description: 'Look up the editor and terminal, settings, shortcuts, tovvu.yaml and the tovvu command.',
     groups: [
       {
         label: 'Desktop app',
@@ -120,8 +120,8 @@ export const DOCS_SECTIONS = [
       {
         label: 'Files & commands',
         items: [
-          reference('soviff.yaml', 'soviff-yaml'),
-          reference('soviff CLI', 'cli'),
+          reference('tovvu.yaml', 'tovvu-yaml'),
+          reference('tovvu CLI', 'cli'),
           reference('Glossary', 'glossary'),
         ],
       },
@@ -141,7 +141,7 @@ export const DOCS_SECTIONS = [
         ],
       },
       {
-        label: 'About Soviff',
+        label: 'About Tovvu',
         items: [
           { label: 'Privacy & local storage', link: '/privacy/' },
           { label: 'Changelog', link: '/changelog/' },

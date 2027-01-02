@@ -114,7 +114,7 @@ describe("WorkspaceTabs", () => {
   it("offers workspace actions without the global welcome screen", async () => {
     await act(() => loadLayout("ws-empty"));
     renderTabs("ws-empty");
-    expect(screen.queryByRole("heading", { name: "Soviff" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Tovvu" })).toBeNull();
     expect(await screen.findByPlaceholderText(search)).toBeTruthy();
   });
 

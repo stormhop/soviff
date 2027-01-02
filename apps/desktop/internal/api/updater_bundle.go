@@ -15,13 +15,13 @@ import (
 
 const (
 	bundleManifestKey   = "darwin-universal-app"
-	bundleArchiveName   = "soviff-darwin-universal.app.zip"
+	bundleArchiveName   = "tovvu-darwin-universal.app.zip"
 	bundleRepairTimeout = 5 * time.Minute
 	lsregisterPath      = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 )
 
 var (
-	errUpdateBundleInvalid  = errors.New("update bundle is not a Soviff application")
+	errUpdateBundleInvalid  = errors.New("update bundle is not a Tovvu application")
 	errUpdateBundleMismatch = errors.New("update bundle carries a different version")
 
 	errUpdateBundleNotInstalled = errors.New("the running app bundle is on a read-only volume")
@@ -68,7 +68,7 @@ func updatePlatformKeys(goos, bundlePath, platform string) []string {
 }
 
 func applyBundleUpdate(archivePath, bundlePath, expectedVersion string) error {
-	stage, err := os.MkdirTemp(bundlePath, ".soviff-update-")
+	stage, err := os.MkdirTemp(bundlePath, ".tovvu-update-")
 	if err != nil {
 		return err
 	}
@@ -199,7 +199,7 @@ func repairStaleBundle(ctx context.Context) error {
 	if err := applyBundleUpdate(archive, bundle, current); err != nil {
 		return err
 	}
-	log.Printf("soviff: refreshed the app bundle from %s to %s", installed, current)
+	log.Printf("tovvu: refreshed the app bundle from %s to %s", installed, current)
 	return nil
 }
 
@@ -211,7 +211,7 @@ func RepairStaleBundleInBackground(ctx context.Context) {
 		repairCtx, cancel := context.WithTimeout(updateBaseContext(ctx), bundleRepairTimeout)
 		defer cancel()
 		if err := repairStaleBundle(repairCtx); err != nil {
-			log.Printf("soviff: could not refresh the app bundle: %v", err)
+			log.Printf("tovvu: could not refresh the app bundle: %v", err)
 		}
 	}()
 }

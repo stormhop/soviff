@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 type undeletableStore struct{ *memorySecretStore }

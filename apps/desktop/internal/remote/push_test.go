@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 func unbase(t *testing.T, value string) []byte {
@@ -139,7 +139,7 @@ func TestPhoneNotifications(t *testing.T) {
 		t.Helper()
 		r := httptest.NewRequest(method, "/v1/push", strings.NewReader(body))
 		r.AddCookie(&http.Cookie{Name: sessionName, Value: key})
-		r.Header.Set("X-Soviff-Remote", "1")
+		r.Header.Set("X-Tovvu-Remote", "1")
 		r.Header.Set("Origin", p.origin)
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()

@@ -25,8 +25,8 @@ func main() {
 	updater.Init(info)
 	tracing.Init(version)
 	app := &cli.App{
-		Name:     "soviff-connector",
-		Usage:    "Quick Tunnel connector for Soviff Remote, based on cloudflared",
+		Name:     "tovvu-connector",
+		Usage:    "Quick Tunnel connector for Tovvu Remote, based on cloudflared",
 		Version:  version,
 		Commands: tunnel.Commands(),
 	}

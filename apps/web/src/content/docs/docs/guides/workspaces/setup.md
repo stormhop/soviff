@@ -7,9 +7,9 @@ Git does not copy ignored files to a new worktree, so it starts without `node_mo
 
 | Need | Use |
 | --- | --- |
-| Run commands, such as `npm ci` | `scripts.setup` in `soviff.yaml` |
+| Run commands, such as `npm ci` | `scripts.setup` in `tovvu.yaml` |
 | Give each worktree its own copy of an ignored file | `.worktreeinclude` |
-| Use one ignored folder from every worktree | `worktree.sharedDirectories` in `soviff.yaml` |
+| Use one ignored folder from every worktree | `worktree.sharedDirectories` in `tovvu.yaml` |
 
 ## Run commands
 
@@ -25,15 +25,15 @@ scripts:
 
 | Variable | Value |
 | --- | --- |
-| `SOVIFF_ROOT_PATH` | The main checkout |
-| `SOVIFF_WORKTREE_PATH` | The new worktree |
-| `SOVIFF_WORKSPACE_NAME` | The name of its folder |
+| `TOVVU_ROOT_PATH` | The main checkout |
+| `TOVVU_WORKTREE_PATH` | The new worktree |
+| `TOVVU_WORKSPACE_NAME` | The name of its folder |
 
 To hold the agent back until the script is done, add `setupAgentStartupPolicy: wait-for-setup`.
 
 ## Trust
 
-The file comes from the repository, so someone else may have written it. Soviff shows the commands and waits for your approval before it runs them. It asks again when they change. The archive script is approved separately.
+The file comes from the repository, so someone else may have written it. Tovvu shows the commands and waits for your approval before it runs them. It asks again when they change. The archive script is approved separately.
 
 If you do not want to commit the file, write the scripts in **Project settings → Setup and archive** instead.
 
@@ -62,4 +62,4 @@ The worktree gets a link to the folder in the main checkout. Changes are visible
 
 ## If setup fails
 
-The workspace stays, with the log and a **Retry** button. See [Workspaces and setup](/docs/troubleshooting/workspaces/) and the [`soviff.yaml` reference](/docs/reference/soviff-yaml/).
+The workspace stays, with the log and a **Retry** button. See [Workspaces and setup](/docs/troubleshooting/workspaces/) and the [`tovvu.yaml` reference](/docs/reference/tovvu-yaml/).

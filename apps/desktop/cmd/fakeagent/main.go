@@ -167,7 +167,7 @@ func main() {
 	if name == "codex" {
 		modelName = "gpt-5.5"
 	}
-	if configured := os.Getenv("SOVIFF_FAKE_MODEL"); configured != "" {
+	if configured := os.Getenv("TOVVU_FAKE_MODEL"); configured != "" {
 		modelName = configured
 	}
 	if len(args) > 0 && args[0] == "app-server" {
@@ -178,7 +178,7 @@ func main() {
 	_ = fs.Parse(args)
 	scenarioPath := *scenarioFlag
 	if scenarioPath == "" {
-		scenarioPath = os.Getenv("SOVIFF_FAKE_SCENARIO")
+		scenarioPath = os.Getenv("TOVVU_FAKE_SCENARIO")
 	}
 	wd, _ := os.Getwd()
 	srv := &server{
@@ -257,7 +257,7 @@ func main() {
 			tid := srv.threadID
 			srv.mu.Unlock()
 			response := map[string]any{"thread": map[string]any{"id": tid}}
-			if os.Getenv("SOVIFF_FAKE_MODEL") != "" {
+			if os.Getenv("TOVVU_FAKE_MODEL") != "" {
 				response["model"] = modelName
 			}
 			srv.reply(msg.ID, response)
@@ -499,15 +499,15 @@ func (s *server) runTurn(tid, turnID string, turnIdx int, prompt, modelName, eff
 
 		if step.Op == "team_result" {
 			step.Op = "text_delta"
-			step.Text = "\n" + step.Text + "\nSOVIFF_RESULT " + values["dispatchId"] + " " + step.Kind
+			step.Text = "\n" + step.Text + "\nTOVVU_RESULT " + values["dispatchId"] + " " + step.Kind
 		}
-		if step.Op == "soviff" {
+		if step.Op == "tovvu" {
 			args := make([]string, 0, len(step.Args)+1)
 			for _, arg := range step.Args {
 				args = append(args, os.Expand(arg, func(key string) string { return values[key] }))
 			}
 			args = append(args, "--json")
-			command := exec.Command(os.Getenv("SOVIFF_CLI_COMMAND"), args...)
+			command := exec.Command(os.Getenv("TOVVU_CLI_COMMAND"), args...)
 			command.Dir = s.cwd
 			data, e := command.CombinedOutput()
 			var reply struct {
@@ -516,7 +516,7 @@ func (s *server) runTurn(tid, turnID string, turnIdx int, prompt, modelName, eff
 			}
 			if e != nil || json.Unmarshal(data, &reply) != nil || !reply.OK {
 				status = "failed"
-				turnErrMsg = fmt.Sprintf("soviff %s: %s (%v)", step.Args[0], data, e)
+				turnErrMsg = fmt.Sprintf("tovvu %s: %s (%v)", step.Args[0], data, e)
 				break
 			}
 			var fields map[string]any

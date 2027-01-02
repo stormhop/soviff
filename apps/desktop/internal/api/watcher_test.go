@@ -18,8 +18,8 @@ func TestRepoWatchDetectsWorktreeAndGitChanges(t *testing.T) {
 		}
 	}
 	runGit("init", "-b", "main")
-	runGit("config", "user.name", "Soviff")
-	runGit("config", "user.email", "releases@soviff.dev")
+	runGit("config", "user.name", "Tovvu")
+	runGit("config", "user.email", "releases@tovvu.dev")
 	file := filepath.Join(repo, "hello.txt")
 	if err := os.WriteFile(file, []byte("one\n"), 0644); err != nil {
 		t.Fatal(err)
@@ -115,8 +115,8 @@ func newWatchTestRepo(t *testing.T, dir string) func(string, ...string) {
 		t.Fatal(err)
 	}
 	runGit(dir, "init", "-b", "main")
-	runGit(dir, "config", "user.name", "Soviff")
-	runGit(dir, "config", "user.email", "releases@soviff.dev")
+	runGit(dir, "config", "user.name", "Tovvu")
+	runGit(dir, "config", "user.email", "releases@tovvu.dev")
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("1\n"), 0644); err != nil {
 		t.Fatal(err)
 	}

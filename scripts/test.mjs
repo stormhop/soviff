@@ -85,9 +85,9 @@ async function smoke(specs) {
   try {
     const cache = join(desktop, "build/test-cache");
     mkdirSync(cache, { recursive: true });
-    const vars = { ...env, SOVIFF_SMOKE_DIR: dir, SOVIFF_SMOKE_CACHE: cache };
+    const vars = { ...env, TOVVU_SMOKE_DIR: dir, TOVVU_SMOKE_CACHE: cache };
     if (specs.some((spec) => spec !== "vite-dev")) {
-      vars.SOVIFF_SMOKE_ASSETS = await prepareAssets(frontend, cache, env, (out) =>
+      vars.TOVVU_SMOKE_ASSETS = await prepareAssets(frontend, cache, env, (out) =>
         run(node, ["node_modules/vite/bin/vite.js", "build", "--outDir", out, "--emptyOutDir", "--logLevel", "warn"], frontend),
       );
     }

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { version as sourceVersion } from "../../../package.json";
 import type { Language } from "../../shared/i18n/language";
 
-export const WHATS_NEW_KEY = "soviff:whats-new";
+export const WHATS_NEW_KEY = "tovvu:whats-new";
 
 const files = import.meta.glob("./whats-new/*.md", { query: "?raw", import: "default" }) as Record<string, () => Promise<string>>;
 

@@ -5,7 +5,7 @@ import { selectSpace, spaceName, useActiveSpace, useSpaces, spaceConnected, proj
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { SpaceIcon, spaceColors } from "../../../entities/space/ui/SpaceIcon";
-import { OwlMark } from "../../app-shell/ui/OwlMark";
+import { BrandMark } from "../../app-shell/ui/BrandMark";
 import { openSpaceSettings } from "../../../entities/workspace/model/workspace-actions";
 import { services } from "../../../features/spaces/connections";
 import { openSpaceDialog } from "../../../features/spaces/space-dialogs";
@@ -93,7 +93,7 @@ export function SpaceSwitcher({ chats }: { chats: SpaceChats }) {
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button type="button" className="ws-space-switcher" aria-label={msg("Space: {{space}}", { space: name })}>
-          <OwlMark />
+          <BrandMark />
           <span className="truncate">{name}</span>
           {otherWaiting && <span className="ws-space-other-waiting" role="img" aria-label={msg("Needs you in another space")} />}
           <ChevronsUpDown className="ws-space-chevron" size={13} />

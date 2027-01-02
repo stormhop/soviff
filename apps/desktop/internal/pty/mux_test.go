@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func TestMuxFrameRoundTrip(t *testing.T) {

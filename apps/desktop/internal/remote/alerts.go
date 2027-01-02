@@ -7,7 +7,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 const (

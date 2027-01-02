@@ -12,17 +12,17 @@ async function revealCurrent(page) {
 }
 
 async function smoke() {
-  const launcher = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-sidebar-launcher-"));
+  const launcher = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-sidebar-launcher-"));
   const launchLog = path.join(launcher, "launch.log");
   let preview;
   let browser;
   try {
     await fs.writeFile(path.join(launcher, "open"),
-      '#!/bin/sh\nprintf "%s\\n" "$@" >> "$SOVIFF_LAUNCH_LOG"\n', { mode: 0o700 });
-    preview = await startTempPreview("soviff-sidebar-", {
+      '#!/bin/sh\nprintf "%s\\n" "$@" >> "$TOVVU_LAUNCH_LOG"\n', { mode: 0o700 });
+    preview = await startTempPreview("tovvu-sidebar-", {
       ...process.env,
       PATH: launcher + path.delimiter + process.env.PATH,
-      SOVIFF_LAUNCH_LOG: launchLog,
+      TOVVU_LAUNCH_LOG: launchLog,
     });
     const isWebKit = process.env.REVIEW_BROWSER === "webkit";
     browser = await (isWebKit ? webkit : chromium).launch();
@@ -84,7 +84,7 @@ async function smoke() {
     });
     const stamp = new Date().toISOString();
     function sql(statement) {
-      execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], { input: statement });
+      execFileSync("sqlite3", [path.join(preview.state, "tovvu.db")], { input: statement });
     }
     function row(project, id, name, patch = {}) {
       return {
@@ -103,7 +103,7 @@ async function smoke() {
         kind: "folder",
         projectId: project.id,
         path: path.join(preview.dir, id),
-        branch: "soviff/" + id,
+        branch: "tovvu/" + id,
         lastActivityAt: stamp,
         createdAt: stamp,
         ...patch,
@@ -445,7 +445,7 @@ async function smoke() {
     for (const [label, expected] of [
       ["Folder path", await fs.realpath(path.join(preview.dir, "retry"))],
       ["Workspace name", "Retry failed turns"],
-      ["Branch", "soviff/retry"],
+      ["Branch", "tovvu/retry"],
     ]) {
       await chatMenu("Copy");
       await option(label).click();

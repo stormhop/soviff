@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 const jiraAvatarLimit = 1 << 20
@@ -57,7 +57,7 @@ func loadJiraAvatar(ctx context.Context, account tracker.JiraAccount, raw string
 		if err != nil {
 			return nil, "", err
 		}
-		req.Header.Set("User-Agent", "Soviff")
+		req.Header.Set("User-Agent", "Tovvu")
 		if own && account.Email != "" {
 			req.SetBasicAuth(account.Email, account.Token)
 		} else if own {

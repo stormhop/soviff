@@ -155,7 +155,7 @@ export function QueuedMessages({
               )}
               draggable={!editing && !isSending}
               onDragStart={(e) => {
-                e.dataTransfer.setData("text/soviff-queue", message.id);
+                e.dataTransfer.setData("text/tovvu-queue", message.id);
               }}
               onDragOver={(e) => {
                 e.preventDefault();
@@ -166,7 +166,7 @@ export function QueuedMessages({
               }}
               onDrop={(e) => {
                 e.preventDefault();
-                reorder(e.dataTransfer.getData("text/soviff-queue"), message.id);
+                reorder(e.dataTransfer.getData("text/tovvu-queue"), message.id);
               }}
             >
               {isDragTarget ? (

@@ -1,4 +1,4 @@
-import { OwlMark } from "../../../widgets/app-shell/ui/OwlMark";
+import { BrandMark } from "../../../widgets/app-shell/ui/BrandMark";
 import { recentWorkspace } from "../../../widgets/sidebar/ui/WorkspaceChoices";
 import {
   Check,
@@ -53,7 +53,7 @@ export function ChatContext({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="home-context">
-      <OwlMark home className="home-context-logo" />
+      <BrandMark home className="home-context-logo" />
       <span className="home-context-label">
         <span className="truncate">{project.displayName}</span>
       </span>

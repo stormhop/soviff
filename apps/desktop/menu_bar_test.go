@@ -2,9 +2,43 @@ package main
 
 import (
 	"bytes"
+	"image"
 	"image/png"
 	"testing"
 )
+
+func TestMacMenuBarIconInsetsTheMarkAndUnreadDotTogether(t *testing.T) {
+	marked, err := unreadIcon(menuBarIcon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range [][]byte{menuBarIcon, marked} {
+		raw, err := png.Decode(bytes.NewReader(source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := macMenuBarIcon(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		icon, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if icon.Bounds() != image.Rect(0, 0, 192, 192) {
+			t.Fatal(icon.Bounds())
+		}
+		for y := 0; y < 192; y++ {
+			for x := 0; x < 192; x++ {
+				r, g, b, a := icon.At(x, y).RGBA()
+				wr, wg, wb, wa := raw.At(x-32, y-32).RGBA()
+				if r != wr || g != wg || b != wb || a != wa {
+					t.Fatalf("unexpected menu bar pixel at %d,%d", x, y)
+				}
+			}
+		}
+	}
+}
 
 func TestUnreadIndicatorMarksAndRestoresTheMenuBarIcon(t *testing.T) {
 	base, err := png.Decode(bytes.NewReader(menuBarIcon))

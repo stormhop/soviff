@@ -150,7 +150,7 @@ export function routedThreadId(route: Route) {
   return route.threadId || (route.tabId?.startsWith("chat:") ? route.tabId.slice(5) : undefined);
 }
 
-const startupRouteKey = "soviff.startupRoute";
+const startupRouteKey = "tovvu.startupRoute";
 
 function startupHash(route: Route): string {
   if (route.screen === "workspaces" || route.screen === "review") {
@@ -183,7 +183,7 @@ function readWindowHash(restore = false): Route {
   return route;
 }
 
-const historyKey = "soviffHistoryIndex";
+const historyKey = "tovvuHistoryIndex";
 
 function historyIndex() {
   return typeof window === "undefined" ? 0 : Number(window.history.state?.[historyKey]) || 0;

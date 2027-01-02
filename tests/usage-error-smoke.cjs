@@ -9,7 +9,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const reason = "Eligibility check failed: Your current account is not eligible for Antigravity, because it is not currently available in your location.";
 
 (async () => {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-usage-error-"));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-usage-error-"));
   const bin = path.join(home, ".local", "bin");
   const shots = process.env.SMOKE_SHOTS;
   let preview, browser;
@@ -30,7 +30,7 @@ esac
     for (const name of ["codex", "claude"]) await fs.writeFile(path.join(bin, name), "#!/bin/sh\nexit 1\n", { mode: 0o700 });
     const repo = path.join(home, "Project");
     execFileSync("git", ["init", "-q", "-b", "main", repo]);
-    preview = await startTempPreview("soviff-usage-error-preview-", {
+    preview = await startTempPreview("tovvu-usage-error-preview-", {
       ...process.env, HOME: home, PATH: bin + path.delimiter + process.env.PATH,
     });
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();

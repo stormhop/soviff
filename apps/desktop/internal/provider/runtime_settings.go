@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 func writeMCPConfig(servers []model.MCPServer) (string, func(), error) {
@@ -54,7 +54,7 @@ func writeMCPConfigWithExtra(servers []model.MCPServer, extra map[string]any) (s
 	if err != nil {
 		return "", nil, err
 	}
-	file, err := os.CreateTemp("", "soviff-mcp-*.json")
+	file, err := os.CreateTemp("", "tovvu-mcp-*.json")
 	if err != nil {
 		return "", nil, err
 	}

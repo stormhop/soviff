@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/accounts"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
 )
 
 func waitForClaudeSignInLink(ctx context.Context, path string) (string, error) {

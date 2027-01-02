@@ -81,7 +81,7 @@ async function checkInstalled(phone, shot) {
 async function run() {
   const preview = await startTempPreview("remote-app-", {
     ...process.env,
-    SOVIFF_SMOKE_PAIRING: "1",
+    TOVVU_SMOKE_PAIRING: "1",
   });
   const browser = await (process.env.WEBKIT ? webkit : chromium).launch({
     executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
@@ -218,7 +218,7 @@ async function run() {
       .filter({ hasText: /Cloudflare/ });
     const issue = async (initial = false) => {
       await group
-        .getByRole("button", { name: /Entire app|Весь Soviff/ })
+        .getByRole("button", { name: /Entire app|Весь Tovvu/ })
         .click();
       if (initial) await shot("scope", group);
       await group
@@ -227,7 +227,7 @@ async function run() {
       return decode(group);
     };
     const link = await issue(true);
-    assert(/^#v4\.[A-Za-z0-9_-]{43}$/.test(link.hash));
+    assert(/^#v5\.[A-Za-z0-9_-]{43}$/.test(link.hash));
     const key = link.hash.slice(4);
     phone.on("request", (r) => assert(!r.url().includes(key)));
     await phone.addInitScript(() => {
@@ -270,7 +270,7 @@ async function run() {
     assert.equal(await tabs.count(), 3);
     const planId = task.chat?.id;
     const sql = (input) =>
-      execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
+      execFileSync("sqlite3", [path.join(preview.state, "tovvu.db")], {
         input,
       })
         .toString()
@@ -370,7 +370,7 @@ async function run() {
     await shot("reply");
     assert.deepEqual(errors, []);
     const next = await issue();
-    await phone.evaluate(() => indexedDB.deleteDatabase("soviff-remote"));
+    await phone.evaluate(() => indexedDB.deleteDatabase("tovvu-remote"));
     await phone.goto(next.href);
     await group.getByText(new RegExp(await code())).waitFor();
     await group.getByRole("button", { name: /^Deny$|^Отклонить$/ }).click();

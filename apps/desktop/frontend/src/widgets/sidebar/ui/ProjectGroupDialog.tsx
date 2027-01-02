@@ -25,7 +25,7 @@ export async function confirmProjectRemoval(project: Project) {
       useWorkspaceStore.getState().activeRepo === project.path;
   };
   const active = isActive();
-  if (!(await removeProjectSafely(project, msg("Remove this project and its workspaces from Soviff.")))) return;
+  if (!(await removeProjectSafely(project, msg("Remove this project and its workspaces from Tovvu.")))) return;
   if (active || isActive()) {
     useWorkspaceStore.getState().setActiveRepo("");
     useThreadsStore.getState().setActiveThreadId("");

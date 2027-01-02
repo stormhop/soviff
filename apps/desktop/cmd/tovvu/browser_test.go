@@ -7,11 +7,11 @@ import (
 )
 
 func TestCaptureLoginURL(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "soviff-sign-in-test")
+	dir := filepath.Join(t.TempDir(), "tovvu-sign-in-test")
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	exe := filepath.Join(dir, "soviff-login-browser.exe")
+	exe := filepath.Join(dir, "tovvu-login-browser.exe")
 	if err := captureLoginURL(exe, []string{"https://example.com/"}); err == nil {
 		t.Fatal("unexpected URL accepted")
 	}

@@ -48,7 +48,7 @@ export function MergeWorktreeSource({
       )}
       {needsFetch && (
         <span className="text-muted-foreground">
-          {msg("Soviff will fetch this revision from origin when you create the workspace.")}
+          {msg("Tovvu will fetch this revision from origin when you create the workspace.")}
         </span>
       )}
       {differs && (

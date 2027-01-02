@@ -19,7 +19,7 @@ export async function showWorktrees(projectId: string, paths: string[]) {
   return added;
 }
 
-export async function hideFromSoviff(workspaces: Workspace[]) {
+export async function hideFromTovvu(workspaces: Workspace[]) {
   await hideWorkspaces(workspaces.map((w) => w.id));
   const projects = new Map<string, string[]>();
   for (const w of workspaces) projects.set(w.projectId, [...(projects.get(w.projectId) ?? []), w.path]);
@@ -27,7 +27,7 @@ export async function hideFromSoviff(workspaces: Workspace[]) {
   store.addUndoToast({
     id: "hidden-worktrees:" + workspaces.map((w) => w.id).join(","),
     compact: true,
-    text: msg("Hidden from Soviff"),
+    text: msg("Hidden from Tovvu"),
     actionLabel: msg("Undo"),
     onAction: () => {
       void Promise.all([...projects].map(([id, paths]) => showWorktrees(id, paths))).catch((error) =>

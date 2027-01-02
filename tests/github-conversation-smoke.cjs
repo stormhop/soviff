@@ -6,7 +6,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { chooseSource, connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-conversation-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-conversation-", process.env, { fixture: "demo" });
   const dir = process.env.SMOKE_SHOTS;
   let browser, page;
   const shot = async (label) => {

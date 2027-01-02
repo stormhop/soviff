@@ -4,7 +4,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/stormhop/soviff/apps/desktop/packaging/windows/installer/setup"
+	"github.com/stormhop/tovvu/apps/desktop/packaging/windows/installer/setup"
 )
 
 var payloadSize string

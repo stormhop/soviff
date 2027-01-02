@@ -258,7 +258,7 @@ func (a *API) writeEditorFile(root *os.Root, r Request) (editorFile, error) {
 	if err != nil {
 		return editorFile{}, err
 	}
-	tmp := filepath.Join(filepath.Dir(r.Path), ".soviff-edit-"+rand.Text())
+	tmp := filepath.Join(filepath.Dir(r.Path), ".tovvu-edit-"+rand.Text())
 	file, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return editorFile{}, err
@@ -377,7 +377,7 @@ func (a *API) writeEditorFilePath(fullPath string, r Request) (editorFile, error
 	if err != nil {
 		return editorFile{}, err
 	}
-	tmp := filepath.Join(filepath.Dir(resolved), ".soviff-edit-"+rand.Text())
+	tmp := filepath.Join(filepath.Dir(resolved), ".tovvu-edit-"+rand.Text())
 	file, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return editorFile{}, err

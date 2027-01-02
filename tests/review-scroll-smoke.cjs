@@ -4,7 +4,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function run() {
-  const preview = await startTempPreview("soviff-review-scroll-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-review-scroll-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await (process.env.WEBKIT ? webkit : chromium).launch();
@@ -99,7 +99,7 @@ async function run() {
     );
     await page.route("**/api/terminal/open-link", (route) => route.fulfill({ json: true }));
     await page.request.post(preview.url + "/api/settings/set", { data: { patch: { uiLanguage: language } } });
-    await page.addInitScript(() => localStorage.setItem("soviff.tasks.provider.v1", "GitLab"));
+    await page.addInitScript(() => localStorage.setItem("tovvu.tasks.provider.v1", "GitLab"));
     await page.goto(preview.url + "/#screen=tasks");
     await page.locator('[data-task-source="gitlab"]').click();
     await splitReviews(page);

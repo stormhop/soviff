@@ -12,9 +12,9 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/ports"
-	"github.com/stormhop/soviff/apps/desktop/internal/resources"
-	"github.com/stormhop/soviff/apps/desktop/internal/usage"
+	"github.com/stormhop/tovvu/apps/desktop/internal/ports"
+	"github.com/stormhop/tovvu/apps/desktop/internal/resources"
+	"github.com/stormhop/tovvu/apps/desktop/internal/usage"
 )
 
 const fixtureTime = "2026-12-04T10:00:00Z"
@@ -139,7 +139,7 @@ func prepareDemo(parent string) (string, error) {
 }
 
 func seedDemo(dir string, agentCycle bool) error {
-	conn, err := sql.Open("sqlite", filepath.Join(dir, "soviff.db"))
+	conn, err := sql.Open("sqlite", filepath.Join(dir, "tovvu.db"))
 	if err != nil {
 		return err
 	}
@@ -203,8 +203,8 @@ func registerDemoIndex(mux *http.ServeMux, dist string) {
 			return
 		}
 		const init = `<head><script>
-if (!location.hash && !localStorage.getItem("soviff.startupRoute")) history.replaceState(null, "", "#screen=workspaces&ws=pagination&tab=chat:search");
-if (!localStorage.getItem("soviff.right.panel.pagination")) localStorage.setItem("soviff.right.panel.pagination", JSON.stringify("Source Control"));
+if (!location.hash && !localStorage.getItem("tovvu.startupRoute")) history.replaceState(null, "", "#screen=workspaces&ws=pagination&tab=chat:search");
+if (!localStorage.getItem("tovvu.right.panel.pagination")) localStorage.setItem("tovvu.right.panel.pagination", JSON.stringify("Source Control"));
 </script>`
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(bytes.Replace(index, []byte("<head>"), []byte(init), 1))

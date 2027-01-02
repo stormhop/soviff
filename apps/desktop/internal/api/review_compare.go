@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
 )
 
 func localBase(ctx context.Context, dir, branch string) (string, error) {

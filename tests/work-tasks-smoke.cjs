@@ -21,7 +21,7 @@ async function repository(dir, name) {
 }
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-tasks-");
+  const preview = await startTempPreview("tovvu-tasks-");
   const { url } = preview;
   const dir = await fs.realpath(preview.dir);
   const binary = path.join(dir, "fakeagent");
@@ -95,7 +95,7 @@ async function smoke() {
     const members = Object.fromEntries(all.filter((workspace) => workspace.taskId === task.id).map((workspace) => [list.find((project) => project.id === workspace.projectId).displayName, workspace]));
     assert.deepEqual(Object.keys(members).sort(), ["billing-api", "charts", "orders"]);
     await page.waitForFunction(() => document.querySelector("[data-native-chat-working='true']"));
-    const baselineSaved = (name) => git(members[name].path, "for-each-ref", "--format=%(refname)", "refs/soviff/checkpoints").includes("-before");
+    const baselineSaved = (name) => git(members[name].path, "for-each-ref", "--format=%(refname)", "refs/tovvu/checkpoints").includes("-before");
     for (let i = 0; i < 60 && !Object.keys(members).every(baselineSaved); i++) await page.waitForTimeout(25);
     assert.ok(Object.keys(members).every(baselineSaved), "the turn baseline is saved before files change");
     for (const name of ["billing-api", "orders"]) await fs.writeFile(path.join(members[name].path, "service.go"), "package service\n\nvar Refund = true\n");
@@ -335,7 +335,7 @@ async function smoke() {
     await picker.getByText("orders", { exact: true }).click();
     await button("In a project", page.locator(".task-modes")).click();
 
-    await fs.writeFile(path.join(repos.notifications, "soviff.yaml"), "scripts: {setup: 'echo ready'}\n");
+    await fs.writeFile(path.join(repos.notifications, "tovvu.yaml"), "scripts: {setup: 'echo ready'}\n");
     git(repos.notifications, "add", ".");
     git(repos.notifications, "commit", "-qm", "Setup");
     await button("New task in several repositories").click();

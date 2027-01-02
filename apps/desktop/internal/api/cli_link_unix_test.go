@@ -11,7 +11,7 @@ import (
 func TestSettingsCLILinkOwnership(t *testing.T) {
 	home := t.TempDir()
 	bin := filepath.Join(home, ".local", "bin")
-	exe := filepath.Join(home, "Soviff")
+	exe := filepath.Join(home, "Tovvu")
 	call := func(route string) (map[string]any, error) {
 		return settingsCLILink("settings/cli/"+route, exe, home, []string{bin})
 	}
@@ -24,7 +24,7 @@ func TestSettingsCLILinkOwnership(t *testing.T) {
 	if _, err := call("remove"); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(bin, "soviff")
+	path := filepath.Join(bin, "tovvu")
 	if err := os.WriteFile(path, []byte("existing"), 0600); err != nil {
 		t.Fatal(err)
 	}

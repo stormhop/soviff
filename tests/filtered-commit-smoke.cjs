@@ -7,7 +7,7 @@ const { openChat, post } = require("./lib/workspace-smoke.cjs");
 const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-filtered-commit-");
+  const preview = await startTempPreview("tovvu-filtered-commit-");
   const { dir, url } = preview;
   const repo = path.join(dir, "project");
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
@@ -15,8 +15,8 @@ async function smoke() {
   try {
     await fs.mkdir(repo);
     git("init", "-qb", "main");
-    git("config", "user.name", "Soviff");
-    git("config", "user.email", "releases@soviff.dev");
+    git("config", "user.name", "Tovvu");
+    git("config", "user.email", "releases@tovvu.dev");
     for (const name of ["one.txt", "two.txt", "other.txt"]) await fs.writeFile(path.join(repo, name), name);
     git("add", "one.txt", "two.txt");
     await post(url, "settings/set", { patch: { uiLanguage: "en", pushAfter: false } });

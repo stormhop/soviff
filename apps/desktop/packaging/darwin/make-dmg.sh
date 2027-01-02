@@ -24,7 +24,7 @@ BG_PNG="$SCRIPT_DIR/assets/dmg-background.png"
 BG_RETINA_PNG="$SCRIPT_DIR/assets/dmg-background@2x.png"
 APP_NAME="$(basename "$APP_PATH")"
 
-WORK_DIR="$(mktemp -d -t soviff-dmg)"
+WORK_DIR="$(mktemp -d -t tovvu-dmg)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 STAGING_DIR="$WORK_DIR/contents"

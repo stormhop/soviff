@@ -4,7 +4,7 @@ import { describeError, problemReportUrl } from "./problem-report";
 describe("Problem report", () => {
   it("fills in the version and platform of the bug form", () => {
     const url = new URL(problemReportUrl({ version: "0.1.0", os: "darwin", arch: "arm64" }));
-    expect(url.pathname).toBe("/stormhop/soviff/issues/new");
+    expect(url.pathname).toBe("/stormhop/tovvu/issues/new");
     expect(Object.fromEntries(url.searchParams)).toEqual({
       template: "bug_report.yml", version: "0.1.0", platform: "macOS (Apple Silicon)",
     });

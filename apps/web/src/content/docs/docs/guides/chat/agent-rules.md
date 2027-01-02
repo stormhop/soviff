@@ -28,7 +28,7 @@ A rule stops an agent before it runs a command or edits a file. Rules apply in e
 ## What rules do not cover
 
 - File rules cover edits made with the agent's own tools. A script or a shell command can still change the file.
-- Codex runs commands it considers read-only without asking Soviff, so a rule does not see them.
-- If an agent does not name the files it wants to change, Soviff asks you.
+- Codex runs commands it considers read-only without asking Tovvu, so a rule does not see them.
+- If an agent does not name the files it wants to change, Tovvu asks you.
 
 Treat rules as a guard against mistakes, not as a sandbox. Keep production credentials out of reach of any agent.

@@ -9,7 +9,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 type frame struct {

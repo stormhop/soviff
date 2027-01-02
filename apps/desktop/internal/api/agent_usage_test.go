@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/agentsessions"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
-	"github.com/stormhop/soviff/apps/desktop/internal/usage"
+	"github.com/stormhop/tovvu/apps/desktop/internal/agentsessions"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/usage"
 )
 
 func TestPastSubagentUsageIsRecoveredFromCodexLogs(t *testing.T) {
 	home := t.TempDir()
-	db, err := store.Open(filepath.Join(home, "soviff.db"))
+	db, err := store.Open(filepath.Join(home, "tovvu.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

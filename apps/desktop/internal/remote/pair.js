@@ -37,15 +37,15 @@ const apple =
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 manual.querySelector("label").textContent = t(
-  "Or paste the pairing link copied from Soviff on your computer.",
-  "Или вставьте ссылку для подключения, скопированную в Soviff на компьютере.",
+  "Or paste the pairing link copied from Tovvu on your computer.",
+  "Или вставьте ссылку для подключения, скопированную в Tovvu на компьютере.",
 );
 submit.textContent = t("Connect", "Подключиться");
 scanner.textContent = t("Scan QR code", "Сканировать QR-код");
 scanner.hidden = !navigator.mediaDevices?.getUserMedia;
 camera.querySelector("p").textContent = t(
-  "Point the camera at the QR code in Soviff on your computer.",
-  "Наведите камеру на QR-код в Soviff на компьютере.",
+  "Point the camera at the QR code in Tovvu on your computer.",
+  "Наведите камеру на QR-код в Tovvu на компьютере.",
 );
 camera.querySelector("button").textContent = t("Cancel", "Отмена");
 find("#continue").textContent = t(
@@ -56,8 +56,8 @@ for (const text of [
   t("Tap Share in the browser.", "Нажмите «Поделиться» в браузере."),
   t("Choose Add to Home Screen.", "Выберите «На экран „Домой“»."),
   t(
-    "Open Soviff from the Home Screen and scan the same QR code again.",
-    "Откройте Soviff с экрана «Домой» и снова отсканируйте тот же QR-код.",
+    "Open Tovvu from the Home Screen and scan the same QR code again.",
+    "Откройте Tovvu с экрана «Домой» и снова отсканируйте тот же QR-код.",
   ),
 ]) {
   const item = document.createElement("li");
@@ -102,40 +102,40 @@ scanner.onclick = async () => {
 };
 const messages = {
   invitation: t(
-    "The QR link is incomplete or belongs to another address. Scan the code in Soviff on your computer.",
-    "В ссылке не хватает данных или она от другого адреса. Отсканируйте код в Soviff на компьютере.",
+    "The QR link is incomplete or belongs to another address. Scan the code in Tovvu on your computer.",
+    "В ссылке не хватает данных или она от другого адреса. Отсканируйте код в Tovvu на компьютере.",
   ),
   missing: t(
-    "Disconnected. In Soviff on your computer open Settings → Remote access and scan the QR code.",
-    "Нет подключения. Откройте в Soviff на компьютере «Настройки → Удалённый доступ» и отсканируйте QR-код.",
+    "Disconnected. In Tovvu on your computer open Settings → Remote access and scan the QR code.",
+    "Нет подключения. Откройте в Tovvu на компьютере «Настройки → Удалённый доступ» и отсканируйте QR-код.",
   ),
   rejected: t(
-    "This QR code has expired or was already scanned. Generate a new code in Soviff.",
-    "Срок действия QR-кода истёк или его уже сканировали. Создайте новый код в Soviff.",
+    "This QR code has expired or was already scanned. Generate a new code in Tovvu.",
+    "Срок действия QR-кода истёк или его уже сканировали. Создайте новый код в Tovvu.",
   ),
   ended: t(
     "Pairing was cancelled or timed out. Request a new QR code.",
     "Подключение отменено или истекло время подтверждения. Запросите новый QR-код.",
   ),
   denied: t(
-    "Disconnected. Access was revoked or expired. Pair again in Soviff.",
-    "Нет подключения. Доступ отозван или истёк. Подключитесь заново в Soviff.",
+    "Disconnected. Access was revoked or expired. Pair again in Tovvu.",
+    "Нет подключения. Доступ отозван или истёк. Подключитесь заново в Tovvu.",
   ),
   unsupported: t(
     "Update your browser and open the link in Safari or Chrome.",
     "Обновите браузер и откройте ссылку в Safari или Chrome.",
   ),
   version: t(
-    "Update Soviff on your computer and reopen this app.",
-    "Обновите Soviff на компьютере и откройте приложение заново.",
+    "Update Tovvu on your computer and reopen this app.",
+    "Обновите Tovvu на компьютере и откройте приложение заново.",
   ),
   client: t(
     "Paired, but the interface failed to load. Retry without scanning again.",
     "Устройство подключено, но интерфейс не загрузился. Повторите без нового QR-кода.",
   ),
   network: t(
-    "Cannot reach your computer. Check that it is awake, online and Soviff is running. Retrying…",
-    "Не удаётся связаться с компьютером. Проверьте, что он не спит, в сети и Soviff запущен. Повторяем…",
+    "Cannot reach your computer. Check that it is awake, online and Tovvu is running. Retrying…",
+    "Не удаётся связаться с компьютером. Проверьте, что он не спит, в сети и Tovvu запущен. Повторяем…",
   ),
   limit: t(
     "Too many attempts. Wait a minute before retrying.",
@@ -247,8 +247,8 @@ async function connect() {
       let retries = 0;
       for (;;) {
         status.textContent = t(
-          "Check the code and approve this connection in Soviff on your computer.",
-          "Сверьте код и подтвердите подключение в Soviff на компьютере.",
+          "Check the code and approve this connection in Tovvu on your computer.",
+          "Сверьте код и подтвердите подключение в Tovvu на компьютере.",
         );
         await delay(1200);
         try {
@@ -267,7 +267,7 @@ async function connect() {
       }
     }
     code.textContent = "";
-    status.textContent = t("Opening Soviff…", "Открываем Soviff…");
+    status.textContent = t("Opening Tovvu…", "Открываем Tovvu…");
     await open();
   } catch (error) {
     fail(
@@ -296,8 +296,8 @@ find("#continue").onclick = connect;
 
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
-  window.soviffInstall = event;
-  window.dispatchEvent(new Event("soviff-install"));
+  window.tovvuInstall = event;
+  window.dispatchEvent(new Event("tovvu-install"));
 });
 if (app && "serviceWorker" in navigator) {
   let updated = false;
@@ -322,8 +322,8 @@ if (app && "serviceWorker" in navigator) {
 
 if (app && fragment && apple && !standalone) {
   status.textContent = t(
-    "Add Soviff to the Home Screen to stay connected and open it like an app.",
-    "Добавьте Soviff на экран «Домой», чтобы вход сохранился и приложение открывалось с иконки.",
+    "Add Tovvu to the Home Screen to stay connected and open it like an app.",
+    "Добавьте Tovvu на экран «Домой», чтобы вход сохранился и приложение открывалось с иконки.",
   );
   install.hidden = false;
 } else connect();

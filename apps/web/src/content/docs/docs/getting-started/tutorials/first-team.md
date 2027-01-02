@@ -26,7 +26,7 @@ On Home, click **Teams**, pick `Development` and send:
 
 > Ask the implementation worker to read README.md and find two ways to start this project. Check its evidence and summarize the result. Do not edit any files.
 
-The first message shows **Preparing team…** while Soviff checks the providers. If a check fails, open **Details**, fix the cause and choose **Retry**.
+The first message shows **Preparing team…** while Tovvu checks the providers. If a check fails, open **Details**, fix the cause and choose **Retry**.
 
 ## 4. Give it real work
 

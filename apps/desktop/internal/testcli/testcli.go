@@ -12,10 +12,10 @@ import (
 	"testing"
 )
 
-const launcherPackage = "github.com/stormhop/soviff/apps/desktop/cmd/fakeagent"
+const launcherPackage = "github.com/stormhop/tovvu/apps/desktop/cmd/fakeagent"
 
 var launcher = sync.OnceValues(func() (string, error) {
-	path := filepath.Join(filepath.Dir(os.Args[0]), "soviff-test-launcher.exe")
+	path := filepath.Join(filepath.Dir(os.Args[0]), "tovvu-test-launcher.exe")
 	out, err := exec.Command("go", "build", "-ldflags=-s -w", "-o", path, launcherPackage).CombinedOutput()
 	if err != nil {
 		return "", errors.New(strings.TrimSpace(string(out)) + " " + err.Error())
@@ -72,7 +72,7 @@ func Copy(t testing.TB, source, target string) {
 }
 
 func GitConfig(m *testing.M) int {
-	dir, err := os.MkdirTemp("", "soviff-git-config-")
+	dir, err := os.MkdirTemp("", "tovvu-git-config-")
 	if err != nil {
 		panic(err)
 	}

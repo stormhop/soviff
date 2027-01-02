@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
-	dbstore "github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
+	dbstore "github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 func TestAutoDeniedPermissionPublishesMatchedRule(t *testing.T) {
-	store, err := dbstore.Open(filepath.Join(t.TempDir(), "soviff.db"))
+	store, err := dbstore.Open(filepath.Join(t.TempDir(), "tovvu.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

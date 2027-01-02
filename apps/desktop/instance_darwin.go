@@ -9,7 +9,7 @@ import (
 
 const startupErrorScript = `on run argv
 	activate
-	display alert "Soviff could not start" message (item 1 of argv) as critical buttons {"OK"} default button "OK"
+	display alert "Tovvu could not start" message (item 1 of argv) as critical buttons {"OK"} default button "OK"
 end run`
 
 func startupError(err error) {

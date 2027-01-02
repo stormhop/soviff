@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
 )
 
 type pullPageInfo struct {

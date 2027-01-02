@@ -1,7 +1,7 @@
 export type UpdateMode = "manual" | "notify" | "install";
 
-export const UPDATE_MODE_KEY = "soviff:update-mode";
-export const UPDATE_READY_KEY = "soviff:update-ready";
+export const UPDATE_MODE_KEY = "tovvu:update-mode";
+export const UPDATE_READY_KEY = "tovvu:update-ready";
 
 export function loadUpdateMode(): UpdateMode {
   try {

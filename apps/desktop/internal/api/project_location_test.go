@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 func TestProjectFolderRecovery(t *testing.T) {
@@ -176,7 +176,7 @@ func TestCatalogExternalWriteAndLocateConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ext, err := sql.Open("sqlite", filepath.Join(h.store.Dir, "soviff.db"))
+	ext, err := sql.Open("sqlite", filepath.Join(h.store.Dir, "tovvu.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

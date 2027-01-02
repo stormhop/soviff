@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/skills"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/skills"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func TestSkillsRoutes(t *testing.T) {

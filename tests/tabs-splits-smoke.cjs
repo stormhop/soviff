@@ -6,7 +6,7 @@ const { execFileSync, spawn } = require("node:child_process");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 async function smoke() {
-  const preview = await startTempPreview("soviff-tabs-");
+  const preview = await startTempPreview("tovvu-tabs-");
   let browser, restarted;
   try {
     const repo = path.join(preview.dir, "notebook");

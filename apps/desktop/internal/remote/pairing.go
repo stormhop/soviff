@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 	"rsc.io/qr"
 )
 
@@ -27,7 +27,7 @@ const (
 	finishTTL     = time.Minute
 	sessionTTL    = 30 * 24 * time.Hour
 	maxDevices    = 8
-	defaultClient = "https://soviff.relayclient.dev"
+	defaultClient = "https://tovvu.relayclient.dev"
 )
 
 type FileAccess struct {
@@ -123,7 +123,7 @@ func newPairing(db *store.Store, origin string) (*pairing, error) {
 	if !exactOrigin(origin) {
 		return nil, errors.New("remote requires an exact HTTPS origin")
 	}
-	return newRegistry(db).at(origin, os.Getenv("SOVIFF_REMOTE_CLIENT_ORIGIN"))
+	return newRegistry(db).at(origin, os.Getenv("TOVVU_REMOTE_CLIENT_ORIGIN"))
 }
 
 func newRegistry(db *store.Store) *registry {
@@ -199,7 +199,7 @@ func (p *pairing) issue(project string) error {
 		return errDenied
 	}
 	secret := secretKey()
-	link := p.client + "/#v4." + secret
+	link := p.client + "/#v5." + secret
 	if p.client != p.origin && p.origin != "" {
 		link += "." + base64.RawURLEncoding.EncodeToString([]byte(p.origin))
 	}
@@ -297,7 +297,7 @@ func (p *pairing) manageAccess(action, id string, access FileAccess) (panel, err
 	}
 	state := panel{Client: p.client, Origin: p.origin, Projects: []project{}, Devices: []device{}}
 	if action == "status" || action == "issue" || action == "approve" {
-		state.Projects = append(state.Projects, project{store.ApplicationScope, "Soviff"})
+		state.Projects = append(state.Projects, project{store.ApplicationScope, "Tovvu"})
 		projects, err := p.db.Projects()
 		if err != nil {
 			return panel{}, err

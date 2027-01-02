@@ -7,7 +7,7 @@ import (
 
 func loadPreviewSecrets() map[string]string {
 	values := map[string]string{}
-	if path := os.Getenv("SOVIFF_SMOKE_SECRETS"); path != "" {
+	if path := os.Getenv("TOVVU_SMOKE_SECRETS"); path != "" {
 		if raw, err := os.ReadFile(path); err == nil {
 			_ = json.Unmarshal(raw, &values)
 		}
@@ -16,7 +16,7 @@ func loadPreviewSecrets() map[string]string {
 }
 
 func savePreviewSecrets(values map[string]string) {
-	if path := os.Getenv("SOVIFF_SMOKE_SECRETS"); path != "" {
+	if path := os.Getenv("TOVVU_SMOKE_SECRETS"); path != "" {
 		if raw, err := json.Marshal(values); err == nil {
 			_ = os.WriteFile(path, raw, 0600)
 		}

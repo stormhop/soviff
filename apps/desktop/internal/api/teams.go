@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
 )
 
 func teamRole(t *model.Team, role string) (model.TeamRole, error) {
@@ -253,7 +253,7 @@ func (h *Harness) teamPrompt(t model.Thread, prompt string, begin bool) (string,
 		return "", err
 	}
 	if !begin {
-		if strings.HasPrefix(prompt, "[Soviff mail · team_result] ") {
+		if strings.HasPrefix(prompt, "[Tovvu mail · team_result] ") {
 			return h.orchestration.TeamResultPrompt(t.ID, prompt)
 		}
 		return prompt, nil
@@ -266,10 +266,10 @@ func (h *Harness) teamPrompt(t model.Thread, prompt string, begin bool) (string,
 	team := t.Team
 	review := "No independent review is configured."
 	if team.Review != nil {
-		review = "Soviff schedules independent review automatically. Do not start a reviewer or mark work accepted yourself. Soviff shows requested changes in the team panel and lets the user send them back for fixes."
+		review = "Tovvu schedules independent review automatically. Do not start a reviewer or mark work accepted yourself. Tovvu shows requested changes in the team panel and lets the user send them back for fixes."
 	}
 	if team.FinalReview {
-		review = "Soviff runs one independent review of the integrated feature after all assignments succeed. Never dispatch a reviewer yourself."
+		review = "Tovvu runs one independent review of the integrated feature after all assignments succeed. Never dispatch a reviewer yourself."
 	}
 	placement := "Use one implementation assignment for the whole feature, including integration and tests. The same writer retains context across necessary stages. Put the broad verification plan in --checks on the final implementation assignment only. Do not copy full suites into individual stages."
 	if !team.ReadOnly && !team.SeparateWorktrees && team.MaxParallel > 1 {
@@ -283,12 +283,12 @@ func (h *Harness) teamPrompt(t model.Thread, prompt string, begin bool) (string,
 	if team.ReadOnly {
 		placement = "Research only. Workers share this workspace in parallel under a read-only sandbox. Do not edit files or delegate changes. If a change is needed, explain the limitation."
 	} else if team.SeparateWorktrees {
-		placement = "Soviff creates separate child worktrees. Never create your own checkouts. Report their branches without merging."
+		placement = "Tovvu creates separate child worktrees. Never create your own checkouts. Report their branches without merging."
 	}
-	return fmt.Sprintf(`You coordinate a Soviff team. Run %[1]s already exists. Answer simple questions directly. Respect plan-only and read-only requests.
+	return fmt.Sprintf(`You coordinate a Tovvu team. Run %[1]s already exists. Answer simple questions directly. Respect plan-only and read-only requests.
 For changes or a delegated investigation, dispatch immediately using the user's request and source paths. Leave codebase exploration and test planning to the worker. Do not implement, use native subagents, invent file limits or require extra approvals.
 %[2]s Limit: %[3]d workers. %[4]s
-"$SOVIFF_CLI_COMMAND" orchestration worker-start --run %[1]s --role implementation --task-title "<short title in user's language>" --spec "<self-contained requirements and constraints>"
+"$TOVVU_CLI_COMMAND" orchestration worker-start --run %[1]s --role implementation --task-title "<short title in user's language>" --spec "<self-contained requirements and constraints>"
 Use --spec-file for multiline text. Add --deps "<taskId>" only if needed. For an existing task use --task "<taskId>" instead of a spec. Omit agent, model, effort and worktree. Assign all planned tasks now. A queued receipt is success. Never retry a failed or uncertain launch. For recovery keep the original task IDs and queue. Never clone tasks, mark a failed task complete or replace a declined action. Direct the user to the original worker to clarify or the team panel to link a completed replacement. End your turn after dispatch. Wait for the combined results before summarizing verified evidence and limitations in the user's language.
 
 === USER REQUEST ===

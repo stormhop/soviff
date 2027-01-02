@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/pty"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/pty"
 )
 
 func stageFourFixture(t *testing.T) (*Harness, model.Project) {
@@ -63,8 +63,8 @@ func readSetupLog(path string) ([]byte, error) {
 
 func TestWorkspaceSetupTrustAndRetry(t *testing.T) {
 	h, p := stageFourFixture(t)
-	write(t, p.Path, "soviff.yaml", "scripts: {setup: 'echo one; exit 1'}\n")
-	run(t, p.Path, "add", "soviff.yaml")
+	write(t, p.Path, "tovvu.yaml", "scripts: {setup: 'echo one; exit 1'}\n")
+	run(t, p.Path, "add", "tovvu.yaml")
 	run(t, p.Path, "commit", "-m", "Setup fixture")
 	r := Request{ProjectID: p.ID, Name: "Example"}
 	value, err := h.creationRoute("workspace/create", r)
@@ -76,7 +76,7 @@ func TestWorkspaceSetupTrustAndRetry(t *testing.T) {
 	r.ID = w.ID
 	r.Hash = w.SetupHash
 	r.Always = true
-	write(t, w.Path, "soviff.yaml", "scripts: {setup: 'echo two; exit 1'}\n")
+	write(t, w.Path, "tovvu.yaml", "scripts: {setup: 'echo two; exit 1'}\n")
 	if _, err = h.creationRoute("project/hooks/trust", r); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestWorkspaceSetupTrustAndRetry(t *testing.T) {
 	if err != nil || strings.TrimSpace(string(b)) != "two" {
 		t.Fatal(string(b), err)
 	}
-	write(t, w.Path, "soviff.yaml", "scripts: {setup: 'echo done'}\n")
+	write(t, w.Path, "tovvu.yaml", "scripts: {setup: 'echo done'}\n")
 	if _, err = h.creationRoute("workspace/setup/retry", r); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestWorkspaceCancelCreation(t *testing.T) {
 
 func TestWorkspaceWaitForSuccessfulSetup(t *testing.T) {
 	h, p := stageFourFixture(t)
-	write(t, p.Path, "soviff.yaml", "setupAgentStartupPolicy: wait-for-setup\nscripts: {setup: 'exit 1'}\ndefaultTabs: [{title: Agent, command: never}, {title: Logs, command: tail}]\n")
+	write(t, p.Path, "tovvu.yaml", "setupAgentStartupPolicy: wait-for-setup\nscripts: {setup: 'exit 1'}\ndefaultTabs: [{title: Agent, command: never}, {title: Logs, command: tail}]\n")
 	run(t, p.Path, "add", ".")
 	run(t, p.Path, "commit", "-m", "Setup fixture")
 	r := Request{ProjectID: p.ID, Name: "Wait"}
@@ -165,7 +165,7 @@ func TestWorkspaceWaitForSuccessfulSetup(t *testing.T) {
 	if w.StartupThreadID != "" || len(w.DefaultTabs) != 2 || w.DefaultTabs[0].Command != "" || w.DefaultTabs[1].Command != "tail" {
 		t.Fatal(w)
 	}
-	write(t, w.Path, "soviff.yaml", "setupAgentStartupPolicy: wait-for-setup\nscripts: {setup: 'echo ready'}\n")
+	write(t, w.Path, "tovvu.yaml", "setupAgentStartupPolicy: wait-for-setup\nscripts: {setup: 'echo ready'}\n")
 	if _, err = h.creationRoute("workspace/setup/retry", r); err != nil {
 		t.Fatal(err)
 	}
@@ -232,11 +232,11 @@ func TestWorkspaceUsesConfigurationFromEachCheckout(t *testing.T) {
 	h, p := stageFourFixture(t)
 	write(t, p.Path, ".gitignore", "cache/\n")
 	write(t, p.Path, "cache/db", "shared")
-	write(t, p.Path, "soviff.yaml", "scripts: {setup: 'echo primary'}\nworktree: {sharedDirectories: [cache]}\n")
+	write(t, p.Path, "tovvu.yaml", "scripts: {setup: 'echo primary'}\nworktree: {sharedDirectories: [cache]}\n")
 	run(t, p.Path, "add", ".")
 	run(t, p.Path, "commit", "-m", "Primary setup")
 	run(t, p.Path, "switch", "-c", "feature")
-	write(t, p.Path, "soviff.yaml", "scripts: {setup: 'echo feature'}\n")
+	write(t, p.Path, "tovvu.yaml", "scripts: {setup: 'echo feature'}\n")
 	run(t, p.Path, "add", ".")
 	run(t, p.Path, "commit", "-m", "Feature setup")
 	run(t, p.Path, "switch", "main")
@@ -263,7 +263,7 @@ func TestWorkspaceUsesConfigurationFromEachCheckout(t *testing.T) {
 
 func TestWorkspaceSkipInvalidSetup(t *testing.T) {
 	h, p := stageFourFixture(t)
-	write(t, p.Path, "soviff.yaml", "scripts: [")
+	write(t, p.Path, "tovvu.yaml", "scripts: [")
 	run(t, p.Path, "add", ".")
 	run(t, p.Path, "commit", "-m", "Invalid setup")
 	value, err := h.creationRoute("workspace/create", Request{ProjectID: p.ID, Name: "Skip", RunSetup: "skip"})
@@ -271,7 +271,7 @@ func TestWorkspaceSkipInvalidSetup(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := awaitSetup(t, h, value.(model.Workspace).ID, "ready")
-	if len(w.SetupWarnings) == 0 || !strings.Contains(w.SetupWarnings[0], "soviff.yaml") {
+	if len(w.SetupWarnings) == 0 || !strings.Contains(w.SetupWarnings[0], "tovvu.yaml") {
 		t.Fatal(w.SetupWarnings)
 	}
 }

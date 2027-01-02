@@ -5,7 +5,7 @@ package ports
 import (
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/resources"
+	"github.com/stormhop/tovvu/apps/desktop/internal/resources"
 	"golang.org/x/sys/windows"
 )
 

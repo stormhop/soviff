@@ -3,7 +3,7 @@ title: "A tour of the window"
 description: "Find projects, chats, files and limits, and learn what each part of the window does."
 ---
 
-![Soviff with projects on the left, a chat in the middle and the project files on the right](../../../../assets/screenshots/chat.png)
+![Tovvu with projects on the left, a chat in the middle and the project files on the right](../../../../assets/screenshots/chat.png)
 
 | Part | What is there |
 | --- | --- |

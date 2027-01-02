@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/dirlink"
+	"github.com/stormhop/tovvu/apps/desktop/internal/dirlink"
 	"gopkg.in/yaml.v3"
 )
 
@@ -88,7 +88,7 @@ func place(name string, targets []Source, fill func(string) error) (string, erro
 	if len(parents) == 0 {
 		return "", errors.New("Choose a folder for the skill")
 	}
-	staged, err := os.MkdirTemp(parents[0], ".soviff-skill-")
+	staged, err := os.MkdirTemp(parents[0], ".tovvu-skill-")
 	if err != nil {
 		return "", err
 	}

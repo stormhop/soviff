@@ -172,7 +172,7 @@ export function useCommands(
   const pending = useRef("");
   const draft = useRef("");
   const session = project?.session;
-  const storage = "soviff.remote.pending." + session;
+  const storage = "tovvu.remote.pending." + session;
   const controller = useRef<AbortController | null>(null);
   const created = useRef(onCreated);
   created.current = onCreated;
@@ -305,7 +305,7 @@ export function useCommands(
     try {
       const response = await remoteFetch("/v1/commands", {
         method: "POST",
-        headers: { "X-Soviff-Remote": "1", "Content-Type": "application/json" },
+        headers: { "X-Tovvu-Remote": "1", "Content-Type": "application/json" },
         body: JSON.stringify({ ...cmd, session, id }),
         redirect: "error",
         cache: "no-store",

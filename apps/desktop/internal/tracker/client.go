@@ -149,7 +149,7 @@ func (c Client) Request(ctx context.Context, method, path string, body, out any)
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Soviff")
+	req.Header.Set("User-Agent", "Tovvu")
 	if c.Email != "" {
 		req.SetBasicAuth(c.Email, c.Token)
 	} else if c.Token != "" {

@@ -12,14 +12,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/localipc"
+	"github.com/stormhop/tovvu/apps/desktop/internal/localipc"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
 func startupError(err error) {
 	text, _ := windows.UTF16PtrFromString(err.Error())
-	caption, _ := windows.UTF16PtrFromString("Soviff")
+	caption, _ := windows.UTF16PtrFromString("Tovvu")
 	windows.MessageBox(0, text, caption, windows.MB_OK|windows.MB_ICONERROR)
 	os.Exit(1)
 }
@@ -49,13 +49,13 @@ func desktopInstance(state string) (net.Listener, bool, error) {
 	if err == nil {
 		if !hasWebView() {
 			l.Close()
-			return nil, false, errors.New("Install Microsoft Edge WebView2 Runtime and reopen Soviff.\nhttps://developer.microsoft.com/microsoft-edge/webview2/")
+			return nil, false, errors.New("Install Microsoft Edge WebView2 Runtime and reopen Tovvu.\nhttps://developer.microsoft.com/microsoft-edge/webview2/")
 		}
 		return l, false, nil
 	}
 	c, e := localipc.Dial(context.Background(), name)
 	if e != nil {
-		return nil, false, fmt.Errorf("Cannot open Soviff profile: %w", err)
+		return nil, false, fmt.Errorf("Cannot open Tovvu profile: %w", err)
 	}
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(5 * time.Second))

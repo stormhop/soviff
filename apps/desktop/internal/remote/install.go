@@ -19,7 +19,7 @@ import (
 
 const (
 	connectorVersion = "2026.12.2-1"
-	connectorPrefix  = "soviff-connector-"
+	connectorPrefix  = "tovvu-connector-"
 	maxArchiveSize   = 64 << 20
 	maxConnectorSize = 160 << 20
 	downloadTimeout  = 10 * time.Minute
@@ -65,14 +65,14 @@ func developmentConnector() (string, error) {
 	if self, err := os.Executable(); err == nil {
 		dir := filepath.Dir(self)
 		for range 6 {
-			candidate := filepath.Join(dir, "connector", executable("soviff-connector"))
+			candidate := filepath.Join(dir, "connector", executable("tovvu-connector"))
 			if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
 				return candidate, nil
 			}
 			dir = filepath.Dir(dir)
 		}
 	}
-	for _, name := range []string{"soviff-connector", "cloudflared", "/opt/homebrew/bin/cloudflared", "/usr/local/bin/cloudflared"} {
+	for _, name := range []string{"tovvu-connector", "cloudflared", "/opt/homebrew/bin/cloudflared", "/usr/local/bin/cloudflared"} {
 		if path, err := exec.LookPath(name); err == nil && filepath.IsAbs(path) {
 			return path, nil
 		}

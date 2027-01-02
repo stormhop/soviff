@@ -7,7 +7,7 @@ const { openChat, post } = require("./lib/workspace-smoke.cjs");
 const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-chat-images-");
+  const preview = await startTempPreview("tovvu-chat-images-");
   const { dir, url } = preview;
   const repo = path.join(dir, "project");
   const scenario = path.join(dir, "scenario.jsonl");

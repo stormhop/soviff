@@ -12,9 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/chatmarkdown"
-	"github.com/stormhop/soviff/apps/desktop/internal/dirlink"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/chatmarkdown"
+	"github.com/stormhop/tovvu/apps/desktop/internal/dirlink"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 	"github.com/yuin/goldmark/ast"
 )
 

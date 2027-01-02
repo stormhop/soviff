@@ -6,12 +6,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/stormhop/soviff/apps/desktop/internal/api"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
-	"github.com/stormhop/soviff/apps/desktop/internal/pty"
-	"github.com/stormhop/soviff/apps/desktop/internal/remote"
-	dbstore "github.com/stormhop/soviff/apps/desktop/internal/store"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/api"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/pty"
+	"github.com/stormhop/tovvu/apps/desktop/internal/remote"
+	dbstore "github.com/stormhop/tovvu/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 	"log"
 	"net"
 	"net/http"
@@ -43,7 +43,7 @@ func main() {
 	addr := flag.String("listen", "127.0.0.1:7421", "Listen address")
 	dir := flag.String("state", "", "State directory")
 	fixture := flag.String("fixture", "", "Preview fixture")
-	assets := flag.String("assets", os.Getenv("SOVIFF_SMOKE_ASSETS"), "Frontend build directory")
+	assets := flag.String("assets", os.Getenv("TOVVU_SMOKE_ASSETS"), "Frontend build directory")
 	isolatedAccounts := flag.Bool("isolated-accounts", false, "Keep test accounts in memory")
 	metrics := flag.Bool("metrics", false, "Expose Go runtime metrics for performance tests")
 	flag.Parse()
@@ -91,7 +91,7 @@ func main() {
 	srv := &api.API{Store: store, Harness: harness}
 	if *isolatedAccounts && *dir != "" {
 		reader := os.DirFS(filepath.Join(*assets, "remote"))
-		switch os.Getenv("SOVIFF_SMOKE_PAIRING") {
+		switch os.Getenv("TOVVU_SMOKE_PAIRING") {
 		case "1":
 			defer srv.QuitTerminals(context.Background())
 			defer startPairingFixture(srv, reader, os.DirFS(filepath.Join(*assets, "speech")))()

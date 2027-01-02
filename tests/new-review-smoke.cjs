@@ -4,7 +4,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { connectSpaces, emptyMergeCard } = require("./lib/task-navigation.cjs");
 
 async function run() {
-  const preview = await startTempPreview("soviff-new-review-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-new-review-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await (process.env.WEBKIT ? webkit : chromium).launch();

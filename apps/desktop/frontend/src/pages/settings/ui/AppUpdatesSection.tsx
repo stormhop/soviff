@@ -42,18 +42,18 @@ export function AppUpdatesSection() {
     if (state === "checking") {
       statusDetail = msg("Checking for updates…");
     } else if (state === "up-to-date") {
-      statusDetail = msg("Soviff v{{v0}} is up to date", { v0: installed });
+      statusDetail = msg("Tovvu v{{v0}} is up to date", { v0: installed });
     } else if (state === "available" && info) {
-      statusDetail = msg("Soviff v{{v0}} is available (installed v{{v1}})", {
+      statusDetail = msg("Tovvu v{{v0}} is available (installed v{{v1}})", {
         v0: info.version,
         v1: installed,
       });
     } else if (state === "installing" && info) {
-      statusDetail = msg("Downloading and installing Soviff v{{v0}}…", {
+      statusDetail = msg("Downloading and installing Tovvu v{{v0}}…", {
         v0: info.version,
       });
     } else if (state === "ready" && info) {
-      statusDetail = msg("Soviff v{{v0}} is ready — restart to apply", {
+      statusDetail = msg("Tovvu v{{v0}} is ready — restart to apply", {
         v0: info.version,
       });
     }
@@ -101,7 +101,7 @@ export function AppUpdatesSection() {
       </SettingRow>
       <SettingRow
         name="Update mode"
-        detail={msg("Choose how Soviff handles new releases.")}
+        detail={msg("Choose how Tovvu handles new releases.")}
         value={mode}
         segmented
         options={[
@@ -125,7 +125,7 @@ export function AppUpdatesSection() {
       )}
     </SettingsGroup>
     {notes && info && (state === "available" || state === "installing" || state === "ready") && (
-      <SettingsGroup id="release-notes" title={msg("What's new in Soviff {{version}}", { version: info.version })}>
+      <SettingsGroup id="release-notes" title={msg("What's new in Tovvu {{version}}", { version: info.version })}>
         <div className="py-3">
           <Suspense fallback={null}><ReleaseNotes content={notes} /></Suspense>
         </div>

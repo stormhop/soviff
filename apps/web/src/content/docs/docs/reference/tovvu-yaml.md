@@ -1,9 +1,9 @@
 ---
-title: "soviff.yaml"
+title: "tovvu.yaml"
 description: "Every key of the file that prepares and cleans up worktrees."
 ---
 
-Put `soviff.yaml` in the root of the repository. All keys are optional. For an introduction, see [Setup scripts and shared files](/docs/guides/workspaces/setup/).
+Put `tovvu.yaml` in the root of the repository. All keys are optional. For an introduction, see [Setup scripts and shared files](/docs/guides/workspaces/setup/).
 
 ```yaml
 scripts:
@@ -64,4 +64,4 @@ Runs after `setup` in a workspace created from an issue or a review. `{{artifact
 
 ## .worktreeinclude
 
-A list of ignored files to copy, one path per line. Lines that start with `#` or `!` and lines with `*` or `?` are skipped. Soviff reads up to 1,000 paths and copies up to 50,000 files or 2 GiB. What does not fit is reported as a warning.
+A list of ignored files to copy, one path per line. Lines that start with `#` or `!` and lines with `*` or `?` are skipped. Tovvu reads up to 1,000 paths and copies up to 50,000 files or 2 GiB. What does not fit is reported as a warning.

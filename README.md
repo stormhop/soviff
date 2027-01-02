@@ -1,23 +1,23 @@
 <div align="center">
 
-<img src=".github/assets/banner.png" alt="Soviff. One window for your coding agents." width="100%">
+<img src=".github/assets/banner.png" alt="Tovvu. One window for your coding agents." width="100%">
 
 [![macOS](https://img.shields.io/badge/macOS-15%2B-1f3a33)](#requirements)
 [![Windows](https://img.shields.io/badge/Windows-11%20preview-1f3a33)](#requirements)
 [![License](https://img.shields.io/badge/license-Apache--2.0-1f3a33)](LICENSE)
 [![Status](https://img.shields.io/badge/status-beta-ffb400)](CHANGELOG.md)
 
-**[Download](https://github.com/stormhop/soviff/releases/latest)** · [Build from source](#build-from-source) · [Features](#features) · [Docs](https://stormhop.github.io/soviff/docs/) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/stormhop/soviff/discussions)
+**[Releases](https://github.com/stormhop/tovvu/releases)** · [Build from source](#build-from-source) · [Features](#features) · [Docs](https://stormhop.github.io/tovvu/docs/) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/stormhop/tovvu/discussions)
 
 </div>
 
-Soviff is a desktop workspace for macOS and Windows that runs the coding agents installed on your computer.
+Tovvu is a desktop workspace for macOS and Windows that runs the coding agents installed on your computer.
 Give Codex, Claude Code and Antigravity their own Git worktrees, follow their work, then review the diff, fix it in
 place and open the pull request.
-There is no Soviff account or cloud. Agents use your own CLI sign-ins.
+There is no Tovvu account or cloud. Agents use your own CLI sign-ins.
 
 > [!NOTE]
-> Soviff is in beta. Features may change before 1.0. Please [report what breaks](https://github.com/stormhop/soviff/issues/new?template=bug_report.yml).
+> Tovvu is in beta. Features may change before 1.0. Please [report what breaks](https://github.com/stormhop/tovvu/issues/new?template=bug_report.yml).
 
 <img src=".github/assets/chat.png" alt="A chat with an agent next to the project files and Git changes" width="100%">
 
@@ -41,14 +41,16 @@ There is no Soviff account or cloud. Agents use your own CLI sign-ins.
 - **macOS** 15 Sequoia or later, on Apple silicon or Intel.
 - **Windows** 11 on x64 or ARM64. This is an early preview: testing on real devices is not finished.
 - [Codex](https://github.com/openai/codex), [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or
-  Antigravity (`agy`). Soviff can also install its own copy from **Settings → Providers**.
+  Antigravity (`agy`). Tovvu can also install its own copy from **Settings → Providers**.
 - Optional: `gh` and `glab` for GitHub and GitLab, `rg` for file search.
 
 ## Install
 
-Get the latest beta from the [releases page](https://github.com/stormhop/soviff/releases/latest).
+If you used Soviff, install Tovvu separately. Your old chats, settings and worktrees stay in the Soviff profile. Connect your projects and accounts again, pair your phone and rename `soviff.yaml` to `tovvu.yaml` in projects that use it. The CLI is now `tovvu`.
 
-- **macOS**: open the `.dmg` and drag Soviff to **Applications**.
+The first Tovvu beta is in preparation. [Earlier releases](https://github.com/stormhop/tovvu/releases) use the Soviff name.
+
+- **macOS**: open the `.dmg` and drag Tovvu to **Applications**.
 - **Windows**: run the `amd64` installer on x64 or the `arm64` one on ARM64. It is not signed yet, so SmartScreen shows a
   warning. A portable `.zip` is also available. Windows needs the WebView2 Runtime and Git for Windows.
 
@@ -61,19 +63,19 @@ Both systems need Go 1.26.11 or later and Node.js 22.12 or later.
 **macOS**, with Xcode Command Line Tools:
 
 ```bash
-git clone https://github.com/stormhop/soviff
-cd soviff
+git clone https://github.com/stormhop/tovvu
+cd tovvu
 make build
 make run
 ```
 
-The app is written to `apps/desktop/build/bin/Soviff.app`.
+The app is written to `apps/desktop/build/bin/Tovvu.app`.
 
 **Windows**, in PowerShell, with the WebView2 Runtime and Git for Windows:
 
 ```powershell
-git clone https://github.com/stormhop/soviff
-cd soviff
+git clone https://github.com/stormhop/tovvu
+cd tovvu
 ./scripts/windows.ps1 -Action build
 ```
 
@@ -103,10 +105,10 @@ Shortcuts are shown for macOS. On Windows, use Ctrl instead of ⌘.
 <summary><b>Workspaces</b></summary>
 
 - New worktree (⇧⌘N) in Auto, Branch or Name mode, with a base branch, parent, agent and first message.
-- Setup and archive scripts from `soviff.yaml`, `.worktreeinclude` and shared directories.
+- Setup and archive scripts from `tovvu.yaml`, `.worktreeinclude` and shared directories.
 - Spaces for work, clients or personal projects, each with its own projects, Jira, GitLab and GitHub accounts, agent and
   permissions.
-- Worktrees created outside Soviff can be shown and opened. Any worktree can be hidden without deleting its folder.
+- Worktrees created outside Tovvu can be shown and opened. Any worktree can be hidden without deleting its folder.
 - Merge and finish: merge a worktree branch, then archive or delete the workspace.
 - Sleep, archive, restore and delete with a check for local changes, plus daily automatic cleanup.
 
@@ -123,7 +125,7 @@ Shortcuts are shown for macOS. On Windows, use Ctrl instead of ⌘.
   review, reply in threads, approve a revision, read failed job logs and retry them. New comments, mentions and review
   requests arrive in Activity inbox.
   Agents can read issues and reviews with
-  `soviff github`, `soviff gitlab` and `soviff jira` without seeing your tokens.
+  `tovvu github`, `tovvu gitlab` and `tovvu jira` without seeing your tokens.
 
 </details>
 
@@ -150,28 +152,28 @@ In a shared workspace, one writer keeps its context across assignments. Choose *
 Open **Run statistics** to inspect queue time, concurrency and token counts. The coordinator receives the results together for a single summary.
 Use **Read-only research** to let Codex workers inspect one folder in parallel. Use **Separate worktrees** to edit independent branches in parallel. Review each branch before combining your work.
 
-For a one-off crew, start a regular chat with `/soviff-orchestration`.
+For a one-off crew, start a regular chat with `/tovvu-orchestration`.
 See [Teams and orchestration](apps/web/src/content/docs/docs/guides/orchestration.mdx) for setup and recovery.
 
 </details>
 
 ## Documentation
 
-Read the docs at [stormhop.github.io/soviff/docs](https://stormhop.github.io/soviff/docs/).
+Read the docs at [stormhop.github.io/tovvu/docs](https://stormhop.github.io/tovvu/docs/).
 
 - [Installation](apps/web/src/content/docs/docs/getting-started/installation/macos.md) and [your first workspace](apps/web/src/content/docs/docs/getting-started/first-workspace.md)
 - [Tutorials](apps/web/src/content/docs/docs/getting-started/tutorials/): from a task to a commit, parallel agents, Jira to review, a team with a reviewer
 - [Approvals](apps/web/src/content/docs/docs/guides/chat/approvals.md) and [agent rules](apps/web/src/content/docs/docs/guides/chat/agent-rules.md)
-- [`soviff.yaml`](apps/web/src/content/docs/docs/reference/soviff-yaml.md), [shortcuts](apps/web/src/content/docs/docs/reference/keyboard-shortcuts.md) and [settings](apps/web/src/content/docs/docs/reference/settings/)
+- [`tovvu.yaml`](apps/web/src/content/docs/docs/reference/tovvu-yaml.md), [shortcuts](apps/web/src/content/docs/docs/reference/keyboard-shortcuts.md) and [settings](apps/web/src/content/docs/docs/reference/settings/)
 - [Troubleshooting](apps/web/src/content/docs/docs/troubleshooting/) and [FAQ](apps/web/src/content/docs/docs/faq.md)
 
 ## Contributing
 
-Bug reports and ideas are welcome in [issues](https://github.com/stormhop/soviff/issues) and
-[discussions](https://github.com/stormhop/soviff/discussions). Read [CONTRIBUTING.md](CONTRIBUTING.md) before you send
+Bug reports and ideas are welcome in [issues](https://github.com/stormhop/tovvu/issues) and
+[discussions](https://github.com/stormhop/tovvu/discussions). Read [CONTRIBUTING.md](CONTRIBUTING.md) before you send
 a pull request and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License
 
 [Apache License 2.0](LICENSE). Every build includes the licenses of its npm packages, Go modules and fonts in
-`Soviff.app/Contents/Resources/THIRD_PARTY_NOTICES.txt`.
+`Tovvu.app/Contents/Resources/THIRD_PARTY_NOTICES.txt`.

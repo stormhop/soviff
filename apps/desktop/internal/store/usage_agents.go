@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 const usageAgentSchema = `CREATE TABLE IF NOT EXISTS usage_agent (

@@ -10,13 +10,13 @@ const { chromium, webkit } = require(
 );
 
 (async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-honest-ui-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-honest-ui-"));
   const repo = path.join(dir, "sample-repo");
   await fs.mkdir(repo);
   const git = (...args) =>
     execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
   git("init", "-b", "main");
-  git("config", "user.name", "Soviff Test");
+  git("config", "user.name", "Tovvu Test");
   git("config", "user.email", "test@example.invalid");
   await fs.writeFile(
     path.join(repo, "app.ts"),
@@ -33,7 +33,7 @@ const { chromium, webkit } = require(
   const scenario = path.join(dir, "scenario.jsonl");
   execFileSync("go", ["build", "-o", fake, "./cmd/fakeagent"], { cwd: "apps/desktop" });
   await fs.writeFile(scenario, JSON.stringify({ op: "text_delta", text: "Mock reply complete." }) + "\n");
-  const preview = await startTempPreview("soviff-honest-preview-", { ...process.env, HOME: dir });
+  const preview = await startTempPreview("tovvu-honest-preview-", { ...process.env, HOME: dir });
   const browser = await (
     process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium
   ).launch({

@@ -3,9 +3,9 @@ package api
 import (
 	"context"
 	"errors"
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
-	"github.com/stormhop/soviff/apps/desktop/internal/jira"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/jira"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func trackerRoute(ctx context.Context, route string, r Request) (any, error) {

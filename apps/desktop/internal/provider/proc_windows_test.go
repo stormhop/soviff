@@ -14,17 +14,17 @@ import (
 )
 
 func TestWindowsAgentProcessFixture(t *testing.T) {
-	switch os.Getenv("SOVIFF_TEST_JOB_ROLE") {
+	switch os.Getenv("TOVVU_TEST_JOB_ROLE") {
 	case "launcher":
 		child := exec.Command(os.Args[0], "-test.run=^TestWindowsAgentProcessFixture$")
-		child.Env = append(os.Environ(), "SOVIFF_TEST_JOB_ROLE=child")
+		child.Env = append(os.Environ(), "TOVVU_TEST_JOB_ROLE=child")
 		if err := child.Start(); err != nil {
 			t.Fatal(err)
 		}
 		fmt.Println(child.Process.Pid)
 	case "parent":
 		child := exec.Command(os.Args[0], "-test.run=^TestWindowsAgentProcessFixture$")
-		child.Env = append(os.Environ(), "SOVIFF_TEST_JOB_ROLE=child")
+		child.Env = append(os.Environ(), "TOVVU_TEST_JOB_ROLE=child")
 		if err := child.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +36,7 @@ func TestWindowsAgentProcessFixture(t *testing.T) {
 			t.Fatal(err)
 		}
 		child := exec.Command(os.Args[0], "-test.run=^TestWindowsAgentProcessFixture$")
-		child.Env = append(os.Environ(), "SOVIFF_TEST_JOB_ROLE=child")
+		child.Env = append(os.Environ(), "TOVVU_TEST_JOB_ROLE=child")
 		setProcessGroup(child)
 		child.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED
 		child.SysProcAttr.ParentProcess = parent
@@ -51,7 +51,7 @@ func TestWindowsAgentProcessFixture(t *testing.T) {
 }
 func TestAgentShutdownReleasesWindowsProcessTree(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestWindowsAgentProcessFixture$")
-	cmd.Env = append(os.Environ(), "SOVIFF_TEST_JOB_ROLE=parent")
+	cmd.Env = append(os.Environ(), "TOVVU_TEST_JOB_ROLE=parent")
 	setProcessGroup(cmd)
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
@@ -85,7 +85,7 @@ func TestAgentShutdownReleasesWindowsProcessTree(t *testing.T) {
 
 func TestCrashDuringAgentStartLeavesNoWindowsProcess(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestWindowsAgentProcessFixture$")
-	cmd.Env = append(os.Environ(), "SOVIFF_TEST_JOB_ROLE=crash")
+	cmd.Env = append(os.Environ(), "TOVVU_TEST_JOB_ROLE=crash")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +123,7 @@ func TestCancellableProcessReleasesWindowsProcessTree(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWindowsAgentProcessFixture$")
-	cmd.Env = append(os.Environ(), "SOVIFF_TEST_JOB_ROLE=parent")
+	cmd.Env = append(os.Environ(), "TOVVU_TEST_JOB_ROLE=parent")
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +155,7 @@ func TestCancellableProcessReleasesWindowsProcessTree(t *testing.T) {
 
 func TestCancellableProcessKeepsBackgroundChildrenAfterExit(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestWindowsAgentProcessFixture$")
-	cmd.Env = append(os.Environ(), "SOVIFF_TEST_JOB_ROLE=launcher")
+	cmd.Env = append(os.Environ(), "TOVVU_TEST_JOB_ROLE=launcher")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

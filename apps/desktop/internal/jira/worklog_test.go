@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func serverClient(t *testing.T, handler http.HandlerFunc) Client {

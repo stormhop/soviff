@@ -12,7 +12,7 @@ The left side of the status bar shows one meter per agent. By default it shows t
 - Click a window to pin it in the status bar. Click again to go back to the automatic choice.
 - For Codex, the menu also shows saved resets and lets you use one.
 
-Claude has no official way to report usage to other apps. Its meter is off until you enable it, and Soviff marks it as unofficial tracking.
+Claude has no official way to report usage to other apps. Its meter is off until you enable it, and Tovvu marks it as unofficial tracking.
 
 If a limit cannot be read, a warning icon appears and the menu shows the CLI's own answer.
 

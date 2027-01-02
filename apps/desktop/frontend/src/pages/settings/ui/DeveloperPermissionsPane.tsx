@@ -75,7 +75,7 @@ const permissionItems: PermissionItem[] = [
     id: "full-disk-access",
     label: "Full Disk Access",
     description:
-      "macOS names Soviff when the agents it runs read other apps' data, because Soviff is the responsible process for terminal commands. Grant this to Soviff to reduce those prompts. Then quit and reopen Soviff.",
+      "macOS names Tovvu when the agents it runs read other apps' data, because Tovvu is the responsible process for terminal commands. Grant this to Tovvu to reduce those prompts. Then quit and reopen Tovvu.",
     actionLabel: "Open settings",
     icon: <HardDrive className="size-5" />,
   },
@@ -90,7 +90,7 @@ const permissionItems: PermissionItem[] = [
     id: "local-network",
     label: "Local network",
     description:
-      "Allows terminals and development tools to connect to services on your local network. macOS does not report this permission's current status to Soviff.",
+      "Allows terminals and development tools to connect to services on your local network. macOS does not report this permission's current status to Tovvu.",
     actionLabel: "Request access",
     icon: <Wifi className="size-5" />,
   },
@@ -213,9 +213,9 @@ export function DeveloperPermissionsPane() {
         actionInline
         title={msg("Permissions")}
         description={[
-          msg("Terminal tools inherit Soviff's macOS privacy envelope."),
+          msg("Terminal tools inherit Tovvu's macOS privacy envelope."),
           msg(
-            "Use these controls when a CLI, local app, or automation tool needs macOS privacy access. Soviff does not ask at startup.",
+            "Use these controls when a CLI, local app, or automation tool needs macOS privacy access. Tovvu does not ask at startup.",
           ),
         ].join(" ")}
         action={

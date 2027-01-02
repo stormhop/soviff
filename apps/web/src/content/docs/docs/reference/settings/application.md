@@ -12,7 +12,7 @@ description: "Language, themes, status bar, notifications and shortcuts."
 | Cycle tabs in | Recently used order | For `⌃Tab` |
 | Ask before closing running terminals | On | |
 | Keep computer awake | Off | Or while agents work |
-| Soviff CLI | | Installs the `soviff` command for your shell |
+| Tovvu CLI | | Installs the `tovvu` command for your shell |
 
 ## Appearance
 
@@ -22,9 +22,9 @@ Color mode, one light and one dark theme, and what the status bar shows. **Usage
 
 ![Notification settings](../../../../../assets/screenshots/settings-notifications.png)
 
-Choose events and a sound. **Suppress while focused** keeps quiet while you are in Soviff. Right-click a chat to mute only that one.
+Choose events and a sound. **Suppress while focused** keeps quiet while you are in Tovvu. Right-click a chat to mute only that one.
 
-**Jira, GitLab and GitHub inbox events** controls desktop alerts for connected services. Allow Soviff notifications in your operating system and enable notifications for the space. The initial import is silent. Turning off desktop alerts keeps events in **Inbox**.
+**Jira, GitLab and GitHub inbox events** controls desktop alerts for connected services. Allow Tovvu notifications in your operating system and enable notifications for the space. The initial import is silent. Turning off desktop alerts keeps events in **Inbox**.
 
 ## Keyboard shortcuts
 

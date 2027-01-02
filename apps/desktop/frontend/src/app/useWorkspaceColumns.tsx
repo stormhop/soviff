@@ -176,7 +176,7 @@ export function useWorkspaceColumns() {
     if (route.screen === "projectless") return undefined;
     if (route.screen === "welcome") {
       if (initializing || (onboarding && !onboarding.done)) return undefined;
-      const preferred = route.homeWorkspaceId || localStorage.getItem("soviff.focusedWorkspaceId");
+      const preferred = route.homeWorkspaceId || localStorage.getItem("tovvu.focusedWorkspaceId");
       const saved = preferred && byId[preferred];
       const inSpace = (w: Workspace) => !space || projects[w.projectId]?.spaceId === space.id;
       if (saved && canStartChat(saved, projects[saved.projectId]) && (route.homeWorkspaceId || inSpace(saved))) return saved;
@@ -188,7 +188,7 @@ export function useWorkspaceColumns() {
     if (route.screen === "workspaces") {
       return route.workspaceId ? byId[route.workspaceId] : Object.values(byId).find(w => w.isMain && w.path === activeRepo);
     }
-    const id = lastWorkspace.current || localStorage.getItem("soviff.focusedWorkspaceId");
+    const id = lastWorkspace.current || localStorage.getItem("tovvu.focusedWorkspaceId");
     const saved = id && byId[id];
     if (saved && !saved.isArchived) return saved;
     return Object.values(byId).find(w => w.path === activeRepo && !w.isArchived);

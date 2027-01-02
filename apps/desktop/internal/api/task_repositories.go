@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 type nearbyRepository struct {
@@ -242,7 +242,7 @@ func (a *API) connectTaskRepository(ctx context.Context, req Request) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	partial := filepath.Join(filepath.Dir(dest), "."+name+".soviff-"+id[:8])
+	partial := filepath.Join(filepath.Dir(dest), "."+name+".tovvu-"+id[:8])
 	args := []string{"-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.http.allow=always", "-c", "protocol.git.allow=always", "-c", "protocol.ssh.allow=always", "-c", "protocol.file.allow=always", "clone", "--quiet", "--", address, partial}
 	if _, err := gitCommand(ctx, 20*time.Minute, filepath.Dir(dest), nil, []string{"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -oBatchMode=yes"}, args...); err != nil {
 		_ = os.RemoveAll(partial)

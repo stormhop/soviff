@@ -74,7 +74,7 @@ const recent = [
   {
     ...jira("checks-failed", 69, "#128", "Обновить сборку для macOS", "build-macos · integration-tests"),
     service: "GitHub",
-    context: "soviff",
+    context: "tovvu",
     kind: "service.checks.failed",
     actor: "",
   },
@@ -101,7 +101,7 @@ const recent = [
 const percentile = (values, p) =>
   Math.round([...values].sort((a, b) => a - b)[Math.ceil(values.length * p) - 1] * 10) / 10;
 async function run() {
-  const preview = await startTempPreview("soviff-inbox-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-inbox-", process.env, { fixture: "demo" });
   let browser, page;
   const shots = process.env.ACTIVITY_SHOTS;
   const shot = async (label) => {

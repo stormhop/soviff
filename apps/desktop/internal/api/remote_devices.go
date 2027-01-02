@@ -3,10 +3,10 @@ package api
 import (
 	"context"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
-const remoteDeviceService = "dev.soviff.remote.devices"
+const remoteDeviceService = "dev.tovvu.remote.devices"
 
 func (a *API) HasDevices(ctx context.Context, origin string) bool {
 	return tracker.DefaultSecretStore.Has(ctx, remoteDeviceService, contentHash([]byte(a.Store.Dir+" "+origin)))

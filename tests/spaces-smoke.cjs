@@ -5,7 +5,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-spaces-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-spaces-", process.env, { fixture: "demo" });
   const shots = process.env.SMOKE_SHOTS;
   let browser;
   try {

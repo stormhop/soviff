@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 function demoActivity(preview, entries, history = 0, replace = true) {
   const name = readdirSync(preview.state).find((s) => s.startsWith("demo-"));
   assert.ok(name && path.dirname(preview.state) === preview.dir);
-  const db = path.join(preview.state, name, "soviff.db");
+  const db = path.join(preview.state, name, "tovvu.db");
   assert.ok(existsSync(db));
   const quote = (value) => "'" + String(value ?? "").replaceAll("'", "''") + "'";
   const insert = entries.map((e) =>

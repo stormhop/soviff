@@ -248,7 +248,7 @@ export default function CreateReview({ provider, projectIds, workspaceId, close 
                   <b>{msg("{{count}} commits", { count: diff.total, defaultValue_one: "{{count}} commit" })}</b>
                   {" · "}
                   {msg("{{count}} files changed", { count: diff.limited ? diff.files + "+" : diff.files, defaultValue_one: "{{count}} file changed" })}
-                  {checkout && <span> · {msg("Soviff pushes the branch first")}</span>}
+                  {checkout && <span> · {msg("Tovvu pushes the branch first")}</span>}
                 </p>
                 <ul>
                   {diff.commits.slice(0, shownCommits).map((commit) => (

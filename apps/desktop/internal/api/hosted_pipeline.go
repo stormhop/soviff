@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
 )
 
 func gitlabPipelineOperation(ctx context.Context, route string, r Request, repo, host string) (any, error) {

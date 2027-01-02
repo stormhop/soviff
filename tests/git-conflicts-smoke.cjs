@@ -6,7 +6,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-conflicts-");
+  const preview = await startTempPreview("tovvu-conflicts-");
   let browser;
   try {
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
@@ -55,7 +55,7 @@ async function smoke() {
       const project = await post("project/add", { path: repo });
       const [ws] = await post("workspaces/list", { projectId: project.id });
       await post("chat/create", { workspaceId: ws.id, title: "Merge" });
-      await page.addInitScript((lang) => localStorage.setItem("soviff.uiLanguage", lang), language);
+      await page.addInitScript((lang) => localStorage.setItem("tovvu.uiLanguage", lang), language);
       await page.goto(preview.url + "/#screen=workspaces&ws=" + ws.id);
       const side = page.getByRole("complementary", { name: ru ? "Правая боковая панель" : "Right sidebar" });
       const button = (root, name) => root.getByRole("button", { name, exact: true });

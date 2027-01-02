@@ -12,24 +12,24 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
 	_ "modernc.org/sqlite"
 )
 
 func TestCLIProcess(t *testing.T) {
-	if os.Getenv("SOVIFF_TEST_CLI") != "1" {
+	if os.Getenv("TOVVU_TEST_CLI") != "1" {
 		return
 	}
 	for i, s := range os.Args {
 		if s == "--" {
-			os.Args = append([]string{"soviff"}, os.Args[i+1:]...)
+			os.Args = append([]string{"tovvu"}, os.Args[i+1:]...)
 			main()
 			os.Exit(0)
 		}
 	}
 }
 func TestOfflineHelpDoesNotStartWorkersOrReadSpecFiles(t *testing.T) {
-	t.Setenv("SOVIFF_RUNTIME_SOCKET", filepath.Join(t.TempDir(), "absent"))
+	t.Setenv("TOVVU_RUNTIME_SOCKET", filepath.Join(t.TempDir(), "absent"))
 	for args, needle := range map[string]string{
 		"help": "orchestration", "--help": "orchestration", "orchestration --help": "run-show",
 		"orchestration help": "worker-start", "help orchestration worker-start": "--spec-file",
@@ -80,19 +80,19 @@ func TestCommandsOnRuntimeSocket(t *testing.T) {
 	}
 	defer rt.Close()
 	if runtime.GOOS == "windows" {
-		if !strings.HasPrefix(rt.Path, `\\.\pipe\soviff-`) {
+		if !strings.HasPrefix(rt.Path, `\\.\pipe\tovvu-`) {
 			t.Fatal(rt.Path)
 		}
 	} else if st, e := os.Stat(rt.Path); e != nil || st.Mode().Perm() != 0600 {
 		t.Fatal(st, e)
 	}
-	token := func(id string) string { return strings.TrimPrefix(rt.Environment(id)[2], "SOVIFF_CALLER_TOKEN=") }
+	token := func(id string) string { return strings.TrimPrefix(rt.Environment(id)[2], "TOVVU_CALLER_TOKEN=") }
 	owner := token("owner")
 	worker := token("worker-a")
 	invoke := func(caller, code string, args ...string) json.RawMessage {
 		t.Helper()
 		cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestCLIProcess$", "--"}, append(args, "--json")...)...)
-		cmd.Env = append(os.Environ(), "GORACE=atexit_sleep_ms=0", "SOVIFF_TEST_CLI=1", "SOVIFF_RUNTIME_SOCKET="+rt.Path, "SOVIFF_CALLER_TOKEN="+caller)
+		cmd.Env = append(os.Environ(), "GORACE=atexit_sleep_ms=0", "TOVVU_TEST_CLI=1", "TOVVU_RUNTIME_SOCKET="+rt.Path, "TOVVU_CALLER_TOKEN="+caller)
 		out, err := cmd.CombinedOutput()
 		var receipt struct {
 			OK     bool

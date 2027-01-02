@@ -7,7 +7,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { openWorkspaceChat, post } = require("./lib/workspace-smoke.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-composer-focus-");
+  const preview = await startTempPreview("tovvu-composer-focus-");
   const { dir, url } = preview;
   const repo = path.join(dir, "focus-fixture");
   const binary = path.join(dir, "fakeagent");

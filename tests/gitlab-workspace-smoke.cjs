@@ -9,7 +9,7 @@ const host = "gitlab.example.test";
 
 async function run() {
   const env = { ...process.env, GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0", GITLAB_HOST: host };
-  const preview = await startTempPreview("soviff-mr-worktree-", env, { fixture: "jira" });
+  const preview = await startTempPreview("tovvu-mr-worktree-", env, { fixture: "jira" });
   const engine = process.env.WEBKIT ? webkit : chromium;
   const b = await engine.launch();
   const page = await b.newPage({ locale: "en-US", viewport: { width: 1280, height: 755 } });

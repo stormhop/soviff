@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/cliruntime"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/cliruntime"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
 )
 
 func managedCommand(p Provider) bool {
@@ -60,7 +60,7 @@ func managedPathEnvironment(current string, dirs []string) []string {
 	}
 	return []string{
 		"PATH=" + appendPathDirs(current, dirs),
-		"SOVIFF_MANAGED_AGENT_PATH=" + strings.Join(dirs, string(os.PathListSeparator)),
+		"TOVVU_MANAGED_AGENT_PATH=" + strings.Join(dirs, string(os.PathListSeparator)),
 	}
 }
 

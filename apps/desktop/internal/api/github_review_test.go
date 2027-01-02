@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 type githubFixture struct {
@@ -130,7 +130,7 @@ func newGitHubFixture(t *testing.T) *githubFixture {
 	t.Cleanup(server.Close)
 	integrationHTTPClient = server.Client()
 	raw, _ := json.Marshal(hostedAccounts{Accounts: []tracker.HostedAccount{{ID: "me", Provider: "GitHub", Host: strings.TrimPrefix(server.URL, "https://"), Token: "secret"}}})
-	if err := tracker.DefaultSecretStore.Save(t.Context(), hostedService, "Soviff", string(raw)); err != nil {
+	if err := tracker.DefaultSecretStore.Save(t.Context(), hostedService, "Tovvu", string(raw)); err != nil {
 		t.Fatal(err)
 	}
 	f.a = spaceAPI(t, map[string]string{"GitHub": "me"})

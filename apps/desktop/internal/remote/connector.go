@@ -87,7 +87,7 @@ func Connector(args []string) bool {
 	if !filepath.IsAbs(path) {
 		return true
 	}
-	dir, err := os.MkdirTemp("", "soviff-connector-")
+	dir, err := os.MkdirTemp("", "tovvu-connector-")
 	if err != nil {
 		return true
 	}

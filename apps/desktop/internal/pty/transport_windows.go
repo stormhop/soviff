@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/localipc"
+	"github.com/stormhop/tovvu/apps/desktop/internal/localipc"
 )
 
 func DaemonAvailable(state string) bool {

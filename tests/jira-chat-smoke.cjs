@@ -4,7 +4,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { openWorkspaceChat, post } = require("./lib/workspace-smoke.cjs");
 
 async function run() {
-  const preview = await startTempPreview("soviff-jira-chat-", process.env, { fixture: "jira" });
+  const preview = await startTempPreview("tovvu-jira-chat-", process.env, { fixture: "jira" });
   const { url } = preview;
   const shots = process.env.SHOTS;
   let browser;

@@ -52,7 +52,7 @@ export function ThemeChoices() {
       <SettingRow
         name="Color mode"
         detail={s.themeMode === "system"
-          ? msg("Soviff follows the system and switches between the two themes you pick below.")
+          ? msg("Tovvu follows the system and switches between the two themes you pick below.")
           : undefined}
       >
         <SettingsSegmentedControl

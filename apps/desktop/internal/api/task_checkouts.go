@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -64,7 +64,7 @@ func (h *Harness) captureTurn(thread model.Thread, turnID, phase string) ([]turn
 		return nil, errors.New("The task has no repositories")
 	}
 	if phase == "after" {
-		before := fmt.Sprintf("refs/soviff/checkpoints/%s/%s-before", thread.ID, turnID)
+		before := fmt.Sprintf("refs/tovvu/checkpoints/%s/%s-before", thread.ID, turnID)
 		members = slices.DeleteFunc(members, func(w model.Workspace) bool {
 			_, err := commitRef(w.Path, before)
 			return err != nil
@@ -125,7 +125,7 @@ func (c *undoCheckout) protect(threadID string) error {
 	if err != nil {
 		return err
 	}
-	ref := fmt.Sprintf("refs/soviff/pre-rewind/%s/%d", threadID, time.Now().UnixNano())
+	ref := fmt.Sprintf("refs/tovvu/pre-rewind/%s/%d", threadID, time.Now().UnixNano())
 	if _, err := git(c.path, "update-ref", ref, safety.Commit); err != nil {
 		return err
 	}

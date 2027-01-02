@@ -4,7 +4,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-limits-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-limits-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();

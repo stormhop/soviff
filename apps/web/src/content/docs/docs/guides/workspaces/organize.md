@@ -21,4 +21,4 @@ A space is a separate place for work, a client or personal projects. It has its 
 
 Create a space from the switcher. Its page in **Settings → Spaces** has the connections, projects, default agent, permissions and notifications. One account can be used in several spaces. Use the switch beside a service to turn it off in a space that does not need it. The service leaves the sidebar, and its account is kept.
 
-A project belongs to one space. To move it, choose **Move to space** in its menu, or drag it onto a space in the list that appears at the top of the sidebar. Soviff shows which accounts change and warns you if the new space is not connected to the server of the repository. Files, branches and chats stay in place. A space can be deleted once its projects are moved.
+A project belongs to one space. To move it, choose **Move to space** in its menu, or drag it onto a space in the list that appears at the top of the sidebar. Tovvu shows which accounts change and warns you if the new space is not connected to the server of the repository. Files, branches and chats stay in place. A space can be deleted once its projects are moved.

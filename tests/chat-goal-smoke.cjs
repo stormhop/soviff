@@ -6,7 +6,7 @@ const engines = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-chat-goal-");
+  const preview = await startTempPreview("tovvu-chat-goal-");
   let browser;
   try {
     const repo = path.join(preview.dir, "repo");

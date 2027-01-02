@@ -22,7 +22,7 @@ type fakeGoal struct {
 }
 
 func goalFile(thread string) string {
-	return filepath.Join(os.TempDir(), "soviff-fake-goal-"+filepath.Base(thread)+".json")
+	return filepath.Join(os.TempDir(), "tovvu-fake-goal-"+filepath.Base(thread)+".json")
 }
 
 func (s *server) restoreGoal() {

@@ -8,8 +8,8 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { post } = require("./lib/workspace-smoke.cjs");
 
 async function smoke() {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-teams-home-"));
-  const preview = await startTempPreview("soviff-teams-", {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-teams-home-"));
+  const preview = await startTempPreview("tovvu-teams-", {
     ...process.env,
     HOME: home,
     CODEX_HOME: path.join(home, ".codex"),
@@ -29,7 +29,7 @@ async function smoke() {
     });
   };
   try {
-    for (const cmd of ["soviff", "fakeagent"])
+    for (const cmd of ["tovvu", "fakeagent"])
       execFileSync("go", ["build", "-o", path.join(dir, cmd), "./cmd/" + cmd], {
         cwd: "apps/desktop",
       });
@@ -102,8 +102,8 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
       binary: codex,
       model: "gpt-6.3-astra",
       env: {
-        SOVIFF_FAKE_SCENARIO: worker.scenario,
-        SOVIFF_FAKE_MODEL: "gpt-6.3-astra",
+        TOVVU_FAKE_SCENARIO: worker.scenario,
+        TOVVU_FAKE_MODEL: "gpt-6.3-astra",
       },
     });
     await fixture("auditor", "Claude", [
@@ -289,7 +289,7 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
     );
     assert.doesNotMatch(
       await page.locator("body").innerText(),
-      /SOVIFF_RESULT|Team results ready|Verified export/,
+      /TOVVU_RESULT|Team results ready|Verified export/,
     );
     const completed = await post(url, "thread/get", { id: thread.id });
     assert.equal(completed.turns.length, 2);
@@ -353,7 +353,7 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
       .waitFor();
     assert.doesNotMatch(
       await page.locator("body").innerText(),
-      /SOVIFF_RESULT/,
+      /TOVVU_RESULT/,
     );
     assert.ok((await breadcrumb.boundingBox()).height < 42);
     assert.equal(await modelControl.count(), 0);

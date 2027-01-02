@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func TestIndexHunksStageAndUnstageOneChange(t *testing.T) {

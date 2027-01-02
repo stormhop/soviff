@@ -2,7 +2,7 @@ import { mochaPalette } from "../../shared/lib/mocha-palette";
 import type { AppTheme } from "../../shared/lib/app-themes";
 import type { ITheme } from '@xterm/xterm'
 
-const soviffAnsi = {
+const tovvuAnsi = {
   black: '#1d1f21',
   red: '#cc6666',
   green: '#b5bd68',
@@ -29,7 +29,7 @@ export const terminalThemes = {
     cursorAccent: '#121315',
     selectionBackground: '#404040',
     selectionForeground: '#ece8e1',
-    ...soviffAnsi
+    ...tovvuAnsi
   },
 
   catppuccinMocha: mochaPalette,
@@ -89,7 +89,7 @@ export const appTerminalThemes = {
   light: terminalThemes.light,
   dark: terminalThemes.dark,
   graphite: {
-    ...soviffAnsi,
+    ...tovvuAnsi,
     background: '#181a1e',
     foreground: '#eceef2',
     cursor: '#8fb0ea',

@@ -6,7 +6,7 @@ import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-s
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { api } from "../../../shared/api/client";
-import { hideFromSoviff } from "./worktree-visibility";
+import { hideFromTovvu } from "./worktree-visibility";
 
 const side = { id: "side", projectId: "p", path: "/w/side", sortOrder: 0 } as Workspace;
 vi.mock("../../../shared/api/client", () => ({ api: vi.fn(async (route: string) => route === "project/worktrees" ? [side] : true) }));
@@ -15,7 +15,7 @@ it("hides a workspace and brings it back with its chats on undo", async () => {
   const loadRepoThreads = vi.fn(async () => {});
   useThreadsStore.setState({ loadRepoThreads });
   useProjectsStore.setState({ byId: { p: { id: "p", path: "/repo" } as Project } });
-  await hideFromSoviff([side]);
+  await hideFromTovvu([side]);
   expect(api).toHaveBeenCalledWith("workspace/hide", { ids: ["side"] });
   expect(loadRepoThreads).toHaveBeenCalledWith(["/repo"]);
   loadRepoThreads.mockClear();

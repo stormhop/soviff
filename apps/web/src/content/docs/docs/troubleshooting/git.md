@@ -5,7 +5,7 @@ description: "Fix rejected pushes, authentication errors and reviews that do not
 
 ## Push or fetch fails with an authentication error
 
-Soviff uses the Git on your computer. Run `git fetch` in a terminal in the same folder. If it fails there too, fix your SSH key or credential helper first. On macOS you can add a key to the keychain, so apps can use it without asking:
+Tovvu uses the Git on your computer. Run `git fetch` in a terminal in the same folder. If it fails there too, fix your SSH key or credential helper first. On macOS you can add a key to the keychain, so apps can use it without asking:
 
 ```bash
 ssh-add --apple-use-keychain ~/.ssh/id_ed25519
@@ -21,7 +21,7 @@ Read the hook output in the message. If Git does not know who you are, fill in t
 
 ## The base branch in the comparison is wrong
 
-Click **Compare to** in the Git panel and pick another branch. Soviff remembers it.
+Click **Compare to** in the Git panel and pick another branch. Tovvu remembers it.
 
 ## A review or board does not load
 

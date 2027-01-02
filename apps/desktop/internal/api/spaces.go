@@ -9,9 +9,9 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 func (h *Harness) callerProject(caller string) (model.Project, error) {

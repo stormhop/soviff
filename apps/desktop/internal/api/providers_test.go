@@ -13,18 +13,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func init() {
-	mode := os.Getenv("SOVIFF_PROVIDER_HELPER")
+	mode := os.Getenv("TOVVU_PROVIDER_HELPER")
 	if mode == "" {
 		return
 	}
 	switch mode {
 	case "status":
-		_, _ = os.Stdout.WriteString(os.Getenv("SOVIFF_PROVIDER_OUTPUT"))
-		if code := os.Getenv("SOVIFF_PROVIDER_EXIT"); code != "" {
+		_, _ = os.Stdout.WriteString(os.Getenv("TOVVU_PROVIDER_OUTPUT"))
+		if code := os.Getenv("TOVVU_PROVIDER_EXIT"); code != "" {
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -67,7 +67,7 @@ func init() {
 		write("{\"id\":1,\"result\":{}}")
 		read()
 		read()
-		write("{\"id\":2,\"result\":{\"data\":" + os.Getenv("SOVIFF_PROVIDER_ENTRIES") + "}}")
+		write("{\"id\":2,\"result\":{\"data\":" + os.Getenv("TOVVU_PROVIDER_ENTRIES") + "}}")
 		read()
 		write("{\"id\":22,\"result\":{\"config\":{\"model\":\"hidden\",\"model_reasoning_effort\":\"high\"}}}")
 		time.Sleep(time.Hour)
@@ -77,12 +77,12 @@ func init() {
 		if _, err := reader.ReadString('\n'); err != nil {
 			os.Exit(2)
 		}
-		_, _ = writer.WriteString("{\"type\":\"control_response\",\"response\":{\"subtype\":\"error\",\"request_id\":\"soviff-model-discovery\",\"error\":\"Unsupported control request\"}}\n")
+		_, _ = writer.WriteString("{\"type\":\"control_response\",\"response\":{\"subtype\":\"error\",\"request_id\":\"tovvu-model-discovery\",\"error\":\"Unsupported control request\"}}\n")
 		_ = writer.Flush()
 		if _, err := reader.ReadString('\n'); err != nil {
 			os.Exit(3)
 		}
-		_, _ = writer.WriteString("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"soviff-model-discovery\",\"response\":{\"models\":[{\"value\":\"claude-opus-current\"},{\"value\":\"claude-sonnet-current\"}]}}}\n")
+		_, _ = writer.WriteString("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"tovvu-model-discovery\",\"response\":{\"models\":[{\"value\":\"claude-opus-current\"},{\"value\":\"claude-sonnet-current\"}]}}}\n")
 		_ = writer.Flush()
 		time.Sleep(time.Hour)
 	case "agy-models":
@@ -94,13 +94,13 @@ func init() {
 		}
 		os.Exit(0)
 	case "usage":
-		calls := os.Getenv("SOVIFF_PROVIDER_CALLS")
+		calls := os.Getenv("TOVVU_PROVIDER_CALLS")
 		file, err := os.OpenFile(calls, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 		if err == nil {
 			_, _ = file.WriteString("call\n")
 			_ = file.Close()
 		}
-		ready := os.Getenv("SOVIFF_PROVIDER_READY")
+		ready := os.Getenv("TOVVU_PROVIDER_READY")
 		if _, err := os.Stat(ready); os.IsNotExist(err) {
 			_ = os.WriteFile(ready, []byte("ready"), 0600)
 			os.Exit(1)
@@ -132,16 +132,16 @@ func providerHelperBinary(t *testing.T, dir, name string) string {
 
 func TestCheckCLIProviderStatusWithoutReturningCLIOutput(t *testing.T) {
 	binary := providerHelperBinary(t, t.TempDir(), "codex")
-	t.Setenv("SOVIFF_PROVIDER_HELPER", "status")
-	t.Setenv("SOVIFF_PROVIDER_OUTPUT", "Logged in as private-user@example.test\n")
+	t.Setenv("TOVVU_PROVIDER_HELPER", "status")
+	t.Setenv("TOVVU_PROVIDER_OUTPUT", "Logged in as private-user@example.test\n")
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	result, err := h.CheckProvider(context.Background(), AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex CLI", Kind: "codex", Binary: binary}}})
 	if err != nil || !result.OK || !strings.Contains(result.Detail, "sign-in check succeeded") || strings.Contains(result.Detail, "private-user") || result.Executable != binary {
 		t.Fatalf("%+v %v", result, err)
 	}
-	t.Setenv("SOVIFF_PROVIDER_OUTPUT", "Not logged in\n")
-	t.Setenv("SOVIFF_PROVIDER_EXIT", "1")
+	t.Setenv("TOVVU_PROVIDER_OUTPUT", "Not logged in\n")
+	t.Setenv("TOVVU_PROVIDER_EXIT", "1")
 	result, err = h.CheckProvider(context.Background(), AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex CLI", Kind: "codex", Binary: binary}}})
 	if err != nil || result.OK || !result.SignInRequired {
 		t.Fatalf("%+v %v", result, err)
@@ -161,12 +161,12 @@ func TestCheckClaudeParsesSignInWithoutExposingStatusOutput(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			binary := providerHelperBinary(t, t.TempDir(), "claude")
-			t.Setenv("SOVIFF_PROVIDER_HELPER", "status")
-			t.Setenv("SOVIFF_PROVIDER_OUTPUT", test.body)
+			t.Setenv("TOVVU_PROVIDER_HELPER", "status")
+			t.Setenv("TOVVU_PROVIDER_OUTPUT", test.body)
 			if test.exitCode != 0 {
-				t.Setenv("SOVIFF_PROVIDER_EXIT", "1")
+				t.Setenv("TOVVU_PROVIDER_EXIT", "1")
 			} else {
-				t.Setenv("SOVIFF_PROVIDER_EXIT", "")
+				t.Setenv("TOVVU_PROVIDER_EXIT", "")
 			}
 			h := NewHarness(&Store{Dir: t.TempDir()})
 			defer h.Close()
@@ -183,7 +183,7 @@ func TestCheckClaudeParsesSignInWithoutExposingStatusOutput(t *testing.T) {
 
 func TestLoadCodexModelsUsesPaginatedAppServerCatalog(t *testing.T) {
 	binary := providerHelperBinary(t, t.TempDir(), "codex")
-	t.Setenv("SOVIFF_PROVIDER_HELPER", "codex-models")
+	t.Setenv("TOVVU_PROVIDER_HELPER", "codex-models")
 	dir := t.TempDir()
 	h := NewHarness(&Store{Dir: dir})
 	t.Cleanup(func() { h.Close() })
@@ -219,7 +219,7 @@ func TestLoadCodexModelsUsesPaginatedAppServerCatalog(t *testing.T) {
 
 func TestLoadClaudeModelsFallsBackToInitializeWithoutPrompt(t *testing.T) {
 	binary := providerHelperBinary(t, t.TempDir(), "claude")
-	t.Setenv("SOVIFF_PROVIDER_HELPER", "claude-models")
+	t.Setenv("TOVVU_PROVIDER_HELPER", "claude-models")
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	start := time.Now()
@@ -233,7 +233,7 @@ func TestAntigravityModelCatalogRestoresAfterLogout(t *testing.T) {
 	dir := t.TempDir()
 	binary := providerHelperBinary(t, dir, "agy")
 	marker := filepath.Join(dir, "models-available")
-	t.Setenv("SOVIFF_PROVIDER_HELPER", "agy-models")
+	t.Setenv("TOVVU_PROVIDER_HELPER", "agy-models")
 	config := fmt.Sprintf(`[{"id":"antigravity","name":"Antigravity","kind":"acp","binary":%q,"args":["acp"],"env":{"MODEL_MARKER":%q}}]`, binary, marker)
 	if err := os.WriteFile(filepath.Join(dir, "agent-providers.json"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
@@ -287,7 +287,7 @@ func TestRetiredProfileCannotDiscoverModels(t *testing.T) {
 
 func TestLoadCLICancellationTerminatesModelDiscovery(t *testing.T) {
 	binary := providerHelperBinary(t, t.TempDir(), "codex")
-	t.Setenv("SOVIFF_PROVIDER_HELPER", "wait")
+	t.Setenv("TOVVU_PROVIDER_HELPER", "wait")
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
@@ -308,8 +308,8 @@ func TestCheckCLIRunsWithDesktopSearchPath(t *testing.T) {
 	testcli.SetHome(t, home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("PATH", "/usr/bin:/bin")
-	t.Setenv("SOVIFF_PROVIDER_HELPER", "status")
-	t.Setenv("SOVIFF_PROVIDER_OUTPUT", "Logged in\n")
+	t.Setenv("TOVVU_PROVIDER_HELPER", "status")
+	t.Setenv("TOVVU_PROVIDER_OUTPUT", "Logged in\n")
 	binary := providerHelperBinary(t, volta, "codex")
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
@@ -381,8 +381,8 @@ func TestCodexModelsIgnoreUnlistedConfigAndSeparateAccounts(t *testing.T) {
 	req := AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: binary}}}
 	serve := func(entries string) {
 		t.Helper()
-		t.Setenv("SOVIFF_PROVIDER_HELPER", "codex-models-custom")
-		t.Setenv("SOVIFF_PROVIDER_ENTRIES", entries)
+		t.Setenv("TOVVU_PROVIDER_HELPER", "codex-models-custom")
+		t.Setenv("TOVVU_PROVIDER_ENTRIES", entries)
 	}
 	serve(`[{"id":"visible","isDefault":true,"defaultReasoningEffort":"low","supportedReasoningEfforts":[{"reasoningEffort":"high"}]},{"id":"hidden","hidden":true}]`)
 	original, err := h.Models(t.Context(), req)

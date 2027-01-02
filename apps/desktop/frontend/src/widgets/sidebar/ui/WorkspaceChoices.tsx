@@ -36,7 +36,7 @@ export function recentWorkspace(workspaces: Workspace[], active?: string) {
   const current = workspaces.find((w) => w.id === active);
   if (current) return current;
   try {
-    const saved = localStorage.getItem("soviff.projectWorkspace." + workspaces[0].projectId);
+    const saved = localStorage.getItem("tovvu.projectWorkspace." + workspaces[0].projectId);
     if (saved) {
       const match = workspaces.find((w) => w.id === saved && !w.isSleeping);
       if (match) return match;

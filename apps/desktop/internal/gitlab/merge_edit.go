@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
 )
 
 type ReviewDetail struct {

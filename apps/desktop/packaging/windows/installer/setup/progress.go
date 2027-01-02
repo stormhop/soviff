@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	product = "soviff-desktop.exe"
-	cli     = "soviff.exe"
+	product = "tovvu-desktop.exe"
+	cli     = "tovvu.exe"
 )
 
 func filesSize(dir string) int64 {

@@ -4,7 +4,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function run() {
-  const preview = await startTempPreview("soviff-jira-media-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-jira-media-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await (process.env.WEBKIT ? webkit : chromium).launch();
@@ -117,7 +117,7 @@ async function run() {
       if (/^https?:/.test(request.url()) && !request.url().startsWith(preview.url))
         errors.push("external " + request.url());
     });
-    await page.addInitScript(() => localStorage.setItem("soviff.jira.view-mode.v1", "list"));
+    await page.addInitScript(() => localStorage.setItem("tovvu.jira.view-mode.v1", "list"));
     await page.request.post(preview.url + "/api/settings/set", { data: { patch: { uiLanguage: "en" } } });
     await connectSpaces(preview.url, { Jira: "site-test" });
     await page.route("**/api/integrations/jira/status", (route) =>

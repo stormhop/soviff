@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
-import { owl, owlBox } from './lib-owl.mjs';
+import { ibex, ibexBox } from './lib-ibex.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const packaging = join(root, 'apps/desktop/packaging');
@@ -55,18 +55,18 @@ await sharp(join(scenes, 'night.webp'))
   .toFile(join(art, 'night.webp'));
 
 const cell = 240;
-const gazes = [1, -2.6, -2, -1.4, -0.7, 0, 0.5, 0.9, 1.2, 1.4];
+const framesCount = 10;
 const frames = await Promise.all(
-  gazes.map(async (gaze, i) => ({
-    input: await sharp(svg(cell, cell, owl({ gaze, lift: i ? 0.5 : 0 }), owlBox)).png().toBuffer(),
+  Array.from({ length: framesCount }, async (_, i) => ({
+    input: await sharp(svg(cell, cell, ibex({ fill: '#f6f1e6', lift: Math.sin(i / (framesCount - 1) * Math.PI * 2) * 9 }), ibexBox)).png().toBuffer(),
     left: i * cell,
     top: 0,
   })),
 );
-await sharp({ create: { width: cell * gazes.length, height: cell, channels: 4, background: '#0000' } })
+await sharp({ create: { width: cell * framesCount, height: cell, channels: 4, background: '#0000' } })
   .composite(frames)
   .png({ compressionLevel: 9 })
-  .toFile(join(art, 'owl.png'));
+  .toFile(join(art, 'ibex.png'));
 
 const [width, height] = [720, 500];
 const font = "'IBM Plex Sans', 'Helvetica Neue', Helvetica, sans-serif";
@@ -77,8 +77,8 @@ const dmg = (scale) => svg(width * scale, height * scale, `
   </defs>
   <rect width="720" height="500" fill="url(#paper)"/>
   <rect width="720" height="500" fill="url(#sun)"/>
-  <text x="360" y="84" text-anchor="middle" font-family="${font}" font-size="34" font-weight="600" letter-spacing="-.6" fill="#291411">Soviff</text>
-  <text x="360" y="114" text-anchor="middle" font-family="${font}" font-size="15" fill="#6d5a4c">Drag the owl to Applications</text>
+  <text x="360" y="84" text-anchor="middle" font-family="${font}" font-size="34" font-weight="600" letter-spacing="-.6" fill="#291411">Tovvu</text>
+  <text x="360" y="114" text-anchor="middle" font-family="${font}" font-size="15" fill="#6d5a4c">Drag Tovvu to Applications</text>
   <path d="M278 262C322 226 398 226 440 258" fill="none" stroke="#291411" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 10"/>
   <path d="M438.5 244.500L444 261.500L426.500 259.500" fill="none" stroke="#291411" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
 `, '0 0 720 500');

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 func (s *Store) CopyProjectlessChat(source model.Thread, target model.Thread) (model.Thread, error) {

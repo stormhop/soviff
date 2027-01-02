@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/workspaces"
 )
 
 const taskQueueReason = "task"
@@ -241,7 +241,7 @@ func (h *Harness) taskProjects(members []taskMember, current []model.Workspace, 
 		}
 		p, err := h.db.Project(member.ProjectID)
 		if err != nil {
-			return nil, errors.New("The project is no longer in Soviff")
+			return nil, errors.New("The project is no longer in Tovvu")
 		}
 		if p.Kind != "git" || p.Task != nil {
 			return nil, errors.New("Select a Git project")

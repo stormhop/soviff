@@ -15,4 +15,4 @@ On the page of an agent you can change the **Command**, **Arguments** and **Envi
 
 ## Updates
 
-Soviff can keep its own copies of the CLIs up to date and shows updates for the ones you installed yourself. Turn this off with **Check for agent CLI updates**.
+Tovvu can keep its own copies of the CLIs up to date and shows updates for the ones you installed yourself. Turn this off with **Check for agent CLI updates**.

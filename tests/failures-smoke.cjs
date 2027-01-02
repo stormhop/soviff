@@ -4,7 +4,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-failures-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-failures-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await chromium.launch();

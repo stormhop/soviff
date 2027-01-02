@@ -39,7 +39,7 @@ export function WhatsNewDialog() {
     <Dialog open={open && ready} onOpenChange={setWhatsNewOpen}>
       <DialogContent className="max-w-[560px]" scrollable="body" showCloseButton aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{msg("What's new in Soviff {{version}}", { version })}</DialogTitle>
+          <DialogTitle>{msg("What's new in Tovvu {{version}}", { version })}</DialogTitle>
         </DialogHeader>
         <DialogBody tabIndex={0} className="outline-none">
           {notes?.text

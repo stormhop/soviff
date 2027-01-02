@@ -6,7 +6,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-shell-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-shell-", process.env, { fixture: "demo" });
   await connectSpaces(preview.url, { Jira: "site" });
   let browser;
   try {
@@ -239,7 +239,7 @@ async function smoke() {
       const arrow = history.querySelector('[aria-label="Go forward"]').getBoundingClientRect();
       const filter = document.querySelector(".ws-projects-heading .ws-filter").getBoundingClientRect();
       const toggle = bar.querySelector('[aria-label="Toggle sidebar"]').getBoundingClientRect();
-      if (bar.querySelectorAll(".owl-mark").length !== 1) throw Error("Expected one space mark");
+      if (bar.querySelectorAll(".brand-mark").length !== 1) throw Error("Expected one space mark");
       if (bar.querySelector(".shell-history") || toggle.left < 80 || toggle.right > history.getBoundingClientRect().left || arrow.bottom >= filter.top)
           throw Error("Title bar controls overlap");
       return { top, center: arrow.top + arrow.height / 2, gutter: history.getBoundingClientRect().left - right };

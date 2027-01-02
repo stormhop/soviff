@@ -1,15 +1,15 @@
 package api
 
 import (
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 	"strings"
 	"testing"
 )
 
 func TestLinkedIssueCommand(t *testing.T) {
 	h, p := stageFourFixture(t)
-	write(t, p.Path, "soviff.yaml", "issueCommand: 'echo \"{{artifact_url}}\"'\n")
-	run(t, p.Path, "add", "soviff.yaml")
+	write(t, p.Path, "tovvu.yaml", "issueCommand: 'echo \"{{artifact_url}}\"'\n")
+	run(t, p.Path, "add", "tovvu.yaml")
 	run(t, p.Path, "commit", "-m", "Setup issue command")
 	r := Request{ProjectID: p.ID}
 	r.Source.Kind = "github"

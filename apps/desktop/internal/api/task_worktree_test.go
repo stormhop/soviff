@@ -15,20 +15,20 @@ func TestTaskWorktreeBranchNames(t *testing.T) {
 		want     string
 		occupied []string
 	}{
-		{name: "latin", title: " Limit FAILED top-ups! ", want: "soviff/limit-failed-top-ups-e388"},
-		{name: "cyrillic", title: "Лимит неудачных пополнений", want: "soviff/limit-neudachnykh-popolneniy-e388"},
-		{name: "mixed", title: "Їжак 🚀 ў API 2.0", want: "soviff/yizhak-u-api-2-0-e388"},
-		{name: "emoji only", title: "🚀✨", want: "soviff/task-e388087c6746"},
-		{name: "empty", want: "soviff/task-e388087c6746"},
-		{name: "long", title: strings.Repeat("Ш", 90), want: "soviff/" + strings.Repeat("sh", 20) + "-e388"},
-		{name: "separator at limit", title: strings.Repeat("A", 39) + " b", want: "soviff/" + strings.Repeat("a", 39) + "-e388"},
+		{name: "latin", title: " Limit FAILED top-ups! ", want: "tovvu/limit-failed-top-ups-e388"},
+		{name: "cyrillic", title: "Лимит неудачных пополнений", want: "tovvu/limit-neudachnykh-popolneniy-e388"},
+		{name: "mixed", title: "Їжак 🚀 ў API 2.0", want: "tovvu/yizhak-u-api-2-0-e388"},
+		{name: "emoji only", title: "🚀✨", want: "tovvu/task-e388087c6746"},
+		{name: "empty", want: "tovvu/task-e388087c6746"},
+		{name: "long", title: strings.Repeat("Ш", 90), want: "tovvu/" + strings.Repeat("sh", 20) + "-e388"},
+		{name: "separator at limit", title: strings.Repeat("A", 39) + " b", want: "tovvu/" + strings.Repeat("a", 39) + "-e388"},
 		{
-			name: "occupied", title: "Fix login", want: "soviff/fix-login-e38808",
-			occupied: []string{"soviff/fix-login-e388", "soviff/fix-login-e3880"},
+			name: "occupied", title: "Fix login", want: "tovvu/fix-login-e38808",
+			occupied: []string{"tovvu/fix-login-e388", "tovvu/fix-login-e3880"},
 		},
 		{
-			name: "occupied fallback", title: "✨", want: "soviff/task-e388087c67460",
-			occupied: []string{"soviff/task-e388087c6746"},
+			name: "occupied fallback", title: "✨", want: "tovvu/task-e388087c67460",
+			occupied: []string{"tovvu/task-e388087c6746"},
 		},
 	}
 	for _, test := range tests {
@@ -71,19 +71,19 @@ func TestTaskBranchSkipsUnbornRefs(t *testing.T) {
 	base := run(t, source, "rev-parse", "HEAD")
 	worktree := filepath.Join(t.TempDir(), "other")
 	run(t, source, "worktree", "add", "--detach", worktree, base)
-	run(t, worktree, "checkout", "--orphan", "soviff/fix-e388")
-	const alias = "refs/heads/soviff/fix-e3880"
+	run(t, worktree, "checkout", "--orphan", "tovvu/fix-e388")
+	const alias = "refs/heads/tovvu/fix-e3880"
 	const target = "refs/heads/unborn"
 	run(t, source, "symbolic-ref", alias, target)
 
 	branch, err := createTaskBranch(context.Background(), source, "Fix", "e388087c6746013364087c9897e5a1c7", base)
-	if err != nil || branch != "soviff/fix-e38808" {
+	if err != nil || branch != "tovvu/fix-e38808" {
 		t.Fatalf("branch = %q, err = %v", branch, err)
 	}
 	if run(t, source, "symbolic-ref", alias) != target {
 		t.Fatal("foreign symbolic ref was replaced")
 	}
-	for _, ref := range []string{"refs/heads/soviff/fix-e388", target} {
+	for _, ref := range []string{"refs/heads/tovvu/fix-e388", target} {
 		if _, err := git(source, "rev-parse", "--verify", ref); err == nil {
 			t.Fatalf("unborn ref %q was populated", ref)
 		}

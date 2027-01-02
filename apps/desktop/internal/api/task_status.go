@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 	"golang.org/x/sync/errgroup"
 )
 

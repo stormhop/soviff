@@ -8,7 +8,7 @@ import { SKIP, visit } from "unist-util-visit";
 const parser = unified().use(remarkParse).use(remarkMath);
 const directive = /:{1,2}(codex-file-citation|browser-complete)\{((?:[ \t]*[\w-]+[ \t]*=[ \t]*"(?:[^"\\\r\n]|\\.)*")+[ \t]*)\}/g;
 const visualization = /\uE200visualize\uE202(\{[^\uE200-\uE202\r\n]*\})\uE201/g;
-export const visualizationScheme = "soviff-visualization:";
+export const visualizationScheme = "tovvu-visualization:";
 const memory = /^<oai-mem-citation>\s*<citation_entries>([^<]*)<\/citation_entries>\s*<rollout_ids>[^<]*<\/rollout_ids>\s*<\/oai-mem-citation>[ \t]*\r?$/gm;
 
 function literal(value: string) {

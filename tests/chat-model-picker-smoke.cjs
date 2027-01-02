@@ -98,7 +98,7 @@ else require("node:readline").createInterface({input: process.stdin}).on("line",
 }
 
 (async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-model-picker-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-model-picker-"));
   const repo = path.join(dir, "Project");
   const useWebKit = process.env.REVIEW_BROWSER === "webkit";
   const shots = process.env.REVIEW_SCREENSHOTS || path.resolve("reports", "model-picker", useWebKit ? "webkit" : "chromium");
@@ -109,7 +109,7 @@ else require("node:readline").createInterface({input: process.stdin}).on("line",
     for (const id of Object.keys(binaries)) await fs.writeFile(path.join(dir, id + "-signed-out"), "");
     execFileSync("git", ["init", "-q", "-b", "main", repo]);
     execFileSync("git", ["-C", repo, "-c", "user.email=test@example.invalid", "-c", "user.name=Test", "commit", "-q", "--allow-empty", "-m", "Initial"]);
-    preview = await startTempPreview("soviff-model-picker-preview-", { ...process.env, HOME: dir, GEMINI_HOME: path.join(dir, ".gemini"), AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true" });
+    preview = await startTempPreview("tovvu-model-picker-preview-", { ...process.env, HOME: dir, GEMINI_HOME: path.join(dir, ".gemini"), AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true" });
     await post(preview.url, "agent/configure", {
       agent: { providers: Object.entries(binaries).map(([id, binary]) => ({
         id, kind: id, name: id === "codex" ? "Codex" : "Claude Code", binary,
@@ -288,7 +288,7 @@ else require("node:readline").createInterface({input: process.stdin}).on("line",
     assert.equal(modelErrors.length,1,JSON.stringify(failed.items));
     assert.equal(modelErrors[0].payload.message,unavailableMessage);
     const failureId = modelErrors[0].id.replaceAll("'", "''");
-    execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
+    execFileSync("sqlite3", [path.join(preview.state, "tovvu.db")], {
       input: `.timeout 3000
         PRAGMA trusted_schema=ON; BEGIN;
         UPDATE items SET payload_json=json_remove(json_set(payload_json,'$.code','modelNotFound'),'$.failureKind') WHERE id='${failureId}';

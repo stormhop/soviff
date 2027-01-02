@@ -14,7 +14,7 @@ const keyboardHeight = 336;
 async function run() {
   const preview = await startTempPreview("remote-typing-", {
     ...process.env,
-    SOVIFF_SMOKE_PAIRING: "1",
+    TOVVU_SMOKE_PAIRING: "1",
   });
   const browser = await (process.env.WEBKIT ? webkit : chromium).launch({
     executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,

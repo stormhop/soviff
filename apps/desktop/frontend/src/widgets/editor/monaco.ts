@@ -108,7 +108,7 @@ function theme() {
     });
     return;
   }
-  const name = "soviff-" + variant;
+  const name = "tovvu-" + variant;
   const styles = getComputedStyle(root);
   const color = (token: string, fallback: string) => toHexColor(styles.getPropertyValue(token), fallback);
   const bg = color("--editor-surface", light ? "#fdfdfe" : "#1d1c1a");

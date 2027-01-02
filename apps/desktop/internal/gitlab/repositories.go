@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"net/url"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
 )
 
 func Repositories(ctx context.Context, query string) ([]github.Repository, error) {

@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
-	"github.com/stormhop/soviff/apps/desktop/internal/pty"
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/pty"
+	"github.com/stormhop/tovvu/apps/desktop/internal/workspaces"
 )
 
 func (h *Harness) unsavedWorkspaces() map[string]bool {

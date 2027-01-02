@@ -67,7 +67,7 @@ import { useProjectSettings } from "../../../entities/space/model/spaces";
 import { eligibleParents, WorkspaceParentDialog } from "./WorkspaceParentDialog";
 import { ChatRowDialog } from "./ChatRowDialog";
 import { startHomeTask } from "../../../features/work-task/home-mode";
-import { hideFromSoviff } from "../model/worktree-visibility";
+import { hideFromTovvu } from "../model/worktree-visibility";
 import { openSidebarTab } from "../../right-sidebar/tabs";
 import { confirmClosingPinnedTabs, syncWorkspaceTab } from "../../tab-group/tab-navigation";
 
@@ -427,7 +427,7 @@ export function WorkspaceMenu({
               <>
                 <ContextMenuSeparator />
                 {action(msg("Archive"), () => openCleanup("archive", removable.map((w) => w.id)), Archive)}
-                {action(msg("Hide from Soviff"), () => hideFromSoviff(removable), EyeOff)}
+                {action(msg("Hide from Tovvu"), () => hideFromTovvu(removable), EyeOff)}
                 {action(
                   msg("Delete workspace…"),
                   () => openCleanup("delete", removable.map((w) => w.id)),

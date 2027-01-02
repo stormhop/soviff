@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func TestGitLabImagesAreBoundToActiveAccountSpaceAndProject(t *testing.T) {
@@ -85,11 +85,11 @@ func TestGitLabImagesAreBoundToActiveAccountSpaceAndProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tracker.DefaultSecretStore.Save(context.Background(), hostedService, "Soviff", string(data)); err != nil {
+	if err := tracker.DefaultSecretStore.Save(context.Background(), hostedService, "Tovvu", string(data)); err != nil {
 		t.Fatal(err)
 	}
 	site, _ := json.Marshal(tracker.JiraStore{Sites: []tracker.JiraAccount{{ID: "jira", SiteURL: jira.URL, Token: "secret", AuthType: "server"}}})
-	if err := tracker.DefaultSecretStore.Save(context.Background(), jiraService, "Soviff", string(site)); err != nil {
+	if err := tracker.DefaultSecretStore.Save(context.Background(), jiraService, "Tovvu", string(site)); err != nil {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})

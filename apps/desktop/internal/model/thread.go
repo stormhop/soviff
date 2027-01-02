@@ -339,7 +339,7 @@ const (
 	QueueReturned = "returned"
 	QueueSending  = "sending"
 
-	UnconfirmedDelivery = "Soviff could not confirm that the agent received this message. Check the chat before sending it again."
+	UnconfirmedDelivery = "Tovvu could not confirm that the agent received this message. Check the chat before sending it again."
 )
 
 type QueuedMessage struct {

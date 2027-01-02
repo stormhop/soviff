@@ -222,15 +222,15 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 			}
 			return run(args...)
 		}
-		args := []string{"log", "--exclude=refs/soviff/*", "--all", "--graph", "--decorate", "--decorate-refs-exclude=refs/soviff/*", "--format=%x09%H%x09%D%x09%s"}
+		args := []string{"log", "--exclude=refs/tovvu/*", "--exclude=refs/soviff/*", "--all", "--graph", "--decorate", "--decorate-refs-exclude=refs/tovvu/*", "--decorate-refs-exclude=refs/soviff/*", "--format=%x09%H%x09%D%x09%s"}
 		if r.Action == "page" {
-			args = []string{"log", "--exclude=refs/soviff/*", "--all", "--graph", "--decorate=short", "--decorate-refs-exclude=refs/soviff/*", "--format=%x09%H%x09%D%x09%at%x09%an%x1f%s", "--max-count=101", "--skip=" + strconv.Itoa(max(0, r.Offset))}
+			args = []string{"log", "--exclude=refs/tovvu/*", "--exclude=refs/soviff/*", "--all", "--graph", "--decorate=short", "--decorate-refs-exclude=refs/tovvu/*", "--decorate-refs-exclude=refs/soviff/*", "--format=%x09%H%x09%D%x09%at%x09%an%x1f%s", "--max-count=101", "--skip=" + strconv.Itoa(max(0, r.Offset))}
 			if r.Base != "" {
 				ref, err := commitRef(repo, r.Base)
 				if err != nil {
 					return nil, err
 				}
-				args = []string{"log", ref, "--graph", "--decorate=short", "--decorate-refs-exclude=refs/soviff/*", "--format=%x09%H%x09%D%x09%at%x09%an%x1f%s", "--max-count=101", "--skip=" + strconv.Itoa(max(0, r.Offset))}
+				args = []string{"log", ref, "--graph", "--decorate=short", "--decorate-refs-exclude=refs/tovvu/*", "--decorate-refs-exclude=refs/soviff/*", "--format=%x09%H%x09%D%x09%at%x09%an%x1f%s", "--max-count=101", "--skip=" + strconv.Itoa(max(0, r.Offset))}
 			}
 			if query := strings.TrimSpace(r.Search); query != "" {
 				args = append(args, "--fixed-strings", "--regexp-ignore-case", "--grep="+query)
@@ -923,6 +923,7 @@ func readGitGraphPage(run func(...string) (string, error), repo, base, search st
 		"log",
 		"--topo-order",
 		"--decorate=short",
+		"--decorate-refs-exclude=refs/tovvu/*",
 		"--decorate-refs-exclude=refs/soviff/*",
 		"--format=%x1e%H%x1f%P%x1f%D%x1f%at%x1f%an%x1f%ae%x1f%s%x1f%B",
 		"--max-count=101",
@@ -937,6 +938,7 @@ func readGitGraphPage(run func(...string) (string, error), repo, base, search st
 				"log",
 				"-1",
 				"--decorate=short",
+				"--decorate-refs-exclude=refs/tovvu/*",
 				"--decorate-refs-exclude=refs/soviff/*",
 				"--format=%x1e%H%x1f%P%x1f%D%x1f%at%x1f%an%x1f%ae%x1f%s%x1f%B",
 				strings.TrimSpace(resolved),
@@ -959,7 +961,7 @@ func readGitGraphPage(run func(...string) (string, error), repo, base, search st
 			}
 			args = append(args, ref)
 		} else {
-			args = append(args, "--exclude=refs/soviff/*", "--all")
+			args = append(args, "--exclude=refs/tovvu/*", "--exclude=refs/soviff/*", "--all")
 			if page.Head != "" {
 				args = append(args, "HEAD")
 			}

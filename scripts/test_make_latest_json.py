@@ -23,7 +23,7 @@ class ManifestTests(unittest.TestCase):
                 "--tag",
                 "v9.8.7",
                 "--repo",
-                "stormhop/soviff",
+                "stormhop/tovvu",
                 *args,
             ],
             capture_output=True,
@@ -33,7 +33,7 @@ class ManifestTests(unittest.TestCase):
     def test_partial_default_build_fails_without_overwriting_manifest(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            (root / "soviff-darwin-universal").write_bytes(b"binary")
+            (root / "tovvu-darwin-universal").write_bytes(b"binary")
             manifest = root / "latest.json"
             manifest.write_text("previous")
             result = self.generate(root)
@@ -53,7 +53,7 @@ class ManifestTests(unittest.TestCase):
     def test_localized_notes_come_from_the_released_version(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            (root / "soviff-darwin-universal").write_bytes(b"binary")
+            (root / "tovvu-darwin-universal").write_bytes(b"binary")
             notes = root / "whats-new"
             notes.mkdir()
             args = ("--platforms", "darwin-universal", "--localized-notes-dir", str(notes))
@@ -69,7 +69,7 @@ class ManifestTests(unittest.TestCase):
     def test_explicit_platform_requires_its_signature_when_requested(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            (root / "soviff-darwin-universal").write_bytes(b"binary")
+            (root / "tovvu-darwin-universal").write_bytes(b"binary")
             result = self.generate(root, "--platforms", "darwin-universal", "--require-signature")
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse((root / "latest.json").exists())

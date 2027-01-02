@@ -14,11 +14,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 func TestMain(m *testing.M) {
-	switch os.Getenv("SOVIFF_TEST_MCP") {
+	switch os.Getenv("TOVVU_TEST_MCP") {
 	case "serve":
 		scanner := bufio.NewScanner(os.Stdin)
 		for scanner.Scan() {
@@ -149,17 +149,17 @@ func TestExpandFillsVariables(t *testing.T) {
 }
 
 func TestCheckCommandServer(t *testing.T) {
-	server := model.MCPServer{Name: "x", Command: os.Args[0], Env: map[string]string{"SOVIFF_TEST_MCP": "serve", "TOKEN": "-docs"}}
+	server := model.MCPServer{Name: "x", Command: os.Args[0], Env: map[string]string{"TOVVU_TEST_MCP": "serve", "TOKEN": "-docs"}}
 	got := Test(context.Background(), server, os.Environ())
 	if !got.OK || !slices.Equal(got.Tools, []string{"read-docs", "write"}) {
 		t.Fatalf("check = %+v", got)
 	}
-	server.Env["SOVIFF_TEST_MCP"] = "fail"
+	server.Env["TOVVU_TEST_MCP"] = "fail"
 	got = Test(context.Background(), server, os.Environ())
 	if got.OK || got.Error != errExited.Error() || !strings.Contains(got.Detail, "missing credentials") {
 		t.Fatalf("failed check = %+v", got)
 	}
-	server.Command = "soviff-no-such-command"
+	server.Command = "tovvu-no-such-command"
 	if got = Test(context.Background(), server, os.Environ()); got.OK || got.Error != "Could not start this command" {
 		t.Fatalf("missing command = %+v", got)
 	}

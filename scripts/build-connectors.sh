@@ -11,11 +11,11 @@ cd apps/connector
 GOWORK=off go mod download github.com/cloudflare/cloudflared
 license=$(GOWORK=off go list -m -f '{{.Dir}}' github.com/cloudflare/cloudflared)/LICENSE
 test -s "$license"
-cp "$license" "$output/soviff-connector-$version-LICENSE.txt"
+cp "$license" "$output/tovvu-connector-$version-LICENSE.txt"
 for target in darwin/arm64 darwin/amd64 windows/arm64 windows/amd64; do
     system=${target%/*}
     arch=${target#*/}
-    name="soviff-connector-$version-$system-$arch"
+    name="tovvu-connector-$version-$system-$arch"
     GOWORK=off CGO_ENABLED=0 GOOS="$system" GOARCH="$arch" go build -trimpath -ldflags="-s -w -X main.version=$version" -o "$output/$name" .
     gzip -9 -n "$output/$name"
 done

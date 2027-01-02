@@ -66,11 +66,11 @@ func ServiceGuide(service string) (string, error) {
 }
 
 func Coverage(roots map[string]string, install bool) (map[string]string, error) {
-	return skillCoverage(roots, "soviff-orchestration", "guide/stub.md", install)
+	return skillCoverage(roots, "tovvu-orchestration", "guide/stub.md", install)
 }
 
 func ServiceCoverage(roots map[string]string, service string, install bool) (map[string]string, error) {
-	return skillCoverage(roots, "soviff-"+service, "guide/"+service+".md", install)
+	return skillCoverage(roots, "tovvu-"+service, "guide/"+service+".md", install)
 }
 
 func skillCoverage(roots map[string]string, name, source string, install bool) (map[string]string, error) {

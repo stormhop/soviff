@@ -1,6 +1,6 @@
 import { api } from "../api/client";
 
-export const repositoryUrl = "https://github.com/stormhop/soviff";
+export const repositoryUrl = "https://github.com/stormhop/tovvu";
 export const releasesUrl = repositoryUrl + "/releases";
 
 const platforms: Record<string, string> = {

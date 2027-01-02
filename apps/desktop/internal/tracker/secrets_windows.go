@@ -22,7 +22,7 @@ func secretPath(service, account string) (string, error) {
 		return "", err
 	}
 	name := fmt.Sprintf("%x.bin", sha256.Sum256([]byte(service+"\x00"+account)))
-	return filepath.Join(dir, "Soviff", "Secrets", name), nil
+	return filepath.Join(dir, "Tovvu", "Secrets", name), nil
 }
 
 func protectSecret(data []byte, name string, encrypt bool) ([]byte, error) {

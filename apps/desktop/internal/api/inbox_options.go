@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
 )
 
 type filterOption struct {

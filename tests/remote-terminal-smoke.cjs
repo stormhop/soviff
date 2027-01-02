@@ -10,12 +10,12 @@ const { chromium, webkit } = require(
 );
 const shots = process.env.SMOKE_SHOTS;
 async function run() {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-remote-pty-"));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-remote-pty-"));
   const preview = await startTempPreview("remote-terminal-", {
     ...process.env,
     HOME: home,
     USERPROFILE: home,
-    SOVIFF_SMOKE_PAIRING: "1",
+    TOVVU_SMOKE_PAIRING: "1",
   });
   const browser = await (process.env.WEBKIT ? webkit : chromium).launch({
     executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
@@ -75,7 +75,7 @@ async function run() {
       });
       if (write)
         await group
-          .getByRole("button", { name: /Entire app|Весь Soviff/ })
+          .getByRole("button", { name: /Entire app|Весь Tovvu/ })
           .click();
       else {
         await group.getByRole("combobox").click();

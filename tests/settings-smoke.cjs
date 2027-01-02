@@ -24,7 +24,7 @@ async function waitForServer(url, timeoutMs = 15000) {
   const rootDir = process.cwd();
   const desktopDir = path.join(rootDir, "apps", "desktop");
   const dir = await fs.mkdtemp(
-    path.join(os.tmpdir(), "soviff-settings-smoke-"),
+    path.join(os.tmpdir(), "tovvu-settings-smoke-"),
   );
   const repo = path.join(dir, "repo");
   const stateDir = path.join(dir, "state");
@@ -40,7 +40,7 @@ async function waitForServer(url, timeoutMs = 15000) {
   const git = (...args) =>
     execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
   git("init", "-b", "main");
-  git("config", "user.name", "Soviff Settings Test");
+  git("config", "user.name", "Tovvu Settings Test");
   git("config", "user.email", "test@example.invalid");
   git("add", ".");
   git("commit", "-m", "Initial");
@@ -149,7 +149,7 @@ async function waitForServer(url, timeoutMs = 15000) {
     const scope = nav.getByRole("combobox", { name: "Settings scope" });
     await scope.waitFor();
     await page
-      .getByRole("switch", { name: "Soviff CLI", exact: true })
+      .getByRole("switch", { name: "Tovvu CLI", exact: true })
       .waitFor();
     const groups = await nav.locator("nav[aria-label=Settings] p").allTextContents();
     assert.deepEqual(groups, ["Spaces", "Application", "Agents", "Code", "System settings"]);
@@ -374,7 +374,7 @@ async function waitForServer(url, timeoutMs = 15000) {
     await page.getByRole("button", { name: "Export", exact: true }).click();
     assert.equal(
       (await downloaded).suggestedFilename(),
-      "soviff-diagnostics.json",
+      "tovvu-diagnostics.json",
     );
     await open("shortcuts");
     const record = page.getByRole("button", {
@@ -435,7 +435,7 @@ async function waitForServer(url, timeoutMs = 15000) {
       buffer: Buffer.from("invalid"),
     });
     await page.locator("#icon-image [role=alert]").waitFor();
-    await fs.writeFile(path.join(repo, "soviff.yaml"), "scripts: [");
+    await fs.writeFile(path.join(repo, "tovvu.yaml"), "scripts: [");
     await open("repo-" + project.id);
     const trust = page.getByRole("radiogroup", { name: "Agent Folder Trust" });
     await trust.getByRole("radio", { name: "Trust repository", checked: true }).waitFor();
@@ -448,15 +448,15 @@ async function waitForServer(url, timeoutMs = 15000) {
     await trust.getByRole("radio", { name: "Let agents ask", checked: true }).waitFor();
     await open("repo-" + project.id, "files");
     await page
-      .locator("#soviff-yaml [role=alert]")
-      .filter({ hasText: "soviff.yaml" })
+      .locator("#tovvu-yaml [role=alert]")
+      .filter({ hasText: "tovvu.yaml" })
       .waitFor();
     assert.equal(
-      await page.locator("#soviff-yaml pre").textContent(),
+      await page.locator("#tovvu-yaml pre").textContent(),
       "scripts: [",
     );
     await open("repo-" + project.id, "scripts");
-    await page.locator("#shared-setup-trust [role=alert]").filter({ hasText: "soviff.yaml" }).waitFor();
+    await page.locator("#shared-setup-trust [role=alert]").filter({ hasText: "tovvu.yaml" }).waitFor();
     await page
       .getByRole("combobox", { name: "When to run setup", exact: true })
       .click();

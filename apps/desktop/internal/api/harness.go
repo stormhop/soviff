@@ -7,12 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
-	"github.com/stormhop/soviff/apps/desktop/internal/cliruntime"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
-	"github.com/stormhop/soviff/apps/desktop/internal/power"
-	"github.com/stormhop/soviff/apps/desktop/internal/pty"
-	"github.com/stormhop/soviff/apps/desktop/internal/usage"
+	"github.com/stormhop/tovvu/apps/desktop/internal/accounts"
+	"github.com/stormhop/tovvu/apps/desktop/internal/cliruntime"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/power"
+	"github.com/stormhop/tovvu/apps/desktop/internal/pty"
+	"github.com/stormhop/tovvu/apps/desktop/internal/usage"
 	"io"
 	"log"
 	"maps"
@@ -29,11 +29,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/kballard/go-shellquote"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
-	dbstore "github.com/stormhop/soviff/apps/desktop/internal/store"
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
+	dbstore "github.com/stormhop/tovvu/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/workspaces"
 )
 
 type Harness struct {
@@ -183,7 +183,7 @@ func NewHarness(stateStore *Store) *Harness {
 			}
 		}
 		h.rates = usage.LoadRates(filepath.Join(stateStore.Dir, "model-prices.json"))
-		db, err := dbstore.Open(filepath.Join(stateStore.Dir, "soviff.db"))
+		db, err := dbstore.Open(filepath.Join(stateStore.Dir, "tovvu.db"))
 		if err != nil {
 			h.loadErr = fmt.Errorf("Open database: %w", err)
 		} else {
@@ -1858,7 +1858,7 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 	instructions := ""
 	if p.Kind == "acp" && sessionEnvironment != nil {
 		if instructions = h.connectedServices(settings, thread); instructions != "" {
-			launchEnv["soviff-instructions"] = instructions
+			launchEnv["tovvu-instructions"] = instructions
 		}
 	}
 	account := ""
@@ -1901,7 +1901,7 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 			return provider.SessionConfig{}, err
 		}
 		if version, ok := h.accountSignInVersions.Load(kind + ":" + account); ok {
-			launchEnv["soviff-account-sign-in"] = version.(string)
+			launchEnv["tovvu-account-sign-in"] = version.(string)
 		}
 		if kind == "antigravity" {
 			var missing string
@@ -1913,9 +1913,9 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 				return provider.SessionConfig{}, fmt.Errorf("%w: %s", orchestrator.ErrAuthenticationRequired, missing)
 			}
 			args = antigravityHomeArgs(args, env)
-			launchEnv["soviff-antigravity-auth"] = antigravityAuthFingerprint(authMethod, env)
+			launchEnv["tovvu-antigravity-auth"] = antigravityAuthFingerprint(authMethod, env)
 			if version, ok := h.accountSignInVersions.Load("antigravity:"); ok {
-				launchEnv["soviff-system-sign-in"] = version.(string)
+				launchEnv["tovvu-system-sign-in"] = version.(string)
 			}
 		}
 	}
@@ -1924,14 +1924,14 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 		for _, root := range roots[1:] {
 			folders = append(folders, root.path)
 		}
-		launchEnv["soviff-task-folders"] = strings.Join(folders, "\n")
+		launchEnv["tovvu-task-folders"] = strings.Join(folders, "\n")
 	}
 	scratchDir := ""
 	if h.store != nil && h.store.Dir != "" && threadID != "" {
 		if dir, err := ensureChatScratchDir(h.store.Dir, threadID); err == nil {
 			scratchDir = dir
 			env = setEnvValue(env, chatScratchEnvVar, scratchDir)
-			launchEnv["soviff-chat-scratch"] = scratchDir
+			launchEnv["tovvu-chat-scratch"] = scratchDir
 		}
 	}
 	if runtime.GOOS == "windows" {
@@ -2286,7 +2286,7 @@ func (h *Harness) sendChecked(req ThreadSendRequest, retryTurn string, fromOrch 
 		h.mu.Unlock()
 		return ThreadSnapshot{}, errors.New("Use Hand off to agent to continue in a new chat")
 	}
-	if teamChat && (slash.Command == "/soviff-orchestration" || slash.Command == "/orchestration") {
+	if teamChat && (slash.Command == "/tovvu-orchestration" || slash.Command == "/orchestration") {
 		slash.Prompt = req.Prompt
 	}
 	if slash.Command == "/review" && (selectedProvider.Kind == "codex" || selectedProvider.Kind == "claude") {
@@ -2668,12 +2668,12 @@ func (h *Harness) startAndLaunchLocked(
 ) (ThreadSnapshot, error) {
 	enabled := h.appSettingsLocked().TurnUndo && !readOnlyWorker(thread) && !thread.IsProjectless()
 	displayPrompt := prompt
-	if thread.Team != nil && thread.TeamRole != "coordinator" && strings.HasPrefix(prompt, "You are working inside Soviff, a multi-agent IDE. You are a dispatched worker.") {
+	if thread.Team != nil && thread.TeamRole != "coordinator" && strings.HasPrefix(prompt, "You are working inside Tovvu, a multi-agent IDE. You are a dispatched worker.") {
 		if _, task, found := strings.Cut(prompt, "\n=== TASK ===\n"); found {
 			displayPrompt = task
 		}
 	}
-	internalResult := !beginTeam && thread.TeamRole == "coordinator" && strings.HasPrefix(prompt, "[Soviff mail · team_result] ")
+	internalResult := !beginTeam && thread.TeamRole == "coordinator" && strings.HasPrefix(prompt, "[Tovvu mail · team_result] ")
 	userPayload, _ := json.Marshal(model.MessagePayload{Text: displayPrompt, Attachments: reqAttachments, TeamResult: internalResult})
 	chatSettings := settings
 	chatSettings.Plan = false

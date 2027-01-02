@@ -64,7 +64,7 @@ export type Snapshot = Page & {
   approvals: { id: string; kind: string }[];
 };
 
-const draftKey = "soviff.drafts";
+const draftKey = "tovvu.drafts";
 
 function savedDrafts(): [string, string][] {
   try {
@@ -118,7 +118,7 @@ export type Saved = {
 export async function post<T>(route: string, body: unknown): Promise<T> {
   const response = await remoteFetch("/v1/" + route, {
     method: "POST",
-    headers: { "X-Soviff-Remote": "1", "Content-Type": "application/json" },
+    headers: { "X-Tovvu-Remote": "1", "Content-Type": "application/json" },
     body: JSON.stringify(body),
     cache: "no-store",
     redirect: "error",
@@ -136,7 +136,7 @@ export async function read<T>(
   const response = await remoteFetch(
     "/v1/" + route + "?" + new URLSearchParams(params),
     {
-      headers: { "X-Soviff-Remote": "1" },
+      headers: { "X-Tovvu-Remote": "1" },
       cache: "no-store",
       redirect: "error",
       signal: deadline(12000, signal),

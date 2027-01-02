@@ -22,9 +22,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
-	"github.com/stormhop/soviff/apps/desktop/internal/usage"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/tovvu/apps/desktop/internal/usage"
 )
 
 type CodexAdapter struct{}
@@ -317,8 +317,8 @@ func openCodexConnection(ctx context.Context, cfg SessionConfig, sink Sink, args
 	defer initCancel()
 	if _, err := s.call(initCtx, "initialize", map[string]any{
 		"clientInfo": map[string]string{
-			"name":    "soviff",
-			"title":   "Soviff",
+			"name":    "tovvu",
+			"title":   "Tovvu",
 			"version": "0.1.0",
 		},
 		"capabilities": map[string]bool{"experimentalApi": true},
@@ -378,7 +378,7 @@ func (s *codexAppSession) ensureThread(ctx context.Context) error {
 	for _, pair := range s.cfg.Env {
 		k, v, _ := strings.Cut(pair, "=")
 		switch k {
-		case "SOVIFF_CLI_COMMAND", "SOVIFF_RUNTIME_SOCKET", "SOVIFF_CALLER_TOKEN":
+		case "TOVVU_CLI_COMMAND", "TOVVU_RUNTIME_SOCKET", "TOVVU_CALLER_TOKEN":
 			shell["shell_environment_policy.set."+k] = v
 		}
 	}
@@ -2026,7 +2026,7 @@ func (s *codexExecSession) SendTurn(ctx context.Context, in TurnInput) error {
 		if err != nil {
 			return err
 		}
-		f, err := os.CreateTemp("", "soviff-image-*")
+		f, err := os.CreateTemp("", "tovvu-image-*")
 		if err != nil {
 			return err
 		}

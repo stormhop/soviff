@@ -5,7 +5,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-platform-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-platform-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
@@ -69,8 +69,8 @@ async function smoke() {
             }).map(el => el.outerHTML.slice(0, 120)), caption.x);
           assert.deepEqual(collisions, [], name);
           if (name === "chat") {
-            const [owl, toggle] = await Promise.all([".owl-mark svg", '[aria-expanded] .lucide-panel-left'].map((item) => page.locator(".shell-titlebar " + item).first().boundingBox()));
-            assert.ok(owl.x + owl.width <= toggle.x);
+            const [brand, toggle] = await Promise.all([".brand-mark img", '[aria-expanded] .lucide-panel-left'].map((item) => page.locator(".shell-titlebar " + item).first().boundingBox()));
+            assert.ok(brand.x + brand.width <= toggle.x);
             const tabs = page.locator(".workspace-tab-bar[data-top]").first();
             assert.equal((await tabs.boundingBox()).height, 40);
             assert.equal(await tabs.evaluate(el => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");

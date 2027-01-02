@@ -20,13 +20,13 @@ import (
 	"aead.dev/minisign"
 	"github.com/Masterminds/semver/v3"
 	"github.com/minio/selfupdate"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/pty"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/pty"
 )
 
 var appVersion = "dev"
 
-var githubRepo = "stormhop/soviff"
+var githubRepo = "stormhop/tovvu"
 
 var updatePublicKey = "RWR0M/iDsPUrjg7FLuAxj9JtEaMGtZawDseV6dqckIxWHZvMUxFxIlZy"
 
@@ -392,7 +392,7 @@ func downloadUpdateAsset(ctx context.Context, downloadURL string) (string, error
 		return "", fmt.Errorf("download returned %d", resp.StatusCode)
 	}
 
-	tmp, err := os.CreateTemp("", "soviff-update-*")
+	tmp, err := os.CreateTemp("", "tovvu-update-*")
 	if err != nil {
 		return "", err
 	}
@@ -493,7 +493,7 @@ func friendlyUpdateError(err error, action string) string {
 	}
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) {
-		return base + " Soviff could not reach the update service. Check your internet connection and try again."
+		return base + " Tovvu could not reach the update service. Check your internet connection and try again."
 	}
 	switch {
 	case errors.Is(err, errUpdateSignatureMissing),
@@ -506,20 +506,20 @@ func friendlyUpdateError(err error, action string) string {
 	case errors.Is(err, errUpdateVersionRollback):
 		return base + " The available update is not newer than the installed version."
 	case errors.Is(err, errUpdateBundleNotInstalled):
-		return base + " Move Soviff to the Applications folder, open it from there and try again."
+		return base + " Move Tovvu to the Applications folder, open it from there and try again."
 	case errors.Is(err, errUpdateManagedByPackage):
-		return base + " Soviff is installed from the Windows app package, which Windows keeps read-only. Download the new package and open it to update."
+		return base + " Tovvu is installed from the Windows app package, which Windows keeps read-only. Download the new package and open it to update."
 	}
 	lower := strings.ToLower(err.Error())
 	switch {
 	case strings.Contains(lower, "timeout"), strings.Contains(lower, "deadline exceeded"):
 		return base + " The request timed out. Check your internet connection and try again."
 	case strings.Contains(lower, "no such host"), strings.Contains(lower, "network is unreachable"):
-		return base + " Soviff could not reach the update service. Check your internet connection and try again."
+		return base + " Tovvu could not reach the update service. Check your internet connection and try again."
 	case strings.Contains(lower, "certificate"), strings.Contains(lower, "tls"):
 		return base + " A secure connection could not be established. Check your network settings and try again."
 	case strings.Contains(lower, "permission"), strings.Contains(lower, "access denied"):
-		return base + " Soviff does not have permission to replace the app. Try again after restarting the app."
+		return base + " Tovvu does not have permission to replace the app. Try again after restarting the app."
 	case strings.Contains(lower, "no release asset"):
 		return base + " No compatible update package is available for this device yet."
 	case strings.Contains(lower, "checksum"), strings.Contains(lower, "signature"):

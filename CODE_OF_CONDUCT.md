@@ -54,7 +54,7 @@ event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the
 maintainers privately by opening a
-[private report](https://github.com/stormhop/soviff/security/advisories/new), which only the
+[private report](https://github.com/stormhop/tovvu/security/advisories/new), which only the
 maintainers can see.
 
 All complaints will be reviewed and investigated promptly and fairly. All community leaders

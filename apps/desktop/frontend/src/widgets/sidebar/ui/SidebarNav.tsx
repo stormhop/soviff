@@ -86,7 +86,7 @@ export function SidebarNav({ summary, waiting }: { summary?: ActivitySummary; wa
   const space = useActiveSpace();
   const route = useRouterStore(s => s.route);
   const connected = services.filter(service => spaceConnected(space, service));
-  const saved = localStorage.getItem("soviff.tasks.provider.v1");
+  const saved = localStorage.getItem("tovvu.tasks.provider.v1");
   const last = connected.find(service => service === saved) ?? connected[0];
   const counts = space && summary?.services?.[space.id];
   const inbox = route.screen === "inbox";

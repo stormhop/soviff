@@ -7,9 +7,9 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 const (
@@ -166,8 +166,8 @@ func (a *API) saveMigratedSpaces(settings AppSettings) error {
 
 func legacyActiveAccounts(ctx context.Context) (map[string]string, map[string]string, string, error) {
 	active, hosts := map[string]string{}, map[string]string{cliAccount: cliAccount}
-	if tracker.DefaultSecretStore.Has(ctx, hostedService, "Soviff") {
-		raw, err := tracker.DefaultSecretStore.Load(ctx, hostedService, "Soviff")
+	if tracker.DefaultSecretStore.Has(ctx, hostedService, "Tovvu") {
+		raw, err := tracker.DefaultSecretStore.Load(ctx, hostedService, "Tovvu")
 		if err != nil {
 			return nil, nil, "", err
 		}

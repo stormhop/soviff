@@ -18,7 +18,7 @@ import { outsideActiveSpace, projectSpaceName } from "../../entities/space/model
 import { openAgentSession } from "../session-history/open-session";
 import type { AgentSession } from "../session-history/session-library";
 import { spaceOrder, type Target } from "./ranking";
-const focusKey = "soviff.jump.workspaceFocus";
+const focusKey = "tovvu.jump.workspaceFocus";
 function readFocus(): Record<string, number> {
   try {
     return JSON.parse(localStorage.getItem(focusKey) ?? "{}") ?? {};

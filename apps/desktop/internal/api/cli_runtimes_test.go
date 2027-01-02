@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/cliruntime"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/cliruntime"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func writeCLI(t *testing.T, path string) {
@@ -103,7 +103,7 @@ func TestAgentExecutableFollowsManagedRuntimeOrder(t *testing.T) {
 
 	t.Setenv("PATH", testPathList(filepath.Dir(managed), os.Getenv("PATH")))
 	if h.externalCLI("codex") {
-		t.Fatal("Soviff's own copy is reported as external")
+		t.Fatal("Tovvu's own copy is reported as external")
 	}
 	if dirs := h.managedCLIPath(); !slices.Equal(dirs, []string{filepath.Dir(managed)}) {
 		t.Fatalf("managed path = %v", dirs)
@@ -150,7 +150,7 @@ func TestManagedPathEnvironmentAppendsAfterUserPath(t *testing.T) {
 	got := managedPathEnvironment(testPathList("/opt/homebrew/bin", "/usr/bin", "/managed/codex"), []string{"/managed/claude", "/managed/codex"})
 	want := []string{
 		"PATH=" + testPathList("/opt/homebrew/bin", "/usr/bin", "/managed/codex", "/managed/claude"),
-		"SOVIFF_MANAGED_AGENT_PATH=" + testPathList("/managed/claude", "/managed/codex"),
+		"TOVVU_MANAGED_AGENT_PATH=" + testPathList("/managed/claude", "/managed/codex"),
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("env = %v", got)
@@ -159,9 +159,9 @@ func TestManagedPathEnvironmentAppendsAfterUserPath(t *testing.T) {
 
 func TestWindowsEnvironmentReplacesKeysWithoutCaseDuplicates(t *testing.T) {
 	base := []string{"Path=C:\\Windows\\System32", "USERPROFILE=C:\\Users\\Test", "TEMP=C:\\Temp"}
-	overrides := []string{`path=C:\Duplicate`, `PATH=C:\Soviff;C:\Windows\System32`, "NO_COLOR=1"}
+	overrides := []string{`path=C:\Duplicate`, `PATH=C:\Tovvu;C:\Windows\System32`, "NO_COLOR=1"}
 	got := windowsEnvironment(base, overrides)
-	want := []string{"USERPROFILE=C:\\Users\\Test", "TEMP=C:\\Temp", "PATH=C:\\Soviff;C:\\Windows\\System32", "NO_COLOR=1"}
+	want := []string{"USERPROFILE=C:\\Users\\Test", "TEMP=C:\\Temp", "PATH=C:\\Tovvu;C:\\Windows\\System32", "NO_COLOR=1"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("environment = %q, want %q", got, want)
 	}

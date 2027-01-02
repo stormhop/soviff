@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 const labelsMRPath = "/api/v4/projects/org/repo/merge_requests/12"

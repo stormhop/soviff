@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 type Server struct {
@@ -38,7 +38,7 @@ func StartIfRequested(args []string, db *store.Store, reader fs.FS) (*Server, er
 	if db == nil {
 		return nil, errors.New("remote store unavailable")
 	}
-	return listen(db, os.Getenv("SOVIFF_REMOTE_ORIGIN"), reader)
+	return listen(db, os.Getenv("TOVVU_REMOTE_ORIGIN"), reader)
 }
 
 func listen(db *store.Store, origin string, reader fs.FS) (*Server, error) {
@@ -51,8 +51,8 @@ func listen(db *store.Store, origin string, reader fs.FS) (*Server, error) {
 		}
 	}
 	port := "0"
-	if origin != "" && os.Getenv("SOVIFF_REMOTE_PORT") != "" {
-		port = os.Getenv("SOVIFF_REMOTE_PORT")
+	if origin != "" && os.Getenv("TOVVU_REMOTE_PORT") != "" {
+		port = os.Getenv("TOVVU_REMOTE_PORT")
 		n, err := strconv.ParseUint(port, 10, 16)
 		if err != nil || n == 0 {
 			return nil, errors.New("invalid Remote port")

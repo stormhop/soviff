@@ -23,8 +23,8 @@ func (c *canvas) header(m model) {
 			y -= int(2 * math.Abs(math.Sin(2*math.Pi*m.elapsed/1.3)))
 		}
 	}
-	owl := c.owls[index]
-	draw.Draw(c.RGBA, owl.Bounds().Add(image.Pt(c.px(440), c.px(y))), owl, image.Point{}, draw.Over)
+	ibex := c.ibexFrames[index]
+	draw.Draw(c.RGBA, ibex.Bounds().Add(image.Pt(c.px(440), c.px(y))), ibex, image.Point{}, draw.Over)
 	if m.hover == minimize {
 		c.box(478, 0, 44, 34, 0, 0x2f4a43)
 	}
@@ -63,7 +63,7 @@ func (c *canvas) scope() {
 func (c *canvas) settings(m model) {
 	text, fieldWidth := "Install location", 417
 	if m.uninstall {
-		text, fieldWidth = "This will remove Soviff and its shortcuts.", 514
+		text, fieldWidth = "This will remove Tovvu and its shortcuts.", 514
 	}
 	c.label(26, 225, heading, text, c.text)
 	c.box(26, 238, fieldWidth, 36, 8, c.divider)
@@ -127,7 +127,7 @@ func (c *canvas) complete(m model) {
 	c.label(56, 248, regular, c.fit(m.path, 484), c.secondary)
 	what, where := "Shortcut created", "Start menu"
 	if m.uninstall {
-		what, where = "Chats and settings kept", "They’ll be available if you reinstall Soviff."
+		what, where = "Chats and settings kept", "They’ll be available if you reinstall Tovvu."
 	} else if m.desktop {
 		what, where = "Shortcuts created", "Start menu and desktop"
 	}

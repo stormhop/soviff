@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/api"
+	"github.com/stormhop/tovvu/apps/desktop/internal/api"
 )
 
 func relaunchCommand(goos, exe string, args []string, pid int) (string, []string) {

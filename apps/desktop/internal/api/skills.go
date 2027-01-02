@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
-	"github.com/stormhop/soviff/apps/desktop/internal/skills"
+	"github.com/stormhop/tovvu/apps/desktop/internal/accounts"
+	"github.com/stormhop/tovvu/apps/desktop/internal/skills"
 )
 
 type skillInstall struct {
@@ -205,7 +205,7 @@ func (a *API) previewSkills(ctx context.Context, link string) (skillPreview, err
 	if err != nil {
 		return skillPreview{}, err
 	}
-	dir, err := os.MkdirTemp("", "soviff-skills-")
+	dir, err := os.MkdirTemp("", "tovvu-skills-")
 	if err != nil {
 		return skillPreview{}, err
 	}

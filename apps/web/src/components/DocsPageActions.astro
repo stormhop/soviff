@@ -12,7 +12,7 @@ const pathname = Astro.url.pathname.startsWith(`${base}/`) && base ? Astro.url.p
 const mdHref = `${base}${markdownPath(pathname)}`;
 const source = new URL(Astro.url.pathname, SITE_URL).href;
 const markdown = [`# ${title}`, `Source: ${source}`, description, cleanBody(entry.body ?? '')].filter(Boolean).join('\n\n');
-const prompt = new URLSearchParams({ q: `Use this Soviff documentation page as context for my questions: ${source}` });
+const prompt = new URLSearchParams({ q: `Use this Tovvu documentation page as context for my questions: ${source}` });
 const copyIcon = 'M8 8h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V8ZM15 4H5a1 1 0 0 0-1 1v10';
 const markdownIcon = 'M4 6h16v12H4zM7 15V9l3 3 3-3v6M17 9v6m0 0-2-2m2 2 2-2';
 const chats = [
@@ -64,7 +64,7 @@ const chats = [
     height: var(--docs-control-size);
     border: 1px solid var(--sl-color-hairline);
     border-radius: var(--docs-control-radius);
-    background: var(--soviff-surface);
+    background: var(--tovvu-surface);
     color: var(--sl-color-white);
     white-space: nowrap;
   }

@@ -3,7 +3,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function run() {
-  const preview = await startTempPreview("soviff-scrollbars-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-scrollbars-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });

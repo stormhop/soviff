@@ -18,13 +18,13 @@ function playwrightModule() {
 const { chromium, webkit } = require(playwrightModule());
 const root = path.resolve(__dirname, "..");
 const desktop = path.join(root, "apps/desktop");
-const out = process.env.REVIEW_SCREENSHOTS || path.join(root, "reports/ui/agent-cycle/soviff");
+const out = process.env.REVIEW_SCREENSHOTS || path.join(root, "reports/ui/agent-cycle/tovvu");
 
 async function start(dir) {
   const binary = path.join(dir, "preview");
   const frontend = path.join(desktop, "frontend");
-  const assets = process.env.SOVIFF_SMOKE_ASSETS || path.join(dir, "dist");
-  if (!process.env.SOVIFF_SMOKE_ASSETS)
+  const assets = process.env.TOVVU_SMOKE_ASSETS || path.join(dir, "dist");
+  if (!process.env.TOVVU_SMOKE_ASSETS)
     execFileSync(process.execPath, [path.join(frontend, "node_modules/vite/bin/vite.js"), "build", "--outDir", assets, "--logLevel", "error"], { cwd: frontend, stdio: "inherit" });
   buildFixture("preview", binary, desktop);
   const proc = spawn(binary, ["-assets", assets, "-listen", "127.0.0.1:0", "-fixture", "agent-cycle", "-state", path.join(dir, "state")], { cwd: desktop, stdio: ["ignore", "pipe", "inherit"] });
@@ -49,7 +49,7 @@ async function post(url, method, data) {
 }
 
 (async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-agent-cycle-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-agent-cycle-"));
   await fs.mkdir(path.join(dir, "state"));
   await fs.mkdir(out, { recursive: true });
   const preview = await start(dir);
@@ -60,7 +60,7 @@ async function post(url, method, data) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, colorScheme: "dark", locale: "en-US", reducedMotion: "no-preference" });
     page.setDefaultTimeout(8000);
     page.on("pageerror", (err) => errors.push(err.message));
-    await page.addInitScript(() => localStorage.setItem("soviff.right.panel.harbor-main", JSON.stringify("")));
+    await page.addInitScript(() => localStorage.setItem("tovvu.right.panel.harbor-main", JSON.stringify("")));
     const view = () => page.locator("[data-native-chat-root]:not([data-parked] *, .chat-layer[inert] *):visible");
     const open = async (chat) => {
       await page.goto(preview.url + "/#screen=workspaces&ws=harbor-main&tab=chat:" + chat);

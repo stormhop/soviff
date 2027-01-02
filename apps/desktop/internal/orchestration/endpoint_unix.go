@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var ErrRunning = errors.New("Soviff is already running. Quit the other copy and open Soviff again.")
+var ErrRunning = errors.New("Tovvu is already running. Quit the other copy and open Tovvu again.")
 
 var lockWait = 3 * time.Second
 

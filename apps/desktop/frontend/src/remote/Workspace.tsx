@@ -63,7 +63,7 @@ type View = {
 async function load<T>(view: View, signal: AbortSignal) {
   const response = await remoteFetch("/v1/workspace", {
     method: "POST",
-    headers: { "X-Soviff-Remote": "1", "Content-Type": "application/json" },
+    headers: { "X-Tovvu-Remote": "1", "Content-Type": "application/json" },
     body: JSON.stringify(view),
     redirect: "error",
     cache: "no-store",

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 func database(t *testing.T) *store.Store {
@@ -46,7 +46,7 @@ func database(t *testing.T) *store.Store {
 }
 
 func TestListenerLifecycle(t *testing.T) {
-	t.Setenv("SOVIFF_REMOTE_ORIGIN", "")
+	t.Setenv("TOVVU_REMOTE_ORIGIN", "")
 	db := database(t)
 	for _, args := range [][]string{nil, {"--remote=true"}, {"--remote", "extra"}, {"project"}} {
 		if srv, err := StartIfRequested(args, db, nil); srv != nil || err != nil {
@@ -117,7 +117,7 @@ func TestScopedRoutes(t *testing.T) {
 		t.Helper()
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", path, nil)
-		req.Header.Set("X-Soviff-Remote", "1")
+		req.Header.Set("X-Tovvu-Remote", "1")
 		req.AddCookie(&http.Cookie{Name: sessionName, Value: "test"})
 		h.ServeHTTP(w, req)
 		if w.Code != code || code != 200 && w.Body.Len() != 0 {

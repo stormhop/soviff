@@ -7,7 +7,7 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-stats-home-"));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-stats-home-"));
   let preview, browser;
   try {
     const fake = path.join(home, "codex");
@@ -27,7 +27,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
 `,
       { mode: 0o700 },
     );
-    preview = await startTempPreview("soviff-usage-", {
+    preview = await startTempPreview("tovvu-usage-", {
       ...process.env,
       HOME: home,
       PATH: home + ":" + process.env.PATH,
@@ -69,7 +69,7 @@ for i,(title,provider,model) in enumerate([('Review keyboard navigation in the p
         db.execute("INSERT INTO usage_turn(id,thread_id,ended,provider,model,project_id,input,output,cached,cost) VALUES(?,?,?,?,?,?,?,?,?,?)",(chat+'-'+str(day),chat,ended,provider,model,sys.argv[3],tokens,tokens//5,tokens//3,tokens/90000 if i==1 else None))
 db.commit()
 `,
-      path.join(preview.state, "soviff.db"),
+      path.join(preview.state, "tovvu.db"),
       ws.id,
       project.id,
       repo,
@@ -167,7 +167,7 @@ db.commit()
     const download = page.waitForEvent("download");
     await stats.getByRole("button", { name: "Save summary as PNG" }).click();
     const file = await download;
-    assert.equal(file.suggestedFilename(), "soviff-usage.png");
+    assert.equal(file.suggestedFilename(), "tovvu-usage.png");
     const bytes = await fs.readFile(await file.path());
     assert.equal(bytes.subarray(1, 4).toString(), "PNG");
     assert.ok(bytes.length > 2000);

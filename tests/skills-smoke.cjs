@@ -8,7 +8,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const screenshots = process.env.SCREENSHOT_DIR;
 
 async function smoke(engine) {
-  const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "soviff-skills-home-")));
+  const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-skills-home-")));
   const env = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.CODEX_HOME;
   delete env.CLAUDE_CONFIG_DIR;
@@ -26,7 +26,7 @@ async function smoke(engine) {
   const root = path.join(home, "Beacon");
   await add(path.join(root, ".claude", "skills"), "release", "Prepare a Beacon release.");
 
-  const preview = await startTempPreview("soviff-skills-", env);
+  const preview = await startTempPreview("tovvu-skills-", env);
   let browser;
   try {
     const post = async (name, data) => {

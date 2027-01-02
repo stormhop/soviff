@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 const ApplicationScope = "@app"
@@ -194,7 +194,7 @@ func (s *Store) ReaderProject(ctx context.Context, id string) (ReaderProject, er
 	defer tx.Rollback()
 	p := ReaderProject{ID: id}
 	if id == ApplicationScope {
-		p.Name = "Soviff"
+		p.Name = "Tovvu"
 		p.Projects, err = readRecords[ReaderFolder](tx, `SELECT json_object('id',id,'name',json_extract(data,'$.displayName'),'space',json_extract(data,'$.spaceId'),'task',json(CASE WHEN json_extract(data,'$.task') IS NULL THEN 'false' ELSE 'true' END)) FROM projects WHERE hidden_at IS NULL ORDER BY sort_order,added_at,id`)
 	} else {
 		err = tx.QueryRowContext(ctx, `SELECT COALESCE(json_extract(data,'$.displayName'),'') FROM projects WHERE id=? AND hidden_at IS NULL AND json_extract(data,'$.task') IS NULL`, id).Scan(&p.Name)

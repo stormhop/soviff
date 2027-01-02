@@ -9,7 +9,7 @@ description: "Providers, chat behavior, orchestration and MCP servers."
 | --- | --- | --- |
 | Agent permissions | Full access | For new chats. See [Approvals](/docs/guides/chat/approvals/) |
 | Agent rules | None | [Block commands and files](/docs/guides/chat/agent-rules/) |
-| Trust the folder when Soviff starts an agent | On | Turn off to let agents ask about new folders |
+| Trust the folder when Tovvu starts an agent | On | Turn off to let agents ask about new folders |
 | Check for agent CLI updates | On | |
 | Retry transient errors | On | |
 | Cache timer | Off | Counts down how long Claude's prompt cache lasts |

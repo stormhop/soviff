@@ -43,8 +43,8 @@ describe("transcript", () => {
 
 describe("words", () => {
   it("puts the user's terms first and reads replacements", () => {
-    const { terms, replacements } = parseWords("Soviff\n\n ребейз = rebase \npull=PR", "ru");
-    expect(terms.slice(0, 3)).toEqual(["Soviff", "ребейз", "pull"]);
+    const { terms, replacements } = parseWords("Tovvu\n\n ребейз = rebase \npull=PR", "ru");
+    expect(terms.slice(0, 3)).toEqual(["Tovvu", "ребейз", "pull"]);
     expect(terms).toContain("пул реквест");
     expect(terms.filter((term) => term === "ребейз")).toHaveLength(1);
     expect(replacements).toEqual([{ from: "ребейз", to: "rebase" }, { from: "pull", to: "PR" }]);

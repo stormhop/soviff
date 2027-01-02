@@ -20,7 +20,7 @@ const answer = [
 ].join("\n\n");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-chat-motion-");
+  const preview = await startTempPreview("tovvu-chat-motion-");
   const { dir, url } = preview;
   const repo = path.join(dir, "motion-fixture");
   const binary = path.join(dir, "fakeagent");

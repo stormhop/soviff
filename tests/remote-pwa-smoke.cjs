@@ -34,7 +34,7 @@ async function run() {
       if (updated && route === "/sw.js")
         body = body.toString().replace(/const version = "\w+"/, 'const version = "next"');
       if (updated && route === "/")
-        body = body.toString().replace("<h1>Soviff", "<h1>Updated Soviff");
+        body = body.toString().replace("<h1>Tovvu", "<h1>Updated Tovvu");
       response
         .writeHead(200, {
           "Content-Type": types[path.extname(file)] || "text/plain",
@@ -78,19 +78,12 @@ async function run() {
         const size = (canvas.width = canvas.height = image.naturalWidth);
         const context = canvas.getContext("2d");
         context.drawImage(image, 0, 0);
-        const darkEdges = [
-          [0, 0],
-          [size / 2, 0],
-          [0, size / 2],
-          [0, size - 1],
-        ].every(([x, y]) => {
-          const [red, green, blue, alpha] = context.getImageData(x, y, 1, 1).data;
-          return red < 46 && red > green && green > blue && alpha === 255;
-        });
-        const top = context.getImageData(size / 2, 0, 1, 1).data;
-        const bottom = context.getImageData(size / 2, size - 1, 1, 1).data;
-        const beak = context.getImageData(size * .5, size * .67, 1, 1).data;
-        result.push([src, darkEdges && top[0] - bottom[0] > 20 && beak[0] > 220 && beak[3] === 255]);
+        const pixel = (x, y) => context.getImageData(x * (size - 1), y * (size - 1), 1, 1).data;
+        const ivory = ([red, green, blue, alpha]) => red > 235 && red > green && green > blue && blue > 215 && alpha === 255;
+        const ink = ([red, green, blue, alpha]) => Math.max(red, green, blue) < 60 && alpha === 255;
+        const background = [[0, 0], [.5, 0], [1, 0], [0, .5], [0, 1], [1, 1]].every(([x, y]) => ivory(pixel(x, y)));
+        const ibex = ink(pixel(.07, .52)) && ink(pixel(.74, .46)) && ivory(pixel(.79, .47)) && ink(pixel(.53, .9));
+        result.push([src, background && ibex && image.naturalHeight === size]);
       }
       return result;
     });
@@ -133,7 +126,7 @@ async function run() {
     await context.setOffline(true);
     server.closeAllConnections();
     await page.reload();
-    assert.equal(await page.locator("h1").innerText(), "Soviff");
+    assert.equal(await page.locator("h1").innerText(), "Tovvu");
     await context.setOffline(false);
     updated = true;
     await page.evaluate(async () =>
@@ -142,13 +135,13 @@ async function run() {
     const deadline = Date.now() + 10000;
     while (
       (await page.evaluate(async () => (await caches.keys()).join())) !==
-      "soviff-next"
+      "tovvu-next"
     ) {
       assert(Date.now() < deadline, "New version was not installed");
       await page.waitForTimeout(100);
     }
     await page.reload();
-    assert.equal(await page.locator("h1").innerText(), "Updated Soviff");
+    assert.equal(await page.locator("h1").innerText(), "Updated Tovvu");
     assert.deepEqual(errors, []);
     phone = await webkit.launch();
     const safari = await phone.newPage({
@@ -158,7 +151,7 @@ async function run() {
       userAgent:
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
     });
-    await safari.goto(origin + "/#v4." + "A".repeat(43));
+    await safari.goto(origin + "/#v5." + "A".repeat(43));
     await safari.locator("#install li").nth(2).waitFor();
     assert.equal(new URL(safari.url()).hash, "");
     await safari.locator("#continue").click();

@@ -15,7 +15,7 @@ const png = Buffer.from(
 );
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-mr-people-", process.env, { fixture: "jira" });
+  const preview = await startTempPreview("tovvu-mr-people-", process.env, { fixture: "jira" });
   const engine = process.env.WEBKIT ? webkit : chromium;
   const browser = await engine.launch();
   const page = await browser.newPage({ viewport: { width: 1250, height: 780 }, locale: "en-US" });

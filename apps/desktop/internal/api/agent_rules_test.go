@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/jira"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
+	"github.com/stormhop/tovvu/apps/desktop/internal/jira"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/workspaces"
 )
 
 type rulesAdapter struct {

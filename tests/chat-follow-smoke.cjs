@@ -8,7 +8,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { openChat, post } = require("./lib/workspace-smoke.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-chat-follow-");
+  const preview = await startTempPreview("tovvu-chat-follow-");
   const { dir, url } = preview;
   const repo = path.join(dir, "follow-fixture");
   const binary = path.join(dir, "fakeagent");

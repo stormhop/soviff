@@ -4,7 +4,7 @@ import { currentLanguage } from "../shared/i18n/language";
 import { msg } from "../shared/i18n/use-translate";
 import { OptionList, Sheet, keepFocus } from "./ui";
 
-const storage = "soviff.voice-language";
+const storage = "tovvu.voice-language";
 const languages = [
   { id: "ru", name: "Русский" },
   { id: "en", name: "English" },

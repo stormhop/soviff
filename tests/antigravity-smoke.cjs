@@ -67,7 +67,7 @@ async function checkPendingCatalog(browser, url, workspace) {
 }
 
 (async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-agy-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-agy-"));
   const bin = path.join(dir, ".local", "bin");
   let preview, browser;
   try {
@@ -176,7 +176,7 @@ else if (process.argv[2] === "app-server") {
       "-m",
       "Initial",
     ]);
-    preview = await startTempPreview("soviff-agy-preview-", {
+    preview = await startTempPreview("tovvu-agy-preview-", {
       ...process.env,
       HOME: dir,
       GEMINI_HOME: path.join(dir, ".gemini"),

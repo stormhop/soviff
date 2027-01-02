@@ -37,7 +37,7 @@ function installMicrophone() {
 }
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-voice-");
+  const preview = await startTempPreview("tovvu-voice-");
   const { dir, url } = preview;
   const repo = path.join(dir, "project");
   let browser;

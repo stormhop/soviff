@@ -21,7 +21,7 @@ Choose **Start chat**, select the workspace and check the issue details you want
 
 ## 3. Open a review
 
-Review and commit the change, then create the pull request or merge request from the **Git** menu. Soviff pushes the branch first if it has to. **Settings → Git** has defaults for drafts and pull request templates.
+Review and commit the change, then create the pull request or merge request from the **Git** menu. Tovvu pushes the branch first if it has to. **Settings → Git** has defaults for drafts and pull request templates.
 
 ## 4. Answer the review
 
@@ -33,4 +33,4 @@ For GitLab, open **MR** on the Jira issue to find merge requests that mention it
 
 For GitHub, open the pull request from **GitHub** in the sidebar.
 
-Back on the board, drag the card to the next column. If the transition needs fields, Soviff asks for them.
+Back on the board, drag the card to the next column. If the transition needs fields, Tovvu asks for them.

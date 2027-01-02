@@ -5,7 +5,7 @@ import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-st
 import { underlyingRoute, useRouterStore } from "../../shared/router/hash-router";
 import { openWorkspace } from "../sidebar/ui/WorkspaceMenu";
 
-const scopeKey = "soviff.history.scope";
+const scopeKey = "tovvu.history.scope";
 const savedScopes = ["workspace", "project", "space", "all"];
 
 function readScope() {

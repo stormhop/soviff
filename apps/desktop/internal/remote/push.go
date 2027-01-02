@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	pushSubject  = "https://soviff.dev"
+	pushSubject  = "https://github.com/stormhop/tovvu"
 	pushLifetime = 12 * time.Hour
 	pushLimit    = 2048
 )

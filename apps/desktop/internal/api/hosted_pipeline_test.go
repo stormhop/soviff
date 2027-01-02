@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func TestHostedGitLabPipelineRoutesScopeAndAllProjects(t *testing.T) {
@@ -56,7 +56,7 @@ func TestHostedGitLabPipelineRoutesScopeAndAllProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err = tracker.DefaultSecretStore.Save(ctx, hostedService, "Soviff", string(encoded)); err != nil {
+	if err = tracker.DefaultSecretStore.Save(ctx, hostedService, "Tovvu", string(encoded)); err != nil {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})

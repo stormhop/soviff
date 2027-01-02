@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/pty"
-	"github.com/stormhop/soviff/apps/desktop/internal/remote"
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/pty"
+	"github.com/stormhop/tovvu/apps/desktop/internal/remote"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 func (a *API) terminalScope(project, workspace string) bool {

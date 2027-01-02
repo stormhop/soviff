@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
 )
 
 func TestOrchestratorQueueAutoDrainAndPersistenceAcrossRestart(t *testing.T) {
@@ -156,7 +156,7 @@ func TestContinueThreadWithLegacyLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := sql.Open("sqlite", filepath.Join(st.Dir, "soviff.db"))
+	db, err := sql.Open("sqlite", filepath.Join(st.Dir, "tovvu.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

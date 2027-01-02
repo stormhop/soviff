@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 type ClaudeAdapter struct{}
@@ -207,9 +207,9 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 		if err != nil {
 			return nil, err
 		}
-		extra["soviff_permission"] = map[string]any{"command": s.cfg.HelperBinary, "args": []string{"permission-mcp", bridge.address, bridge.token}}
-		args = append(args, "--permission-prompt-tool", "mcp__soviff_permission__approve")
-		tools += ",mcp__soviff_permission__approve"
+		extra["tovvu_permission"] = map[string]any{"command": s.cfg.HelperBinary, "args": []string{"permission-mcp", bridge.address, bridge.token}}
+		args = append(args, "--permission-prompt-tool", "mcp__tovvu_permission__approve")
+		tools += ",mcp__tovvu_permission__approve"
 	} else if profile.mode == "ask" {
 		return nil, errors.New("Claude approval helper is unavailable")
 	}

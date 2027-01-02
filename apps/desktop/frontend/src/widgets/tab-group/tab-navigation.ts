@@ -14,7 +14,7 @@ export function watchLastTab(workspaceId: string) {
     const { route, navigate } = useRouterStore.getState();
     if (route.screen !== "workspaces" || route.workspaceId !== workspaceId) return;
     try {
-      localStorage.removeItem("soviff.focusedTabId");
+      localStorage.removeItem("tovvu.focusedTabId");
     } catch {}
     navigate({ screen: "welcome" }, { replace: true });
     useThreadsStore.getState().setActiveThreadId("");
@@ -23,7 +23,7 @@ export function watchLastTab(workspaceId: string) {
 }
 
 export function workspaceToReopen() {
-  const id = localStorage.getItem("soviff.focusedWorkspaceId");
+  const id = localStorage.getItem("tovvu.focusedWorkspaceId");
   if (!id || !useTabsStore.getState().closed[id]?.length) return;
   const workspace = useWorkspacesStore.getState().byId[id];
   if (workspace && !workspace.isArchived) return id;
@@ -50,11 +50,11 @@ export function syncWorkspaceTab(workspaceId: string) {
   if (!layout || route.screen !== "workspaces" || (route.workspaceId && route.workspaceId !== workspaceId)) return;
   const tabId = layout.groups.find((group) => group.id === layout.activeGroupId)?.activeTabId ?? undefined;
   try {
-    localStorage.setItem("soviff.focusedWorkspaceId", workspaceId);
-    localStorage.setItem("soviff.focusedTabId", tabId ?? "");
+    localStorage.setItem("tovvu.focusedWorkspaceId", workspaceId);
+    localStorage.setItem("tovvu.focusedTabId", tabId ?? "");
     const projectId = useWorkspacesStore.getState().byId[workspaceId]?.projectId;
-    if (projectId && localStorage.getItem("soviff.projectWorkspace." + projectId) !== workspaceId)
-      localStorage.setItem("soviff.projectWorkspace." + projectId, workspaceId);
+    if (projectId && localStorage.getItem("tovvu.projectWorkspace." + projectId) !== workspaceId)
+      localStorage.setItem("tovvu.projectWorkspace." + projectId, workspaceId);
   } catch {}
   if (route.workspaceId !== workspaceId || route.tabId !== tabId)
     navigate({ screen: "workspaces", workspaceId, tabId }, { replace: true });

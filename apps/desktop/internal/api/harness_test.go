@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
+	"github.com/stormhop/tovvu/apps/desktop/internal/workspaces"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 type checkpointTestAdapter struct {
@@ -628,7 +628,7 @@ func TestIsolatedTaskRejectsUnavailableWorktree(t *testing.T) {
 		ID:         "missing-worktree",
 		Repo:       source,
 		Worktree:   filepath.Join(t.TempDir(), "removed"),
-		Branch:     "soviff/task-missing",
+		Branch:     "tovvu/task-missing",
 		BaseCommit: run(t, source, "rev-parse", "HEAD"),
 		Provider:   "codex",
 		Status:     model.ThreadStopped,
@@ -1109,7 +1109,7 @@ printf '%s\n' '{"type":"result","result":"ok","is_error":false}'
 			if tc.kind == "claude" && tc.mode == "full-access" && !strings.Contains(string(args), "Bash") {
 				t.Fatalf("expected Bash tool in claude full mode, got:\n%s", string(args))
 			}
-			if tc.kind == "claude" && (!strings.Contains(string(args), "--permission-prompt-tool") || !strings.Contains(string(args), "mcp__soviff_permission__approve") || !strings.Contains(string(args), "--mcp-config")) {
+			if tc.kind == "claude" && (!strings.Contains(string(args), "--permission-prompt-tool") || !strings.Contains(string(args), "mcp__tovvu_permission__approve") || !strings.Contains(string(args), "--mcp-config")) {
 				t.Fatalf("expected configured Claude permission prompt MCP tool, got:\n%s", string(args))
 			}
 		})

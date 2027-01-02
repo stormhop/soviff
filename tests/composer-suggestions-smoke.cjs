@@ -6,7 +6,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { post } = require("./lib/workspace-smoke.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-suggestions-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-suggestions-", process.env, { fixture: "demo" });
   let browser, page;
   const shot = async name => {
     if (!page || !process.env.REVIEW_SCREENSHOTS) return;

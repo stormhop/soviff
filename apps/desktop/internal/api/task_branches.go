@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/workspaces"
 )
 
 var leadingIssueKey = regexp.MustCompile(`^(?:https?://\S+/browse/)?([A-Z][A-Z0-9_]+-[0-9]+)\b`)

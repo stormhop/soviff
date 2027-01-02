@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func issueAPI(t *testing.T, provider string, handler http.HandlerFunc) func(route string, r Request) (any, error) {
@@ -28,7 +28,7 @@ func issueAPI(t *testing.T, provider string, handler http.HandlerFunc) func(rout
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err = tracker.DefaultSecretStore.Save(ctx, hostedService, "Soviff", string(raw)); err != nil {
+	if err = tracker.DefaultSecretStore.Save(ctx, hostedService, "Tovvu", string(raw)); err != nil {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})

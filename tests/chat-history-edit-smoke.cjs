@@ -7,7 +7,7 @@ const { openChat, post } = require("./lib/workspace-smoke.cjs");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-chat-history-edit-");
+  const preview = await startTempPreview("tovvu-chat-history-edit-");
   const { dir, url } = preview;
   const repo = path.join(dir, "project");
   const binary = path.join(dir, "fakeagent");

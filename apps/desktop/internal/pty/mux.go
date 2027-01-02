@@ -366,7 +366,7 @@ func (d *daemon) serveMux(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
-	if _, err := io.WriteString(rw, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: soviff-pty-mux\r\nConnection: Upgrade\r\n\r\n"); err != nil {
+	if _, err := io.WriteString(rw, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: tovvu-pty-mux\r\nConnection: Upgrade\r\n\r\n"); err != nil {
 		return
 	}
 	if err := rw.Flush(); err != nil {

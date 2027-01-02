@@ -7,9 +7,9 @@ Only the latest release receives security fixes. Until the first release, that m
 ## Reporting a vulnerability
 
 Do not open a public issue for a security problem. Send a private report through
-[GitHub Security Advisories](https://github.com/stormhop/soviff/security/advisories/new).
+[GitHub Security Advisories](https://github.com/stormhop/tovvu/security/advisories/new).
 
-Include the Soviff version or commit, your macOS version, the steps to reproduce the problem and what an attacker
+Include the Tovvu version or commit, your macOS version, the steps to reproduce the problem and what an attacker
 could gain. Remove access tokens and private code from logs and screenshots.
 
 ## Scope
@@ -20,7 +20,7 @@ In scope:
 - Access to the local API from another website or another user account.
 - Disclosure of integration tokens, agent credentials, chats or source code.
 - A bypass of the signature, checksum or version checks in the updater.
-- Code execution from opening a repository, file, diff or chat message in Soviff.
+- Code execution from opening a repository, file, diff or chat message in Tovvu.
 
 Out of scope:
 

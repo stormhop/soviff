@@ -26,7 +26,7 @@ func start(spec Spec, notify func(Event), stateDir ...string) (*session, error) 
 	var err error
 	shell := spec.Shell
 	if shell == "" {
-		shell = os.Getenv("SOVIFF_TERMINAL_SHELL")
+		shell = os.Getenv("TOVVU_TERMINAL_SHELL")
 	}
 	if shell == "" {
 		shell = filepath.Join(os.Getenv("WINDIR"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
@@ -213,9 +213,9 @@ func terminalEnvironment(spec Spec) []string {
 	}
 	values["term"] = "TERM=xterm-256color"
 	values["colorterm"] = "COLORTERM=truecolor"
-	values["term_program"] = "TERM_PROGRAM=Soviff"
-	values["soviff_workspace_path"] = "SOVIFF_WORKSPACE_PATH=" + spec.Cwd
-	values["soviff_terminal_id"] = "SOVIFF_TERMINAL_ID=" + spec.ID
+	values["term_program"] = "TERM_PROGRAM=Tovvu"
+	values["tovvu_workspace_path"] = "TOVVU_WORKSPACE_PATH=" + spec.Cwd
+	values["tovvu_terminal_id"] = "TOVVU_TERMINAL_ID=" + spec.ID
 	if values["lang"] == "" {
 		values["lang"] = "LANG=en_US.UTF-8"
 	}

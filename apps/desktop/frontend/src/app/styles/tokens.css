@@ -13,6 +13,12 @@
   inherits: false;
 }
 
+:root {
+  --brand-ivory: #f6f1e6;
+  --brand-ink: #252428;
+  --brand-edge: rgb(80 60 30 / .13);
+}
+
 :root,
 [data-scheme="light"] {
   --navigation-gap: 3px;

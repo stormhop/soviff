@@ -9,11 +9,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 const (
@@ -459,10 +459,10 @@ func (h *Harness) connectedServices(settings AppSettings, thread model.Thread) s
 			continue
 		}
 		service := strings.ToLower(provider)
-		lines = append(lines, fmt.Sprintf(`- %s: "$SOVIFF_CLI_COMMAND" %s <command>. Guide: "$SOVIFF_CLI_COMMAND" skills get %s`, provider, service, service))
+		lines = append(lines, fmt.Sprintf(`- %s: "$TOVVU_CLI_COMMAND" %s <command>. Guide: "$TOVVU_CLI_COMMAND" skills get %s`, provider, service, service))
 	}
 	if len(lines) == 0 {
 		return ""
 	}
-	return "[Note from Soviff, the app running this chat. It is not part of the user's message.]\nThese services are connected for this project. Read the guide before first use. No other sign-in or token is needed.\n" + strings.Join(lines, "\n") + "\n[End of note]"
+	return "[Note from Tovvu, the app running this chat. It is not part of the user's message.]\nThese services are connected for this project. Read the guide before first use. No other sign-in or token is needed.\n" + strings.Join(lines, "\n") + "\n[End of note]"
 }

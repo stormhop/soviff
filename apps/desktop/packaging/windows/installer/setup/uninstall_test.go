@@ -42,7 +42,7 @@ func TestUninstallConfirmation(t *testing.T) {
 }
 
 func TestWorkerCommandLines(t *testing.T) {
-	const dir = "D:\\Тест Soviff\\Рабочая папка\\Soviff"
+	const dir = "D:\\Тест Tovvu\\Рабочая папка\\Tovvu"
 	m := model{path: dir, desktop: true}
 	if got := m.workerOptions(); got != " /S /PROGRESS /D="+dir {
 		t.Fatal(got)

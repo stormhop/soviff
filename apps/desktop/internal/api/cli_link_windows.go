@@ -27,8 +27,8 @@ func pathHasDirectory(list []string, dir string) bool {
 func settingsCLILink(route, exe, _ string, search []string) (map[string]any, error) {
 	cliLinkMu.Lock()
 	defer cliLinkMu.Unlock()
-	if !filepath.IsAbs(exe) || !strings.EqualFold(filepath.Base(exe), "soviff.exe") || strings.Contains(exe, ";") {
-		return nil, errors.New("Expected the absolute path of soviff.exe")
+	if !filepath.IsAbs(exe) || !strings.EqualFold(filepath.Base(exe), "tovvu.exe") || strings.Contains(exe, ";") {
+		return nil, errors.New("Expected the absolute path of tovvu.exe")
 	}
 	dir := filepath.Dir(exe)
 	mode := uint32(registry.QUERY_VALUE)
@@ -47,9 +47,9 @@ func settingsCLILink(route, exe, _ string, search []string) (map[string]any, err
 	}
 	var prefs registry.Key
 	if writing {
-		prefs, _, err = registry.CreateKey(registry.CURRENT_USER, `Software\Soviff`, mode)
+		prefs, _, err = registry.CreateKey(registry.CURRENT_USER, `Software\Tovvu`, mode)
 	} else {
-		prefs, err = registry.OpenKey(registry.CURRENT_USER, `Software\Soviff`, mode)
+		prefs, err = registry.OpenKey(registry.CURRENT_USER, `Software\Tovvu`, mode)
 		if errors.Is(err, registry.ErrNotExist) {
 			return map[string]any{"installed": false, "path": exe, "inPath": pathHasDirectory(search, dir)}, nil
 		}
@@ -69,11 +69,11 @@ func settingsCLILink(route, exe, _ string, search []string) (map[string]any, err
 	case "settings/cli/register":
 		if !present {
 			if owner != "" && !owned {
-				return nil, errors.New("Another Soviff installation owns the CLI registration")
+				return nil, errors.New("Another Tovvu installation owns the CLI registration")
 			}
 			for _, p := range search {
-				if _, e := os.Stat(filepath.Join(p, "soviff.exe")); e == nil && !strings.EqualFold(filepath.Clean(p), dir) {
-					return nil, errors.New("Another soviff.exe is already on PATH")
+				if _, e := os.Stat(filepath.Join(p, "tovvu.exe")); e == nil && !strings.EqualFold(filepath.Clean(p), dir) {
+					return nil, errors.New("Another tovvu.exe is already on PATH")
 				}
 			}
 			if updated != "" && !strings.HasSuffix(updated, ";") {

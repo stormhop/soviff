@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func TestWorkspaceFileIndexPasses(t *testing.T) {

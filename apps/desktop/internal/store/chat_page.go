@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/chatmarkdown"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/chatmarkdown"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/util"
 )

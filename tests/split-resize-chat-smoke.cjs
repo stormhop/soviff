@@ -6,7 +6,7 @@ const engines = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-split-resize-");
+  const preview = await startTempPreview("tovvu-split-resize-");
   let browser;
   try {
     const repo = path.join(preview.dir, "repo");
@@ -34,7 +34,7 @@ async function smoke() {
         return `INSERT INTO items(id,thread_id,turn_id,seq_order,kind,status,payload_json)
           VALUES('item-${i}-${k}','${id}','turn-${i}',${k + 1},'${command ? "command" : "assistant_message"}','completed','${payload}');`;
       });
-      execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
+      execFileSync("sqlite3", [path.join(preview.state, "tovvu.db")], {
         input: `.timeout 5000
           PRAGMA trusted_schema=ON;
           INSERT INTO turns(id,thread_id,turn_index,status,started_at) VALUES('turn-${i}','${id}',1,'running',strftime('%Y-%m-%dT%H:%M:%SZ','now'));

@@ -163,7 +163,7 @@ export function projectPanel(target?: string) {
   )
     return "scripts";
   if (
-    ["files", "soviff-yaml", "mcp-configs", "instruction-files"].includes(
+    ["files", "tovvu-yaml", "mcp-configs", "instruction-files"].includes(
       target,
     )
   )
@@ -175,7 +175,7 @@ const folderRows = projectRows
   .split("|")
   .filter((name) => {
     const panel = projectPanel(rowId(name));
-    return panel === "project" || (panel === "files" && name !== "soviff.yaml");
+    return panel === "project" || (panel === "files" && name !== "tovvu.yaml");
   })
   .join("|");
 

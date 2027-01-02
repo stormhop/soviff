@@ -9,7 +9,7 @@ const { chromium, webkit } = require(
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-terminal-");
+  const preview = await startTempPreview("tovvu-terminal-");
   let browser, restarted;
   try {
     const repo = path.join(preview.dir, "example");
@@ -48,10 +48,10 @@ async function smoke() {
       return r.json();
     };
     await fs.writeFile(
-      path.join(repo, "soviff.yaml"),
+      path.join(repo, "tovvu.yaml"),
       "scripts: {setup: 'echo setup-ok'}\ndefaultTabs: [{title: Logs, color: '#336699', command: 'echo default-ok'}]\n",
     );
-    execFileSync("git", ["-C", repo, "add", "soviff.yaml"]);
+    execFileSync("git", ["-C", repo, "add", "tovvu.yaml"]);
     execFileSync("git", [
       "-C",
       repo,
@@ -74,7 +74,7 @@ async function smoke() {
     await page.getByLabel("Label", { exact: true }).fill("Smoke command");
     await page
       .getByLabel("Text", { exact: true })
-      .fill("echo quick-$SOVIFF_SMOKE_ID");
+      .fill("echo quick-$TOVVU_SMOKE_ID");
     await page.getByLabel("Press Enter").check();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
@@ -87,7 +87,7 @@ async function smoke() {
       await page.keyboard.insertText(s);
       await page.keyboard.press("Enter");
     };
-    await command("export SOVIFF_SMOKE_ID=$$; echo ready-$SOVIFF_SMOKE_ID");
+    await command("export TOVVU_SMOKE_ID=$$; echo ready-$TOVVU_SMOKE_ID");
     await page.waitForFunction(() => /ready-\d+/.test(window.received));
     const pid = await page.evaluate(
       () => window.received.match(/ready-(\d+)/)[1],
@@ -184,7 +184,7 @@ async function smoke() {
     await page.waitForFunction(() => document.activeElement?.classList.contains("xterm-helper-textarea"));
     const restored = await post("pty/list", { workspaceId: ws.id });
     assert.ok(restored.some((session) => String(session.pid) === pid), "Expected the original shell");
-    await command("echo resumed-$SOVIFF_SMOKE_ID");
+    await command("echo resumed-$TOVVU_SMOKE_ID");
     await page.waitForFunction(
       (pid) => window.received.includes("resumed-" + pid),
       pid,

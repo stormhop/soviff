@@ -138,12 +138,12 @@ async function checkPrompt(page, prompt) {
 }
 
 async function smoke(engine) {
-  const preview = await startTempPreview("soviff-workspace-shell-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-workspace-shell-", process.env, { fixture: "demo" });
   await connectSpaces(preview.url, { Jira: "site", GitHub: "cli" });
   let browser;
   try {
     const dir = (await fs.readdir(preview.state)).find((p) => p.startsWith("demo-"));
-    const database = path.join(preview.state, dir, "soviff.db");
+    const database = path.join(preview.state, dir, "tovvu.db");
     const seed = (sql) => execFileSync("sqlite3", [database], { input: "PRAGMA trusted_schema=ON;PRAGMA busy_timeout=5000;" + sql });
     seed(sessions);
     await Promise.all(Array.from({ length: 136 }, (_, n) =>
@@ -840,7 +840,7 @@ async function smoke(engine) {
       return row && row.top >= bounds.top && row.bottom <= bounds.bottom;
     });
     seed(readingHistory);
-    const pendingKey = "soviff.pendingWorkspaceLayout.atlas-main";
+    const pendingKey = "tovvu.pendingWorkspaceLayout.atlas-main";
     const readMain = async () => {
       const request = await page.request.post(preview.url + "/api/workspace/layout/get", { data: { workspaceId: "atlas-main" } });
       assert.ok(request.ok());

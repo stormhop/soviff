@@ -47,7 +47,7 @@ func TestServiceSkills(t *testing.T) {
 	roots := map[string]string{"claude": t.TempDir(), "codex": t.TempDir()}
 	for _, service := range []string{"jira", "github", "gitlab"} {
 		text, err := ServiceGuide(service)
-		if err != nil || !strings.Contains(text, "name: soviff-"+service+"\n") {
+		if err != nil || !strings.Contains(text, "name: tovvu-"+service+"\n") {
 			t.Fatal(service, err)
 		}
 		if state, err := ServiceCoverage(roots, service, true); err != nil || state["claude"] != "Ready" || state["codex"] != "Ready" {
@@ -63,7 +63,7 @@ func TestSkillWithWindowsLineEndingsIsReady(t *testing.T) {
 		t.Fatalf("guide %q %v", text, err)
 	}
 	for _, root := range roots {
-		path := filepath.Join(root, "skills", "soviff-jira", "SKILL.md")
+		path := filepath.Join(root, "skills", "tovvu-jira", "SKILL.md")
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
 		}

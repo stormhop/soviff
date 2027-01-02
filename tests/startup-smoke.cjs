@@ -6,7 +6,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-startup-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-startup-", process.env, { fixture: "demo" });
   await connectSpaces(preview.url, { Jira: "site" });
   const engine = process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium;
   const launch = () => engine.launchPersistentContext(path.join(preview.dir, "browser"), { reducedMotion: "reduce", locale: "en-US" });

@@ -92,17 +92,17 @@ func TestAnimation(t *testing.T) {
 	}
 	for _, removing := range []bool{false, true} {
 		if !frames(removing, false) || frames(removing, true) {
-			t.Error("the owl must follow Windows animation preferences")
+			t.Error("the ibex must follow Windows animation preferences")
 		}
 	}
 }
 
 func TestFolderChoice(t *testing.T) {
 	for in, want := range map[string]string{
-		"C:\\":               "C:\\Soviff",
-		"D:\\Apps\\Soviff":   "D:\\Apps\\Soviff",
-		"D:\\Apps\\SOVIFF\\": "D:\\Apps\\SOVIFF",
-		"D:\\Рабочая папка":  "D:\\Рабочая папка\\Soviff",
+		"C:\\":              "C:\\Tovvu",
+		"D:\\Apps\\Tovvu":   "D:\\Apps\\Tovvu",
+		"D:\\Apps\\TOVVU\\": "D:\\Apps\\TOVVU",
+		"D:\\Рабочая папка": "D:\\Рабочая папка\\Tovvu",
 	} {
 		if got := destination(in); got != want {
 			t.Errorf("%q => %q, want %q", in, got, want)
@@ -111,12 +111,12 @@ func TestFolderChoice(t *testing.T) {
 }
 
 func TestFrames(t *testing.T) {
-	folder := os.Getenv("SOVIFF_SETUP_SHOTS")
+	folder := os.Getenv("TOVVU_SETUP_SHOTS")
 	for _, dpi := range []int{96, 120, 144, 192} {
 		c := newCanvas(dpi)
-		path := "C:\\Users\\Александр\\" + strings.Repeat("Long directory\\", 8) + "Soviff"
+		path := "C:\\Users\\Александр\\" + strings.Repeat("Long directory\\", 8) + "Tovvu"
 		shown := c.fit(path, 368)
-		if !strings.HasSuffix(shown, "Soviff") || !strings.Contains(shown, "…") || c.measure(regular, shown).Ceil() > c.px(368) {
+		if !strings.HasSuffix(shown, "Tovvu") || !strings.Contains(shown, "…") || c.measure(regular, shown).Ceil() > c.px(368) {
 			t.Fatal(shown)
 		}
 		for _, night := range []bool{false, true} {
@@ -125,7 +125,7 @@ func TestFrames(t *testing.T) {
 				mode = "dark"
 			}
 			for _, page := range []screen{setup, running, ready, failed} {
-				m := model{page: page, dark: night, desktop: true, version: "3.3.3", arch: "x64", path: "C:\\Users\\Alex\\AppData\\Local\\Programs\\Soviff", step: copying, percent: 64, issue: failure(11)}
+				m := model{page: page, dark: night, desktop: true, version: "3.3.3", arch: "x64", path: "C:\\Users\\Alex\\AppData\\Local\\Programs\\Tovvu", step: copying, percent: 64, issue: failure(11)}
 				c.paint(m)
 				x, y := c.px(460), c.px(370)
 				if c.RGBAAt(x, y) != ink(c.accent).C && page != running {
@@ -152,7 +152,7 @@ func TestFrames(t *testing.T) {
 					t.Errorf("missing close action at %d dpi", dpi)
 				}
 				if c.measure(display, m.title()).Ceil() > c.px(400) {
-					t.Errorf("uninstall title overlaps the owl at %d dpi", dpi)
+					t.Errorf("uninstall title overlaps the ibex at %d dpi", dpi)
 				}
 				saveFrame(t, c, folder, fmt.Sprintf("uninstall-%d-%s-%d.png", dpi, mode, page))
 			}

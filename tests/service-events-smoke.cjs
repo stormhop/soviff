@@ -7,7 +7,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { emptyMergeCard, connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-events-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-events-", process.env, { fixture: "demo" });
   const shots = process.env.SMOKE_SHOTS;
   let browser;
   try {
@@ -126,7 +126,7 @@ async function smoke() {
       kind: "service.review", title: "Check changes", url: "https://github.com/team/atlas/pull/18", createdAt: new Date().toISOString() };
     demoActivity(preview, [remote], 0, false);
     const requested = page.waitForRequest("**/api/hosted/inbox/detail");
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent("soviff:service-event", { detail: "c" })));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("tovvu:service-event", { detail: "c" })));
     const detail = (await requested).postDataJSON();
     assert.equal(detail.account.siteId, "hub");
     assert.equal(detail.spaceId, "home");
@@ -151,7 +151,7 @@ async function smoke() {
           state: "open", projectId: "", labels: [], assignees: [], body: "Ticket description",
         } });
       }, { times: 1 });
-      await page.evaluate((id) => window.dispatchEvent(new CustomEvent("soviff:service-event", { detail: id })), service);
+      await page.evaluate((id) => window.dispatchEvent(new CustomEvent("tovvu:service-event", { detail: id })), service);
       await page.locator(".issue-detail").getByText("Ticket description").waitFor();
       assert.equal(await page.getByRole("dialog").count(), 0);
       assert.match(page.url(), new RegExp("screen=issue&source=" + service + ".*space=" + spaceId));

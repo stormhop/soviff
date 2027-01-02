@@ -8,17 +8,17 @@ For a shared Codex implementation with spare capacity, delegate independent, rea
 
 Create and assign each task once. Use the returned taskId, including for queued tasks. For example, assign a first task and a dependent task:
 
-    "$SOVIFF_CLI_COMMAND" orchestration worker-start --run <run_id> --role implementation --task-title "First task" --spec "<self-contained task, constraints and acceptance criteria>"
-    "$SOVIFF_CLI_COMMAND" orchestration worker-start --run <run_id> --role implementation --task-title "Dependent task" --spec "<dependent work>" --deps "<first taskId>" --checks "<final checks>"
+    "$TOVVU_CLI_COMMAND" orchestration worker-start --run <run_id> --role implementation --task-title "First task" --spec "<self-contained task, constraints and acceptance criteria>"
+    "$TOVVU_CLI_COMMAND" orchestration worker-start --run <run_id> --role implementation --task-title "Dependent task" --spec "<dependent work>" --deps "<first taskId>" --checks "<final checks>"
 
 Replace placeholders. Omit --deps for independent work. Multiple dependencies use a JSON array of task IDs. For multiline text write a file with your file tool and replace --spec with --spec-file <path>. Avoid heredocs and here-strings.
 
 Only if planning tasks separately, use task-create first, then assign each existing task by its taskId:
 
-    "$SOVIFF_CLI_COMMAND" orchestration task-create --run <run_id> --task-title "Checks" --spec "<verification>" --deps "<first taskId>"
-    "$SOVIFF_CLI_COMMAND" orchestration worker-start --run <run_id> --role implementation --task "<returned taskId>"
+    "$TOVVU_CLI_COMMAND" orchestration task-create --run <run_id> --task-title "Checks" --spec "<verification>" --deps "<first taskId>"
+    "$TOVVU_CLI_COMMAND" orchestration worker-start --run <run_id> --role implementation --task "<returned taskId>"
 
-Never combine --task with a spec or dependencies. Do not recreate an assigned task. A queued receipt is success. Request every planned assignment now, including blocked dependents. Soviff starts them when dependencies, workspace and worker slots allow. A shared writable workspace runs one writer at a time. Required reviews are automatic.
+Never combine --task with a spec or dependencies. Do not recreate an assigned task. A queued receipt is success. Request every planned assignment now, including blocked dependents. Tovvu starts them when dependencies, workspace and worker slots allow. A shared writable workspace runs one writer at a time. Required reviews are automatic.
 
 Do not retry failed or uncertain launches. Report the error and any dispatch ID. After all assignments, end your turn with at most a short progress update. Do not poll, read partial reports or send a final answer before the combined results. Summarize evidence, review caveats and unresolved limits in the user's language.
 

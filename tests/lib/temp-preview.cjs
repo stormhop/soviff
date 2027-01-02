@@ -6,11 +6,11 @@ const { execFileSync, spawn } = require("node:child_process");
 const { copyFileSync, existsSync } = require("node:fs");
 
 function buildFixture(name, output, desktop = path.resolve("apps/desktop"), go = process.env.GO_BIN || "go") {
-  const shared = process.env.SOVIFF_SMOKE_DIR;
+  const shared = process.env.TOVVU_SMOKE_DIR;
   const file = name + (process.platform === "win32" ? ".exe" : "");
   const binary = shared ? path.join(shared, file) : output;
   if (!shared || !existsSync(binary)) {
-    const target = shared && process.env.SOVIFF_SMOKE_CACHE ? path.join(process.env.SOVIFF_SMOKE_CACHE, file) : binary;
+    const target = shared && process.env.TOVVU_SMOKE_CACHE ? path.join(process.env.TOVVU_SMOKE_CACHE, file) : binary;
     execFileSync(go, ["build", "-o", target, "./cmd/" + name], { cwd: desktop, stdio: "inherit" });
     if (binary !== target) copyFileSync(target, binary, fs.constants.COPYFILE_FICLONE);
   }
@@ -40,7 +40,7 @@ async function waitForServer(url, proc, listening, timeoutMs = 15000) {
   throw new Error(`Preview did not start at ${url}`);
 }
 
-async function startTempPreview(prefix = "soviff-smoke-", env = process.env, options = {}) {
+async function startTempPreview(prefix = "tovvu-smoke-", env = process.env, options = {}) {
   const root = process.cwd();
   const desktop = path.join(root, "apps", "desktop");
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -56,8 +56,8 @@ async function startTempPreview(prefix = "soviff-smoke-", env = process.env, opt
     if (options.devServer) {
       await fs.mkdir(assets);
       await fs.copyFile(path.join(desktop, "frontend", "index.html"), path.join(assets, "index.html"));
-    } else if (process.env.SOVIFF_SMOKE_ASSETS) {
-      await fs.symlink(process.env.SOVIFF_SMOKE_ASSETS, assets, process.platform === "win32" ? "junction" : "dir");
+    } else if (process.env.TOVVU_SMOKE_ASSETS) {
+      await fs.symlink(process.env.TOVVU_SMOKE_ASSETS, assets, process.platform === "win32" ? "junction" : "dir");
     } else {
       await fs.cp(path.join(desktop, "frontend", "dist"), assets, { recursive: true, mode: fs.constants.COPYFILE_FICLONE });
     }

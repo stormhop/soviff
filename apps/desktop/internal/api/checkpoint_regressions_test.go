@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func auditCheckpoint(t *testing.T, dir, phase string) Checkpoint {
@@ -136,7 +136,7 @@ func TestAuditRollbackRestoresSafetySnapshot(t *testing.T) {
 	if err != nil || !bytes.Equal(data, actual) || run(t, dir, "status", "--porcelain") != before {
 		t.Fatal("failed to restore safety snapshot")
 	}
-	if len(adapter.session.rollbacks) != 1 || run(t, dir, "for-each-ref", "refs/soviff/pre-rewind") != "" {
+	if len(adapter.session.rollbacks) != 1 || run(t, dir, "for-each-ref", "refs/tovvu/pre-rewind") != "" {
 		t.Fatal("unexpected rewind state")
 	}
 	h.restoreTurnFiles = restoreCheckpointPaths

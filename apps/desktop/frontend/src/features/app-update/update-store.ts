@@ -221,7 +221,7 @@ export const useAppUpdateStore = create<AppUpdateStore>((set, get) => ({
     } catch (err) {
       set({
         state: "error",
-        error: friendlyUpdateError(err, "restart Soviff"),
+        error: friendlyUpdateError(err, "restart Tovvu"),
       });
     }
   },

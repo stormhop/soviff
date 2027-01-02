@@ -17,6 +17,33 @@ import (
 //go:embed frontend/public/peek.png
 var menuBarIcon []byte
 
+func macMenuBarIcon(source []byte) ([]byte, error) {
+	base, err := png.Decode(bytes.NewReader(source))
+	if err != nil {
+		return nil, err
+	}
+	size := base.Bounds().Size()
+	padding := size.X / 4
+	canvas := image.NewNRGBA(image.Rect(0, 0, size.X+2*padding, size.Y+2*padding))
+	draw.Draw(canvas, canvas.Bounds().Inset(padding), base, base.Bounds().Min, draw.Src)
+	var out bytes.Buffer
+	if err := png.Encode(&out, canvas); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+func trayArtwork(source []byte) []byte {
+	if runtime.GOOS == "darwin" {
+		padded, err := macMenuBarIcon(source)
+		if err == nil {
+			return padded
+		}
+		log.Print(err)
+	}
+	return source
+}
+
 func unreadIcon(source []byte) ([]byte, error) {
 	base, err := png.Decode(bytes.NewReader(source))
 	if err != nil {
@@ -76,20 +103,20 @@ func configureMenuBar(app *application.App, showWindow, openSettings func(), qui
 	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 		return func() {}, func(int) {}
 	}
-	tray := app.SystemTray.New().SetIcon(menuBarIcon)
+	tray := app.SystemTray.New().SetIcon(trayArtwork(menuBarIcon))
 	if runtime.GOOS == "windows" {
 		tray.OnClick(showWindow)
 	}
 	update := func() {
 
 		menu := app.NewMenu()
-		menu.Add(nativeText("Open Soviff")).OnClick(func(*application.Context) { showWindow() })
+		menu.Add(nativeText("Open Tovvu")).OnClick(func(*application.Context) { showWindow() })
 		menu.AddSeparator()
 		menu.Add(nativeText("Settings")).OnClick(func(*application.Context) { openSettings() })
 		menu.Add(nativeText("Check for Updates…")).OnClick(func(*application.Context) {
-			if err := app.Browser.OpenURL("https://github.com/stormhop/soviff/releases"); err != nil {
+			if err := app.Browser.OpenURL("https://github.com/stormhop/tovvu/releases"); err != nil {
 				log.Print(err)
-				app.Dialog.Error().SetTitle(nativeText("Could not open Soviff releases")).SetMessage(err.Error()).Show()
+				app.Dialog.Error().SetTitle(nativeText("Could not open Tovvu releases")).SetMessage(err.Error()).Show()
 			}
 		})
 		menu.AddSeparator()
@@ -98,5 +125,5 @@ func configureMenuBar(app *application.App, showWindow, openSettings func(), qui
 		tray.SetMenu(menu)
 	}
 	update()
-	return update, unreadIndicator(func(icon []byte) { tray.SetIcon(icon) })
+	return update, unreadIndicator(func(icon []byte) { tray.SetIcon(trayArtwork(icon)) })
 }

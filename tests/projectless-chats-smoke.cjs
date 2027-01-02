@@ -6,7 +6,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview, buildFixture } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-projectless-");
+  const preview = await startTempPreview("tovvu-projectless-");
   const shots = process.env.SMOKE_SHOTS;
   let browser, page;
   const shot = async (name) => {
@@ -88,7 +88,7 @@ async function smoke() {
     const button = (parent, name) => parent.getByRole("button", { name, exact: true });
     const switcher = page.locator(".ws-space-switcher");
     const layout = await switcher.evaluate((node) => {
-      const icon = node.querySelector("svg").getBoundingClientRect();
+      const icon = node.querySelector(".brand-mark img").getBoundingClientRect();
       const label = node.querySelector(".truncate").getBoundingClientRect();
       return [icon.left - node.getBoundingClientRect().left, label.left - icon.right];
     });
@@ -107,7 +107,11 @@ async function smoke() {
         captured = true;
       }
       await page.getByRole("menuitem", { name: agent, exact: true }).click();
-      await page.locator(".chat-start .home-context-logo").waitFor();
+      const mark = page.locator(".chat-start .home-context-logo");
+      await mark.waitFor();
+      const tile = await mark.locator("img").boundingBox();
+      assert.equal(tile.width, 28);
+      assert.equal(tile.height, 28);
       assert.equal(await page.locator(".section-header [role=combobox]").count(), 0);
       assert.equal(await section.getByText("Новый чат", { exact: true }).count(), 0);
     };
@@ -401,7 +405,7 @@ async function smoke() {
       (await threads()).some((t) => t.id === copied.id),
       true,
     );
-    execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
+    execFileSync("sqlite3", [path.join(preview.state, "tovvu.db")], {
       input: `.timeout 5000
         WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<500)
         INSERT INTO threads (id,repo,title,provider,model,created_at,updated_at)

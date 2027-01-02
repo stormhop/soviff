@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/usage"
+	"github.com/stormhop/tovvu/apps/desktop/internal/usage"
 )
 
 type ObservedWindow struct {

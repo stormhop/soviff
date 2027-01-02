@@ -28,6 +28,6 @@ To open a file elsewhere, use **Open in external editor**. Choose GoLand, VS Cod
 
 ## Themes
 
-**Settings → Appearance** has four light and seven dark themes. Choose one of each, and Soviff follows the system or stays in the mode you set. Editors, diffs, code blocks and terminals use the same colors.
+**Settings → Appearance** has four light and seven dark themes. Choose one of each, and Tovvu follows the system or stays in the mode you set. Editors, diffs, code blocks and terminals use the same colors.
 
 ![Appearance settings with light and dark themes](../../../../../assets/screenshots/settings-appearance.png)

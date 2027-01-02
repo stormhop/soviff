@@ -3,10 +3,10 @@ package api
 import (
 	"context"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
-	"github.com/stormhop/soviff/apps/desktop/internal/remote"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/remote"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func (a *API) RemoteTasks(ctx context.Context, project, service string) ([]remote.Task, error) {

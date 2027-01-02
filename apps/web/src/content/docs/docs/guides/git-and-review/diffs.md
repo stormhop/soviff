@@ -20,4 +20,4 @@ Press `⇧⌘D` to open all changes in one tab. The file name stays at the top w
 
 ## If the file changes on disk
 
-An agent may edit the file you have open. Soviff then asks what to do: **Reload**, **Keep mine** or, in the editor, **Compare**.
+An agent may edit the file you have open. Tovvu then asks what to do: **Reload**, **Keep mine** or, in the editor, **Compare**.

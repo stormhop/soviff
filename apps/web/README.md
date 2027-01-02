@@ -1,6 +1,6 @@
-# Soviff web (landing + docs)
+# Tovvu web (landing + docs)
 
-Astro Starlight project powering the public Soviff site (`soviff.dev`):
+Astro Starlight project powering the public Tovvu site (`stormhop.github.io/tovvu`):
 
 - `/` — standalone marketing landing (`src/pages/index.astro`, styles in `src/styles/site.css`).
 - `/download/` — prerequisites and build-from-source instructions for macOS 15+.
@@ -47,13 +47,13 @@ make web-assets
 make web-scenes
 ```
 
-- `scripts/gen-web-assets.mjs` renders `logo.png`, `favicon-32.png`, `apple-touch-icon.png`, and `og.png` from `apps/desktop/packaging/icon.svg`.
+- `scripts/gen-web-assets.mjs` renders `logo.png`, `favicon-32.png`, `apple-touch-icon.png`, and `og.png` from `apps/web/src/assets/site-logo.svg`.
 - `scripts/gen-scenes.mjs` renders the painterly dusk and night scenes into `apps/web/src/assets/scenes/`.
 
 ## Domain configuration
 
-`site.config.mjs` reads `PRIMARY_DOMAIN` from `site.constants.mjs` (`soviff.dev`) and supports `SOVIFF_SITE_URL` and `SOVIFF_SITE_BASE` overrides at build time.
+`site.config.mjs` reads the default Pages origin and path from `site.constants.mjs` (`https://stormhop.github.io/tovvu/`) and supports `TOVVU_SITE_URL` and `TOVVU_SITE_BASE` overrides at build time.
 
 ## Deployment
 
-`.github/workflows/pages.yml` builds the site for `https://stormhop.github.io/soviff/`, checks its links and publishes it to GitHub Pages on every push to `main` that changes the site. `web-deploy.yml` publishes to `soviff.dev` and stays off until the `SITE_DEPLOY_ENABLED` variable is `true`.
+`.github/workflows/pages.yml` builds the site for `https://stormhop.github.io/tovvu/`, checks its links and publishes it to GitHub Pages on every push to `main` that changes the site. `web-deploy.yml` publishes to `tovvu.dev` and stays off until the `TOVVU_SITE_DEPLOY_ENABLED` variable is `true`.

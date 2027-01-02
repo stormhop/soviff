@@ -10,13 +10,13 @@ Open the project menu and choose **Project settings**. A value here overrides th
 | **General** | Name, icon and color, default base branch and folder trust |
 | **Worktrees** | Location, branch prefix and shared paths |
 | **Setup and archive** | Scripts, when they run and sparse checkout presets |
-| **Project files** | Instruction files for agents, MCP configurations and `soviff.yaml` |
+| **Project files** | Instruction files for agents, MCP configurations and `tovvu.yaml` |
 
 A folder without Git has only **General** and **Project files**.
 
 ## Command source
 
-If scripts are set both here and in `soviff.yaml`, this decides which run:
+If scripts are set both here and in `tovvu.yaml`, this decides which run:
 
 | Value | Runs |
 | --- | --- |

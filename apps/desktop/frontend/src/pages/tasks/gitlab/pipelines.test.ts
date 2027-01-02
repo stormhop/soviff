@@ -65,12 +65,12 @@ it("uses the current space's Jira when GitLab has no picture, keeping Gravatar a
   const scope = { accountId: "work", spaceId: "team", jiraSiteId: "jira-work" };
   const auto = "https://secure.gravatar.com/avatar/123?s=80&d=identicon";
   const local = avatarImages("/uploads/user/avatar/2/photo.png", mr, scope, "kim");
-  const params = new URL(local.src, "https://soviff.local").searchParams;
+  const params = new URL(local.src, "https://tovvu.local").searchParams;
   expect(params.get("path")).toBe("/uploads/user/avatar/2/photo.png");
   expect(params.get("jiraSiteId")).toBe("jira-work");
   expect(local.fallback).toBeUndefined();
   const empty = avatarImages(undefined, mr, scope, "kim");
-  const jira = new URL(empty.src, "https://soviff.local");
+  const jira = new URL(empty.src, "https://tovvu.local");
   expect(jira.pathname).toBe("/api/gitlab/image");
   expect(Object.fromEntries(jira.searchParams)).toEqual({
     host: "gitlab.example.test", siteId: "work", spaceId: "team", user: "kim", jiraSiteId: "jira-work", path: "",
@@ -89,13 +89,13 @@ it("loads private GitLab avatars and Markdown uploads from the active account", 
   const scope = { accountId: "work", spaceId: "team", repo: "team/app", projectId: "local" };
   const path = "/uploads/648d97c6eef5fc5df8d1004565b3ee5a/screen%20shot.png";
   const avatar = "/uploads/-/system/user/avatar/2/face.png";
-  const local = (url: string) => new URL(url, "https://soviff.local");
+  const local = (url: string) => new URL(url, "https://tovvu.local");
   const source = avatarSource(avatar, mr, scope);
   expect(local(source).pathname).toBe("/api/gitlab/image");
   expect(local(source).searchParams.get("siteId")).toBe("work");
   expect(avatarSource("http://gitlab.example.test" + avatar, mr, scope)).toBe(source);
   expect(avatarSource("https://files.test" + avatar, mr, scope)).toBe(source);
-  expect(new URL(avatarSource(avatar, mr, scope, "kim"), "https://soviff.local").searchParams.get("user")).toBe("kim");
+  expect(new URL(avatarSource(avatar, mr, scope, "kim"), "https://tovvu.local").searchParams.get("user")).toBe("kim");
   for (const raw of [path, path.slice(1), "/team/app" + path, "https://gitlab.example.test/-/project/123" + path]) {
     const target = local(gitLabUpload(raw, mr, scope)!);
     expect(target.pathname).toBe("/api/gitlab/image");

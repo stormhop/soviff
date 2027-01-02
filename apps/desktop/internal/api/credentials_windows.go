@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"unsafe"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
 	"golang.org/x/sys/windows"
 )
 
@@ -51,7 +51,7 @@ func trustedCredentialSID(sid, user *windows.SID) bool {
 }
 
 func makeLoginBrowser(dir string) (string, error) {
-	path := filepath.Join(dir, "soviff-login-browser.exe")
+	path := filepath.Join(dir, "tovvu-login-browser.exe")
 	in, err := os.Open(orchestration.Command())
 	if err != nil {
 		return "", err

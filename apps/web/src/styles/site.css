@@ -263,7 +263,6 @@ code {
   min-height: max(40rem, 100svh);
   overflow: hidden;
   color: var(--cream);
-  cursor: crosshair;
   isolation: isolate;
 }
 
@@ -274,50 +273,6 @@ code {
   z-index: -1;
   pointer-events: none;
   background: linear-gradient(90deg, rgba(16, 24, 22, 0.62) 0%, rgba(16, 24, 22, 0.34) 40%, rgba(16, 24, 22, 0) 70%);
-}
-
-.owl .wing-l {
-  transform-box: fill-box;
-  transform-origin: 90% 25%;
-}
-
-.owl .wing-r {
-  transform-box: fill-box;
-  transform-origin: 10% 25%;
-}
-
-.owl .owl-bob {
-  animation: owl-bob 2.8s ease-in-out infinite;
-}
-
-.owl.flying .wing-l {
-  animation: wing-l 0.22s ease-in-out infinite alternate;
-}
-
-.owl.flying .wing-r {
-  animation: wing-r 0.22s ease-in-out infinite alternate;
-}
-
-.owl:not(.flying) .wing-l {
-  animation: wing-l 0.65s ease-in-out infinite alternate;
-}
-
-.owl:not(.flying) .wing-r {
-  animation: wing-r 0.65s ease-in-out infinite alternate;
-}
-
-@keyframes wing-l {
-  from { transform: rotate(8deg); }
-  to { transform: rotate(-34deg) scaleY(0.82); }
-}
-
-@keyframes wing-r {
-  from { transform: rotate(-8deg); }
-  to { transform: rotate(34deg) scaleY(0.82); }
-}
-
-@keyframes owl-bob {
-  50% { transform: translateY(-9px); }
 }
 
 .s-hero-copy {
@@ -1817,9 +1772,6 @@ code {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .owl .wing-l,
-  .owl .wing-r,
-  .owl .owl-bob,
   .s-win-msg,
   .s-win-live::before,
   .s-heart {

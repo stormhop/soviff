@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
-	"github.com/stormhop/soviff/apps/desktop/internal/usage"
+	"github.com/stormhop/tovvu/apps/desktop/internal/accounts"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/usage"
 )
 
 type codexUsageReset struct {
@@ -145,7 +145,7 @@ func (a *API) resetCodexUsage(ctx context.Context, r codexUsageReset) (any, erro
 			if err := h.db.SetSetting(codexResetAttemptKey(account), ""); err != nil {
 				return nil, err
 			}
-			return nil, errors.New("Update the Codex CLI to reset usage from Soviff")
+			return nil, errors.New("Update the Codex CLI to reset usage from Tovvu")
 		}
 		return nil, err
 	}

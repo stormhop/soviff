@@ -9,7 +9,7 @@ const { chromium, webkit } = require(
   process.env.PLAYWRIGHT_MODULE || "playwright",
 );
 const shots = process.env.SMOKE_SHOTS;
-const live = process.env.SOVIFF_REMOTE_LIVE_TEST === "1";
+const live = process.env.TOVVU_REMOTE_LIVE_TEST === "1";
 
 async function agents(dir) {
   const binary = path.join(dir, "fakeagent");
@@ -55,7 +55,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
       binary,
       name: "Codex",
       model: "fake-model",
-      env: { SOVIFF_FAKE_SCENARIO: scenario },
+      env: { TOVVU_FAKE_SCENARIO: scenario },
     },
     {
       id: "test-claude",
@@ -82,9 +82,9 @@ async function run() {
     ...process.env,
     HOME: home,
     USERPROFILE: home,
-    SOVIFF_SMOKE_PAIRING: live ? "live" : "1",
-    SOVIFF_SMOKE_CLIENT: live ? "" : "1",
-    SOVIFF_SMOKE_SERVICES: "1",
+    TOVVU_SMOKE_PAIRING: live ? "live" : "1",
+    TOVVU_SMOKE_CLIENT: live ? "" : "1",
+    TOVVU_SMOKE_SERVICES: "1",
   });
   const browser = await (process.env.WEBKIT ? webkit : chromium).launch({
     executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
@@ -160,7 +160,7 @@ async function run() {
     await require("./lib/remote-grants.cjs").chooseLevel(group, "full");
     if (!live) {
       const [format, , host] = link.hash.slice(1).split(".");
-      assert.equal(format, "v4");
+      assert.equal(format, "v5");
       const origin = Buffer.from(host, "base64url").toString();
       assert.equal(new URL(origin).protocol, "https:");
       assert.notEqual(link.origin, origin);
@@ -400,7 +400,7 @@ async function run() {
         .waitFor();
       assert.equal(
         await phone.evaluate(() =>
-          Object.keys(localStorage).some((key) => key !== "soviff.new-chat")
+          Object.keys(localStorage).some((key) => key !== "tovvu.new-chat")
             ? "stored"
             : null,
         ),

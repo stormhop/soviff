@@ -322,7 +322,7 @@ export function SourceControl({
   }
   const [tree, setTree] = useState(() => {
     try {
-      return localStorage.getItem("soviff.scm.tree") === "true";
+      return localStorage.getItem("tovvu.scm.tree") === "true";
     } catch {
       return false;
     }
@@ -1017,7 +1017,7 @@ export function SourceControl({
   function toggleTree() {
     setTree(!tree);
     try {
-      localStorage.setItem("soviff.scm.tree", String(!tree));
+      localStorage.setItem("tovvu.scm.tree", String(!tree));
     } catch {}
   }
   const groups = (
@@ -1101,7 +1101,7 @@ export function SourceControl({
           draggable={!deleted}
           onDragStart={(event) => {
             event.dataTransfer.setData("text/plain", repo + "/" + f.path);
-            event.dataTransfer.setData("application/x-soviff-path", f.path);
+            event.dataTransfer.setData("application/x-tovvu-path", f.path);
             event.dataTransfer.effectAllowed = "copy";
           }}
           onClick={(event) => {

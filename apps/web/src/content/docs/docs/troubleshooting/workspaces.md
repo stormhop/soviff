@@ -11,7 +11,7 @@ description: "Fix setup scripts that do not run, missing files and worktrees tha
 
 ## The setup script fails, but works in my terminal
 
-The script runs in the new worktree, not in the main checkout. Use `SOVIFF_ROOT_PATH` to reach files there. Open the log from the message, fix the script and choose **Retry**.
+The script runs in the new worktree, not in the main checkout. Use `TOVVU_ROOT_PATH` to reach files there. Open the log from the message, fix the script and choose **Retry**.
 
 ## `.env` is missing in a new worktree
 

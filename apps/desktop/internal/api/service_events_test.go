@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func TestServiceEvents(t *testing.T) {
@@ -88,11 +88,11 @@ func TestServiceEvents(t *testing.T) {
 	raw, _ := json.Marshal(hostedAccounts{Accounts: []tracker.HostedAccount{
 		{ID: "lab", Provider: "GitLab", Host: host, Login: "me", Token: "secret"}, {ID: "hub", Provider: "GitHub", Host: host, Login: "me", Token: "secret"},
 	}})
-	if err := secrets.Save(t.Context(), hostedService, "Soviff", string(raw)); err != nil {
+	if err := secrets.Save(t.Context(), hostedService, "Tovvu", string(raw)); err != nil {
 		t.Fatal(err)
 	}
 	site, _ := json.Marshal(tracker.JiraStore{Sites: []tracker.JiraAccount{{ID: "jira", SiteURL: server.URL, Token: "secret", AuthType: "server"}}})
-	if err := secrets.Save(t.Context(), jiraService, "Soviff", string(site)); err != nil {
+	if err := secrets.Save(t.Context(), jiraService, "Tovvu", string(site)); err != nil {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})

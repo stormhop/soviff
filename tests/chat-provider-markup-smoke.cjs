@@ -29,7 +29,7 @@ function makePdf() {
 }
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-chat-provider-markup-");
+  const preview = await startTempPreview("tovvu-chat-provider-markup-");
   const { dir, url } = preview;
   const repo = path.join(dir, "project");
   const scenario = path.join(dir, "scenario.jsonl");
@@ -146,7 +146,7 @@ async function smoke() {
     await page.getByRole("tab", { name: thread.title, exact: true }).click();
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=";
     const image = JSON.stringify({ text: "", attachments: [{ kind: "image", content: png, mimeType: "image/png" }] });
-    execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
+    execFileSync("sqlite3", [path.join(preview.state, "tovvu.db")], {
       input: `
         PRAGMA trusted_schema=ON;
         INSERT INTO items(id, thread_id, turn_id, seq_order, kind, status, payload_json)

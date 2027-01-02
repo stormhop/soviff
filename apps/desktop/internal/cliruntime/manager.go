@@ -229,7 +229,7 @@ func (m *Manager) install(ctx context.Context, kind string, mode InstallMode, jo
 	}
 	defer lock.Close()
 	if err := lockFileExclusive(lock); err != nil {
-		return errors.New("This runtime is being installed by another Soviff process")
+		return errors.New("This runtime is being installed by another Tovvu process")
 	}
 
 	if err := cleanStaging(root); err != nil {
@@ -489,7 +489,7 @@ func (m *Manager) Remove(kind string) error {
 	}
 	if err := lockFileExclusive(lock); err != nil {
 		lock.Close()
-		return errors.New("This runtime is being installed by another Soviff process")
+		return errors.New("This runtime is being installed by another Tovvu process")
 	}
 	err = os.RemoveAll(root)
 	lock.Close()

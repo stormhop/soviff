@@ -113,7 +113,7 @@ describe("Windows terminal clipboard keys", () => {
       isWindows,
       isImeActive: () => false,
       getKittyFlags: () => 0,
-      getShortcutPolicy: () => "soviff-first",
+      getShortcutPolicy: () => "tovvu-first",
       getOptionAsMeta: () => false,
       send: () => {},
       copy: (text) => state.copied.push(text),

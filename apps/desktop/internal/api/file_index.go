@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
 )
 
 func workspaceFiles(ctx context.Context, root *os.Root, folder, ignored bool, scope string) ([]string, error) {

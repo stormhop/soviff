@@ -6,7 +6,7 @@ const engines = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-chat-panes-");
+  const preview = await startTempPreview("tovvu-chat-panes-");
   let browser;
   try {
     const repo = path.join(preview.dir, "repo");
@@ -29,7 +29,7 @@ async function smoke() {
     const groups = [];
     for (let i = 0; i < 6; i++) {
       const { id } = await post("chat/create", { workspaceId: ws.id, title: "Chat " + i, provider: "fake" });
-      execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
+      execFileSync("sqlite3", [path.join(preview.state, "tovvu.db")], {
         input: `.timeout 5000
           PRAGMA trusted_schema=ON;
           INSERT INTO turns(id,thread_id,turn_index,status,started_at) VALUES('turn-${i}','${id}',1,'completed','2026-01-01T10:00:00Z');

@@ -6,15 +6,15 @@ const { version } = require("../apps/desktop/frontend/package.json");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-whats-new-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-whats-new-", process.env, { fixture: "demo" });
   const shots = process.env.REVIEW_SCREENSHOTS;
   let browser;
   try {
     if (shots) await fs.mkdir(shots, { recursive: true });
     browser = await chromium.launch();
     for (const [language, theme, title, done, width, height] of [
-      ["en", "light", "What's new in Soviff " + version, "Got it", 1280, 800],
-      ["ru", "dark", "Что нового в Soviff " + version, "Понятно", 940, 620],
+      ["en", "light", "What's new in Tovvu " + version, "Got it", 1280, 800],
+      ["ru", "dark", "Что нового в Tovvu " + version, "Понятно", 940, 620],
     ]) {
       const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
       const page = await context.newPage();
@@ -76,7 +76,7 @@ async function smoke() {
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
       await updates.waitFor();
-      await page.evaluate(() => localStorage.setItem("soviff:whats-new", "0.0.1"));
+      await page.evaluate(() => localStorage.setItem("tovvu:whats-new", "0.0.1"));
       await page.close();
 
       await context.unroute("**/api/app/update/check");

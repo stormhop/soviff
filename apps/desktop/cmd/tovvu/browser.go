@@ -9,7 +9,7 @@ import (
 )
 
 func captureLoginURL(executable string, args []string) error {
-	if !strings.HasPrefix(filepath.Base(filepath.Dir(executable)), "soviff-sign-in-") || len(args) != 1 || len(args[0]) > 16384 {
+	if !strings.HasPrefix(filepath.Base(filepath.Dir(executable)), "tovvu-sign-in-") || len(args) != 1 || len(args[0]) > 16384 {
 		return errors.New("Invalid login capture")
 	}
 	u, err := url.Parse(args[0])

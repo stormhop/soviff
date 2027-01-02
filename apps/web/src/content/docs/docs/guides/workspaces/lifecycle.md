@@ -8,9 +8,9 @@ description: "Free memory and disk space without losing branches or uncommitted 
 | **Sleep** | Kept | Kept | Kept. **Wake** brings them back with your draft |
 | **Archive** | Removed after the archive script | Kept | Kept. You can restore the workspace |
 | **Delete** | Removed | Kept if it has unmerged commits | Kept unless you choose otherwise |
-| **Hide from Soviff** | Kept | Kept | Kept. Only the entry disappears |
+| **Hide from Tovvu** | Kept | Kept | Kept. Only the entry disappears |
 
-Before it deletes anything, Soviff lists uncommitted changes, local files, unpushed commits and submodules. Force deletion is a separate choice.
+Before it deletes anything, Tovvu lists uncommitted changes, local files, unpushed commits and submodules. Force deletion is a separate choice.
 
 ## Clean up many at once
 

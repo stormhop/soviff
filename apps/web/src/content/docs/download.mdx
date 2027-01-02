@@ -1,24 +1,20 @@
 ---
-title: Download Soviff
-description: Download the Soviff beta for macOS 15+ and Windows 11, or build it from source.
+title: Download Tovvu
+description: Download the Tovvu beta for macOS 15+ and Windows 11, or build it from source.
 tableOfContents: false
 lastUpdated: false
 head:
   - tag: title
-    content: Download Soviff for macOS and Windows
+    content: Download Tovvu for macOS and Windows
 ---
 
-Soviff is in beta. Features may change before 1.0.
+The first Tovvu beta is in preparation. You can [build it from source](#build-from-source) or [download the earlier Soviff releases](https://github.com/stormhop/tovvu/releases).
 
-| System | Download |
-| --- | --- |
-| macOS 15 or later, Apple silicon and Intel | [Disk image (.dmg)](https://github.com/stormhop/soviff/releases/download/v0.1.6/soviff-0.1.6-darwin-universal.dmg) |
-| Windows 11, x64 | [Installer](https://github.com/stormhop/soviff/releases/download/v0.1.6/soviff-0.1.6-windows-amd64-installer.exe) or [portable .zip](https://github.com/stormhop/soviff/releases/download/v0.1.6/soviff-0.1.6-windows-amd64-portable.zip) |
-| Windows 11, ARM64 | [Installer](https://github.com/stormhop/soviff/releases/download/v0.1.6/soviff-0.1.6-windows-arm64-installer.exe) or [portable .zip](https://github.com/stormhop/soviff/releases/download/v0.1.6/soviff-0.1.6-windows-arm64-portable.zip) |
+Tovvu uses a new local profile. Your Soviff chats and settings stay in the old profile. Reconnect your accounts and projects, then pair your phone again. Use `tovvu` for the CLI and `tovvu.yaml` for project settings.
 
-On macOS, open the disk image and drag Soviff to **Applications**. Windows is an early preview. Its installer is not signed yet, so SmartScreen shows a warning. Read about the [Windows preview](/docs/getting-started/installation/windows/) first.
+On macOS, open the disk image and drag Tovvu to **Applications**. Windows is an early preview. Its installer is not signed yet, so SmartScreen shows a warning. Read about the [Windows preview](/docs/getting-started/installation/windows/) first.
 
-Checksums and earlier versions are on the [releases page](https://github.com/stormhop/soviff/releases).
+Checksums and earlier versions are on the [releases page](https://github.com/stormhop/tovvu/releases).
 
 ## Build from source
 
@@ -28,29 +24,29 @@ You need the following on macOS:
 - **Go 1.26.11+** (pinned by `toolchain` in `go.work`)
 - **Node.js 22.12+**
 - **Xcode Command Line Tools** (`git`, `codesign`)
-- At least one local agent CLI: [Codex](https://github.com/openai/codex), [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or Antigravity (`agy`), or let Soviff install its own managed copy from **Settings → Providers**
+- At least one local agent CLI: [Codex](https://github.com/openai/codex), [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or Antigravity (`agy`), or let Tovvu install its own managed copy from **Settings → Providers**
 - Optional: `gh`, `glab` for GitHub and GitLab integration, `rg` for fast content search
 
 ### Build and launch
 
-Build an ad hoc signed `Soviff.app` bundle and launch it:
+Build an ad hoc signed `Tovvu.app` bundle and launch it:
 
 ```bash
-git clone https://github.com/stormhop/soviff
-cd soviff
+git clone https://github.com/stormhop/tovvu
+cd tovvu
 make build
 make run
 ```
 
-The built application lives at `apps/desktop/build/bin/Soviff.app`.
+The built application lives at `apps/desktop/build/bin/Tovvu.app`.
 
 ### Development mode
 
-Run Soviff with Vite hot reload and background Go rebuilds (changes to Go code apply when you quit the dev app with `⌘Q`):
+Run Tovvu with Vite hot reload and background Go rebuilds (changes to Go code apply when you quit the dev app with `⌘Q`):
 
 ```bash
-git clone https://github.com/stormhop/soviff
-cd soviff
+git clone https://github.com/stormhop/tovvu
+cd tovvu
 cd apps/desktop/frontend && npm ci && cd ../../..
 make dev
 ```
@@ -67,7 +63,7 @@ make test
 
 ### Browser preview
 
-Run the Soviff API without Wails on `http://127.0.0.1:7421` (with optional demo projects):
+Run the Tovvu API without Wails on `http://127.0.0.1:7421` (with optional demo projects):
 
 ```bash
 make preview

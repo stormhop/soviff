@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
 )
 
 func TestTeamFinalReviewAndWriterContext(t *testing.T) {

@@ -1,9 +1,9 @@
 ---
 title: "Install and sign in to agents"
-description: "Set up Codex, Claude Code or Antigravity, and let Soviff install any that are missing."
+description: "Set up Codex, Claude Code or Antigravity, and let Tovvu install any that are missing."
 ---
 
-Soviff runs the agent CLIs on your computer. You need at least one of them, with an account that can use it.
+Tovvu runs the agent CLIs on your computer. You need at least one of them, with an account that can use it.
 
 | Agent | Command | Sign in with |
 | --- | --- | --- |
@@ -17,9 +17,9 @@ The first launch opens a six-step setup: theme and language, agents and permissi
 
 ![First-run setup with a choice of light, dark or system theme](../../../../../assets/screenshots/onboarding.png)
 
-The agents step shows what is installed. Click **Install** next to a missing agent and Soviff downloads its own copy, with progress and a cancel button. Then click **Sign in**.
+The agents step shows what is installed. Click **Install** next to a missing agent and Tovvu downloads its own copy, with progress and a cancel button. Then click **Sign in**.
 
-The MCP servers step lists servers from the agents and editors you already use. Choose **Add** or **Add all** to use them in every Soviff agent.
+The MCP servers step lists servers from the agents and editors you already use. Choose **Add** or **Add all** to use them in every Tovvu agent.
 
 You can choose **Set up later** at any point and come back to the checklist in Settings.
 
@@ -29,8 +29,8 @@ Open **Settings → Providers** and pick an agent. The page shows its version, a
 
 ![Providers in Settings with Codex, Claude and Antigravity](../../../../../assets/screenshots/settings-providers.png)
 
-- An agent you installed yourself keeps its own login. Soviff uses it as **System default**.
-- A copy installed by Soviff lives in `~/Library/Application Support/Soviff/agent-runtimes/` and can be updated or removed from the same page.
+- An agent you installed yourself keeps its own login. Tovvu uses it as **System default**.
+- A copy installed by Tovvu lives in `~/Library/Application Support/Tovvu/agent-runtimes/` and can be updated or removed from the same page.
 - If an agent is installed outside `PATH`, enter the full path to it under **Command** in its launch options.
 
 ## See also

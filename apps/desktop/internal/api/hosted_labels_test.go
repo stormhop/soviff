@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func TestHostedGitLabMergeRequestLabelsRoutesScopeAndDelta(t *testing.T) {
@@ -69,7 +69,7 @@ func TestHostedGitLabMergeRequestLabelsRoutesScopeAndDelta(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err := tracker.DefaultSecretStore.Save(ctx, hostedService, "Soviff", string(encoded)); err != nil {
+	if err := tracker.DefaultSecretStore.Save(ctx, hostedService, "Tovvu", string(encoded)); err != nil {
 		t.Fatal(err)
 	}
 	api := spaceAPI(t, map[string]string{"GitLab": account.ID})

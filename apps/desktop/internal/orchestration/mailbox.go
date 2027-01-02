@@ -19,9 +19,9 @@ func insertMail(tx *sql.Tx, run, from, to, kind, subject, body, task, dispatch, 
 	return message, err
 }
 func mailEnvelope(m Record) string {
-	envelope := fmt.Sprintf("[Soviff mail · %s] %s\nFrom: %s · Run: %s · Message: %s · Dispatch: %s\n\n%s", m.str("type"), m.str("subject"), m.str("sender"), m.str("runId"), m.str("id"), m.str("dispatchId"), m.str("body"))
+	envelope := fmt.Sprintf("[Tovvu mail · %s] %s\nFrom: %s · Run: %s · Message: %s · Dispatch: %s\n\n%s", m.str("type"), m.str("subject"), m.str("sender"), m.str("runId"), m.str("id"), m.str("dispatchId"), m.str("body"))
 	if len(envelope) > 64000 {
-		envelope = fmt.Sprintf("[Soviff mail · %s] Message exceeds the chat limit\nMessage: %s · Run soviff orchestration check --run %s", m.str("type"), m.str("id"), m.str("runId"))
+		envelope = fmt.Sprintf("[Tovvu mail · %s] Message exceeds the chat limit\nMessage: %s · Run tovvu orchestration check --run %s", m.str("type"), m.str("id"), m.str("runId"))
 	}
 	return strings.TrimSpace(envelope)
 }
@@ -434,7 +434,7 @@ func (s *Service) describeWorker(d Record, current bool) {
 	}
 	switch d.str("status") {
 	case "starting", "running":
-		d["next"] = "End your turn. Soviff wakes you when mail arrives."
+		d["next"] = "End your turn. Tovvu wakes you when mail arrives."
 	case "lost", "stopping":
 		d["next"] = "Inspect worker-read and the mailbox before taking further action."
 	default:

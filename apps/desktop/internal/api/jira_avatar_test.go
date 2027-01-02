@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func TestJiraAvatarKeepsTokenOnTheSite(t *testing.T) {

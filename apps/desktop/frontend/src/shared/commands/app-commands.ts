@@ -157,7 +157,7 @@ const APP_COMMANDS: CommandDefinition[] = [
     group: "Actions",
     shortcut: ["mod", "E"],
     enabled: (ctx) => !ctx.dialogOpen && !!document.querySelector("[data-voice-input]"),
-    run: () => void window.dispatchEvent(new Event("soviff-voice-input")),
+    run: () => void window.dispatchEvent(new Event("tovvu-voice-input")),
   },
   ...([
     ["previous-workspace", "Select previous workspace", "ArrowUp", -1],

@@ -1,6 +1,6 @@
 const version = "__VERSION__";
 const files = __FILES__;
-const cacheName = "soviff-" + version;
+const cacheName = "tovvu-" + version;
 
 addEventListener("install", (event) => {
   event.waitUntil(
@@ -20,7 +20,7 @@ addEventListener("activate", (event) => {
       .then((names) =>
         Promise.all(
           names
-            .filter((name) => name.startsWith("soviff-") && name !== cacheName)
+            .filter((name) => name.startsWith("tovvu-") && name !== cacheName)
             .map((name) => caches.delete(name)),
         ),
       ),
@@ -42,8 +42,8 @@ const alerts = {
     ? ["Агент остановился с ошибкой", "Откройте чат, чтобы посмотреть."]
     : ["Agent stopped with an error", "Open the chat to see it."],
   ready: ru
-    ? ["Уведомления включены", "Soviff сообщит, когда понадобитесь агенту."]
-    : ["Notifications are on", "Soviff will tell you when an agent needs you."],
+    ? ["Уведомления включены", "Tovvu сообщит, когда понадобитесь агенту."]
+    : ["Notifications are on", "Tovvu will tell you when an agent needs you."],
 };
 
 addEventListener("push", (event) => {
@@ -52,14 +52,14 @@ addEventListener("push", (event) => {
     message = event.data.json();
   } catch {}
   const [title, body] = alerts[message.kind] || [
-    "Soviff",
+    "Tovvu",
     ru ? "Есть новости от агента." : "There is news from an agent.",
   ];
   event.waitUntil(
     registration.showNotification(title, {
       body,
       icon: "/icon-192.png",
-      tag: message.thread || "soviff",
+      tag: message.thread || "tovvu",
       renotify: true,
       data: { chat: message.thread || "" },
     }),

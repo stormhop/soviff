@@ -7,7 +7,7 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function main() {
-  const preview = await startTempPreview("soviff-graph-");
+  const preview = await startTempPreview("tovvu-graph-");
   const repo = path.join(preview.dir, "graph-repository");
   let browser;
   try {
@@ -32,7 +32,7 @@ async function main() {
 
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? playwright.webkit : playwright.chromium).launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: "ru-RU" });
-    await page.addInitScript(() => localStorage.setItem("soviff.uiLanguage", "ru"));
+    await page.addInitScript(() => localStorage.setItem("tovvu.uiLanguage", "ru"));
     page.setDefaultTimeout(9000);
     const faults = [];
     page.on("pageerror", (error) => faults.push(error.message));

@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/stormhop/soviff/apps/desktop/internal/pty"
+	"github.com/stormhop/tovvu/apps/desktop/internal/pty"
 )
 
 type terminalWSState struct {

@@ -44,7 +44,7 @@ func (c *Client) Connect(ctx context.Context, state string) (*http.Client, error
 			if replacing {
 				return false, nil
 			}
-			if res.Header.Get("Soviff-Handover") == "1" {
+			if res.Header.Get("Tovvu-Handover") == "1" {
 				exe, err := os.Executable()
 				if err != nil {
 					return false, err

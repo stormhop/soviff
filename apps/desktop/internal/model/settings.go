@@ -348,7 +348,7 @@ func DefaultGlobalSettings() GlobalSettings {
 		PromptCacheTtlMs:         300000, CheckAgentCliUpdates: true, ShareCodexHistory: true, KeepComputerAwake: "off",
 		AgentWorkspaceTrustEnabled: true,
 		ShortcutOverrides:          map[string][][]string{},
-		TerminalShellArgs:          args, AskBeforeClosingRunningTerminals: true, TerminalLightTheme: "soviff", TerminalDarkTheme: "soviff", TerminalShell: "",
+		TerminalShellArgs:          args, AskBeforeClosingRunningTerminals: true, TerminalLightTheme: "tovvu", TerminalDarkTheme: "tovvu", TerminalShell: "",
 		TerminalLimit:           0,
 		TerminalScrollback:      10000,
 		TerminalFont:            "IBM Plex Mono, SF Mono, Menlo, Monaco, monospace",
@@ -371,7 +371,7 @@ func DefaultGlobalSettings() GlobalSettings {
 		TerminalCursorOpacity:   1,
 		TerminalDarkColors:      "{}",
 		TerminalLightColors:     "{}",
-		TerminalShortcutPolicy:  "soviff-first",
+		TerminalShortcutPolicy:  "tovvu-first",
 		CleanupInactiveDays:     30,
 
 		Provider:                 "",

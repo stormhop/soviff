@@ -16,7 +16,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", li
 });`;
 
 async function smoke() {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-mcp-home-"));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-mcp-home-"));
   const script = path.join(home, "docs-server.cjs");
   await fs.writeFile(script, serverScript);
   const docs = { command: process.execPath, args: [script], env: { DOCS_TOKEN: "token-4711" } };
@@ -34,7 +34,7 @@ async function smoke() {
   let preview;
   let browser;
   try {
-    preview = await startTempPreview("soviff-mcp-", env);
+    preview = await startTempPreview("tovvu-mcp-", env);
     const post = async (route, data = {}) => {
       const response = await fetch(preview.url + "/api/" + route, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),

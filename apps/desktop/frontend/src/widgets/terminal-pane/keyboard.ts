@@ -209,7 +209,7 @@ export function createTerminalKeyHandler(deps: TerminalKeyHandlerDeps) {
           return false;
         }
       }
-      if (deps.getShortcutPolicy() === "soviff-first") {
+      if (deps.getShortcutPolicy() === "tovvu-first") {
         return false;
       }
     }

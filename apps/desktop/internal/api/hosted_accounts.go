@@ -9,13 +9,13 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 const cliAccount = "cli"
-const hostedService = "dev.soviff.app.hosted"
+const hostedService = "dev.tovvu.app.hosted"
 
 var hostedMu sync.RWMutex
 
@@ -26,10 +26,10 @@ type hostedAccounts struct {
 
 func loadHosted(ctx context.Context) (hostedAccounts, error) {
 	s := hostedAccounts{}
-	if !tracker.DefaultSecretStore.Has(ctx, hostedService, "Soviff") {
+	if !tracker.DefaultSecretStore.Has(ctx, hostedService, "Tovvu") {
 		return s, nil
 	}
-	raw, err := tracker.DefaultSecretStore.Load(ctx, hostedService, "Soviff")
+	raw, err := tracker.DefaultSecretStore.Load(ctx, hostedService, "Tovvu")
 	if err != nil {
 		return s, err
 	}
@@ -41,16 +41,16 @@ func loadHosted(ctx context.Context) (hostedAccounts, error) {
 
 func (s hostedAccounts) save(ctx context.Context) error {
 	if len(s.Accounts) == 0 {
-		if !tracker.DefaultSecretStore.Has(ctx, hostedService, "Soviff") {
+		if !tracker.DefaultSecretStore.Has(ctx, hostedService, "Tovvu") {
 			return nil
 		}
-		return tracker.DefaultSecretStore.Delete(ctx, hostedService, "Soviff")
+		return tracker.DefaultSecretStore.Delete(ctx, hostedService, "Tovvu")
 	}
 	raw, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
-	return tracker.DefaultSecretStore.Save(ctx, hostedService, "Soviff", string(raw))
+	return tracker.DefaultSecretStore.Save(ctx, hostedService, "Tovvu", string(raw))
 }
 
 func (s hostedAccounts) current(provider string) tracker.HostedAccount {

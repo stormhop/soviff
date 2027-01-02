@@ -5,17 +5,17 @@ description: "Add a project, give an agent a task in its own Git worktree and re
 
 In ten minutes you will add a repository, create a separate worktree for a task and watch an agent work in it. Your main checkout stays untouched.
 
-You need [Soviff](/docs/getting-started/installation/macos/) and [one agent you are signed in to](/docs/getting-started/installation/agents/).
+You need [Tovvu](/docs/getting-started/installation/macos/) and [one agent you are signed in to](/docs/getting-started/installation/agents/).
 
 ## 1. Add a project
 
 Click **+** next to **Projects** and choose one of these:
 
-- **Browse folder…** opens a folder. If you pick a subfolder of a repository, Soviff opens the repository root.
+- **Browse folder…** opens a folder. If you pick a subfolder of a repository, Tovvu opens the repository root.
 - **Clone from URL…** clones a repository and opens it.
 - **Create new project…** makes a new folder, with Git if you want it.
 
-A folder without Git works too, but it has no worktrees, diffs or commits. Soviff does not create a repository in it without asking.
+A folder without Git works too, but it has no worktrees, diffs or commits. Tovvu does not create a repository in it without asking.
 
 ## 2. Create a workspace
 
@@ -28,7 +28,7 @@ Press `⇧⌘N`. A workspace here is a [Git worktree](https://git-scm.com/docs/g
 3. Pick an **Agent** and write the task in the message field. Leave **No agent** if you want an empty workspace.
 4. Click **Create** or press `⌘⏎`.
 
-If the project has a [`soviff.yaml`](/docs/reference/soviff-yaml/), the dialog lists its setup commands. Read them before you run them.
+If the project has a [`tovvu.yaml`](/docs/reference/tovvu-yaml/), the dialog lists its setup commands. Read them before you run them.
 
 ## 3. Follow the agent
 

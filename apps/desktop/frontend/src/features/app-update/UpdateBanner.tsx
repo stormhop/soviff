@@ -66,7 +66,7 @@ export function UpdateBanner() {
         <Download className="app-update-banner-icon size-3.5" aria-hidden="true" />
       )}
       <span className="app-update-banner-text">
-        Soviff <strong>{info.version}</strong> {statusLabel}
+        Tovvu <strong>{info.version}</strong> {statusLabel}
       </span>
       <Button
         size="xs"

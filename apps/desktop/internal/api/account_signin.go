@@ -15,8 +15,8 @@ import (
 	"unicode"
 
 	"github.com/google/uuid"
-	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/accounts"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
 )
 
 const antigravityLoginCallback = "https://antigravity.google/oauth-callback"
@@ -457,7 +457,7 @@ func (h *Harness) launchAccountSignIn(kind, accountID, binary string, args, env 
 	}
 	var linkFile string
 	if copyLink {
-		dir, err := os.MkdirTemp("", "soviff-sign-in-")
+		dir, err := os.MkdirTemp("", "tovvu-sign-in-")
 		if err != nil {
 			cleanup()
 			cancel()

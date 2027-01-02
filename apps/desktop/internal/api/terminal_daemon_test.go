@@ -1,10 +1,10 @@
 package api
 
 import (
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/pty"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/pty"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 	"os"
 	"path/filepath"
 	"testing"
@@ -24,8 +24,8 @@ func TestMain(m *testing.M) {
 
 func TestSetupPTYSurvivesHarnessRestart(t *testing.T) {
 	h, p := stageFourFixture(t)
-	write(t, p.Path, "soviff.yaml", "scripts: {setup: 'echo started >> executions; until test -f resume; do sleep 0.1; done; echo completed'}\n")
-	run(t, p.Path, "add", "soviff.yaml")
+	write(t, p.Path, "tovvu.yaml", "scripts: {setup: 'echo started >> executions; until test -f resume; do sleep 0.1; done; echo completed'}\n")
+	run(t, p.Path, "add", "tovvu.yaml")
 	run(t, p.Path, "commit", "-m", "Setup fixture")
 	v, err := h.creationRoute("workspace/create", Request{ProjectID: p.ID, Name: "Resume setup"})
 	if err != nil {

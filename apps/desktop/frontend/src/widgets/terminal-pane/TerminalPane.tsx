@@ -207,7 +207,7 @@ export default function TerminalPane({
         }
         if (
           !search &&
-          prefs.terminalShortcutPolicy === "soviff-first" &&
+          prefs.terminalShortcutPolicy === "tovvu-first" &&
           !e.defaultPrevented &&
           handleGlobalCommandKey(e.nativeEvent)
         ) {

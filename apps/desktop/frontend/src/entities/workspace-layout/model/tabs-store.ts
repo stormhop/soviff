@@ -21,7 +21,7 @@ type TabsState = {
   activeGroupIdByWorktree: Record<string, string>;
   closed: Record<string, Tab[]>;
 };
-const closedKey = "soviff.closedWorkspaceTabs";
+const closedKey = "tovvu.closedWorkspaceTabs";
 export function closedSessionToastId(threadId: string) {
   return "closed-session:" + threadId;
 }
@@ -156,7 +156,7 @@ async function flush(id: string, keepalive = false) {
     if (pending.has(id)) schedule(id, success ? 0 : 2000);
   }
 }
-const recoveryPrefix = "soviff.pendingWorkspaceLayout.";
+const recoveryPrefix = "tovvu.pendingWorkspaceLayout.";
 const recoveryKey = (id: string) => recoveryPrefix + id;
 function flushAll() {
   for (const [id, layout] of pending) {

@@ -1,1 +1,1 @@
-int soviffWebProcesses(int *ids, int capacity);
+int tovvuWebProcesses(int *ids, int capacity);

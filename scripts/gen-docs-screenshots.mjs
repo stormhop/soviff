@@ -12,7 +12,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const sharp = require('sharp');
 const { startTempPreview } = require('../tests/lib/temp-preview.cjs');
 
-const out = resolve(process.env.SOVIFF_DOCS_SCREENSHOT_DIR || 'apps/web/src/assets/screenshots');
+const out = resolve(process.env.TOVVU_DOCS_SCREENSHOT_DIR || 'apps/web/src/assets/screenshots');
 const only = new Set(process.argv.slice(2));
 const viewport = { width: 1200, height: 780 };
 
@@ -35,7 +35,7 @@ export async function search(query: string, page = 0): Promise<Result[]> {
 const files = {
   'README.md': '# Harbor\n\nSearch service for the Harbor catalog.\n\n## Start\n\n```bash\nnpm install\nnpm run dev\n```\n\n| Script | What it does |\n| --- | --- |\n| `npm test` | Unit tests |\n| `npm run dev` | Local server on port 5173 |\n',
   'package.json': '{\n  "name": "harbor",\n  "scripts": {\n    "dev": "vite",\n    "test": "vitest run"\n  }\n}\n',
-  'soviff.yaml': 'scripts:\n  setup: npm ci\n  archive: npm run clean\n\nsetupAgentStartupPolicy: wait-for-setup\n\ndefaultTabs:\n  - title: Dev server\n    command: npm run dev\n    color: "#2f9e78"\n\nworktree:\n  sharedDirectories:\n    - node_modules\n',
+  'tovvu.yaml': 'scripts:\n  setup: npm ci\n  archive: npm run clean\n\nsetupAgentStartupPolicy: wait-for-setup\n\ndefaultTabs:\n  - title: Dev server\n    command: npm run dev\n    color: "#2f9e78"\n\nworktree:\n  sharedDirectories:\n    - node_modules\n',
   'src/index.ts': 'export { search } from "./search";\n',
   'src/search.ts': search,
   'src/search.test.ts': 'import { expect, it } from "vitest";\nimport { pageSize } from "./search";\n\nit("returns one page", () => {\n  expect(pageSize).toBe(20);\n});\n',
@@ -107,11 +107,11 @@ async function seedStats(state) {
       if ((day + i) % 6 === 0) continue;
       const input = (1 + (day * 11 + i * 7) % 19) * (4210 + 900 * i);
       const ended = new Date(now - day * 86400000 - i * 60000).toISOString().replace(/\.\d+Z/, 'Z');
-      values.push(`('docs-${i}-${day}','${thread}','${ended}','${provider}','${model}','${day % 3 ? 'harbor' : 'atlas'}',${input},${Math.round(input / 5)},${Math.round(input / 3)},${input / 90000},'pricing')`);
+      values.push(`('docs-${i}-${day}','${thread}','${ended}','${provider}','${model}','${day % 3 ? 'harbor' : 'atlas'}',${input},${Math.round(input / 5)},${Math.round(input / 3)},${input / 90000})`);
     }
   }
   const [folder] = (await readdir(state)).filter(name => name.startsWith('demo-'));
-  execFileSync('sqlite3', [join(state, folder, 'soviff.db'), `PRAGMA busy_timeout=5000; INSERT INTO usage_turn VALUES ${values.join(',')};
+  execFileSync('sqlite3', [join(state, folder, 'tovvu.db'), `PRAGMA busy_timeout=5000; INSERT INTO usage_turn(id,thread_id,ended,provider,model,project_id,input,output,cached,cost) VALUES ${values.join(',')};
     UPDATE workspace_layouts SET layout_json=json_set(layout_json,
       '$.tabs',(SELECT json_group_array(json(value)) FROM json_each(layout_json,'$.tabs') WHERE json_extract(value,'$.id') IN (${kept})),
       '$.groups[0].tabOrder',json_array(${kept})) WHERE workspace_id='harbor-main';`]);
@@ -221,6 +221,12 @@ const press = keys => page => page.keyboard.press(keys);
 const seen = text => page => page.getByText(text).first().waitFor();
 const cropDialog = page => page.getByRole('dialog').first();
 
+async function openChanges(page) {
+  const side = page.getByRole('complementary', { name: 'Right sidebar' });
+  await side.getByRole('button', { name: 'Git', exact: true }).click();
+  await side.locator('[data-file="src/server.ts"]').first().waitFor();
+}
+
 const shots = {
   'chat': { to: chat('cyc-done'), act: seen(/merged the duplicated/) },
   'chat-approval': { focus: true, to: chat('cyc-approval'), act: seen('npm install --save-dev vitest') },
@@ -231,13 +237,15 @@ const shots = {
   'chat-subagents': { focus: true, to: chat('cyc-agents'), act: seen(/split the audit/) },
   'permissions': { focus: true, to: chat('cyc-done'), act: page => page.getByRole('button', { name: /^Permissions:/ }).click() },
   'activity': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: 'Activity inbox', exact: true }).first().click() },
-  'source-control': { to: chat('cyc-done'), act: seen('search.test.ts') },
+  'source-control': { to: chat('cyc-done'), act: openChanges },
   'diff': { to: chat('cyc-done'), act: async page => {
-    await page.getByText('server.ts').last().click();
+    await openChanges(page);
+    await page.locator('.right-sidebar [data-file="src/server.ts"] .rs-path').first().click();
     await page.locator('.monaco-diff-editor').first().waitFor();
     await page.waitForTimeout(1500);
   } },
   'git-graph': { to: chat('cyc-done'), act: async page => {
+    await openChanges(page);
     await page.getByRole('button', { name: 'More source control actions' }).click();
     await page.getByRole('menuitem', { name: 'Open Git Graph' }).click();
     await page.getByRole('region', { name: 'Git Graph' }).getByText('Add the HTTP handler').first().click();
@@ -321,7 +329,7 @@ async function capture(browser, url, name, shot) {
     await page.waitForTimeout(900);
     await page.evaluate(() => {
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      while (walker.nextNode()) walker.currentNode.data = walker.currentNode.data.replace(/\/\S*\/soviff-docs-[^/]+\/state\/demo-\d+/g, '~/Library/Application Support/Soviff');
+      while (walker.nextNode()) walker.currentNode.data = walker.currentNode.data.replace(/\/\S*\/tovvu-docs-[^/]+\/state\/demo-\d+/g, '~/Library/Application Support/Tovvu');
     });
     const box = shot.crop && await shot.crop(page).boundingBox();
     const pad = 26;
@@ -334,7 +342,7 @@ async function capture(browser, url, name, shot) {
     return true;
   } catch (error) {
     console.error(`failed ${name}: ${error.message.split('\n')[0]}`);
-    if (process.env.SOVIFF_DOCS_DEBUG) await page.screenshot({ path: join(process.env.SOVIFF_DOCS_DEBUG, `${name}.png`) });
+    if (process.env.TOVVU_DOCS_DEBUG) await page.screenshot({ path: join(process.env.TOVVU_DOCS_DEBUG, `${name}.png`) });
     return false;
   } finally {
     await context.close();
@@ -343,7 +351,7 @@ async function capture(browser, url, name, shot) {
 
 await mkdir(out, { recursive: true });
 const selected = Object.entries(shots).filter(([name]) => !only.size || only.has(name));
-const cleanHome = await mkdtemp(join(tmpdir(), 'soviff-docs-home-'));
+const cleanHome = await mkdtemp(join(tmpdir(), 'tovvu-docs-home-'));
 const browser = await chromium.launch();
 let failed = 0;
 try {
@@ -353,7 +361,7 @@ try {
     const env = { ...process.env, HOME: cleanHome, GOPATH: execFileSync('go', ['env', 'GOPATH'], { encoding: 'utf8' }).trim(), GOCACHE: execFileSync('go', ['env', 'GOCACHE'], { encoding: 'utf8' }).trim() };
     delete env.CODEX_HOME;
     delete env.CLAUDE_CONFIG_DIR;
-    const preview = await startTempPreview('soviff-docs-', env, fresh ? {} : { fixture: 'agent-cycle' });
+    const preview = await startTempPreview('tovvu-docs-', env, fresh ? {} : { fixture: 'agent-cycle' });
     try {
       if (fresh) await post(preview.url, 'settings/set', { patch: { uiLanguage: 'en', themeMode: 'light' } });
       else {

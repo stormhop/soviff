@@ -6,7 +6,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { connectSpaces, emptyMergeCard } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-mr-tools-", process.env, { fixture: "jira" });
+  const preview = await startTempPreview("tovvu-mr-tools-", process.env, { fixture: "jira" });
   const dir = process.env.SMOKE_SHOTS;
   let page, browser;
   const shot = async (label) => {

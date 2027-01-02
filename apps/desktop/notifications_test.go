@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 	"net/url"
 	"strings"
 	"testing"

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/dirlink"
+	"github.com/stormhop/tovvu/apps/desktop/internal/dirlink"
 )
 
 func TestApplyPathsSkipsLinksOutsideProject(t *testing.T) {

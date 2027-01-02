@@ -170,7 +170,7 @@ func (d *daemon) run(op string, r Request) (any, error) {
 			active := !session.info.Exited
 			session.Unlock()
 			if active {
-				return nil, errors.New("Close running terminals before updating Soviff")
+				return nil, errors.New("Close running terminals before updating Tovvu")
 			}
 		}
 		d.draining = true
@@ -260,7 +260,7 @@ func (d *daemon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if op == "version" {
-		w.Header().Set("Soviff-Handover", "1")
+		w.Header().Set("Tovvu-Handover", "1")
 		fmt.Fprint(w, d.version)
 		return
 	}

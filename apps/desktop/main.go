@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/stormhop/soviff/apps/desktop/internal/pty"
+	"github.com/stormhop/tovvu/apps/desktop/internal/pty"
 	"io"
 	"io/fs"
 	"log"
@@ -19,10 +19,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/api"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
-	"github.com/stormhop/soviff/apps/desktop/internal/remote"
+	"github.com/stormhop/tovvu/apps/desktop/internal/api"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/remote"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
@@ -39,7 +39,7 @@ func main() {
 	os.Args, prevPID = api.TakeRelaunchWait(os.Args)
 	api.WaitForPreviousInstance(prevPID)
 	if len(os.Args) == 2 && (os.Args[1] == "--version" || os.Args[1] == "-v") {
-		fmt.Printf("soviff %s\n", api.AppVersion())
+		fmt.Printf("tovvu %s\n", api.AppVersion())
 		return
 	}
 	if len(os.Args) == 3 && os.Args[1] == "--ptyd" {
@@ -93,7 +93,7 @@ func main() {
 		log.Printf("start remote: %v", err)
 	}
 	if listener != nil {
-		log.Printf("Soviff Remote listening on %s", listener.Addr())
+		log.Printf("Tovvu Remote listening on %s", listener.Addr())
 	}
 	manager := remote.NewManager(harness.DB(), listener, nil, reader, srv, api.ConnectorSource(store.Dir))
 	defer manager.Close()
@@ -104,16 +104,16 @@ func main() {
 		srv.Initial = os.Args[1]
 	}
 	var browserArgs []string
-	if port, err := strconv.ParseUint(os.Getenv("SOVIFF_WEBVIEW_DEBUG_PORT"), 10, 16); err == nil && port > 0 {
+	if port, err := strconv.ParseUint(os.Getenv("TOVVU_WEBVIEW_DEBUG_PORT"), 10, 16); err == nil && port > 0 {
 		browserArgs = append(browserArgs, "--remote-debugging-port="+strconv.FormatUint(port, 10))
 	}
-	app := application.New(application.Options{Windows: application.WindowsOptions{AdditionalBrowserArgs: browserArgs}, Name: "Soviff", Description: "Local Git diff and review", Assets: application.AssetOptions{Handler: appHandler(srv, assets)}, Services: []application.Service{application.NewService(notificationService)}})
+	app := application.New(application.Options{Windows: application.WindowsOptions{AdditionalBrowserArgs: browserArgs}, Name: "Tovvu", Description: "Local Git diff and review", Assets: application.AssetOptions{Handler: appHandler(srv, assets)}, Services: []application.Service{application.NewService(notificationService)}})
 	settings, settingsErr := srv.GetSettings()
-	customFrame := runtime.GOOS == "windows" && os.Getenv("SOVIFF_SYSTEM_FRAME") != "1" && settingsErr == nil && settings.FrameMode == "csd"
+	customFrame := runtime.GOOS == "windows" && os.Getenv("TOVVU_SYSTEM_FRAME") != "1" && settingsErr == nil && settings.FrameMode == "csd"
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Frameless:        customFrame,
 		Windows:          application.WindowsWindow{NonClientRegionSupport: customFrame, WebView2CompositionHosting: customFrame},
-		Title:            "Soviff",
+		Title:            "Tovvu",
 		Width:            1440,
 		Height:           940,
 		MinWidth:         940,
@@ -154,7 +154,7 @@ func main() {
 					window.Focus()
 					if folder != "" {
 						payload, _ := json.Marshal(folder)
-						window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('soviff:open-folder',{detail:%s}))", string(payload)))
+						window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('tovvu:open-folder',{detail:%s}))", string(payload)))
 					}
 				})
 			}
@@ -183,7 +183,7 @@ func main() {
 		if err != nil {
 			return
 		}
-		window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('soviff:files-dropped',{detail:%s}))", string(payload)))
+		window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('tovvu:files-dropped',{detail:%s}))", string(payload)))
 	})
 	syncFullscreen := func(*application.WindowEvent) {
 		window.ExecJS(fmt.Sprintf("document.documentElement.dataset.fullscreen = '%t'", window.IsFullscreen()))
@@ -240,7 +240,7 @@ func main() {
 		if err != nil || destination == "" {
 			return false, err
 		}
-		file, err := os.CreateTemp(filepath.Dir(destination), ".soviff-export-*")
+		file, err := os.CreateTemp(filepath.Dir(destination), ".tovvu-export-*")
 		if err != nil {
 			return false, err
 		}
@@ -259,10 +259,10 @@ func main() {
 		if err != nil {
 			return
 		}
-		window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('soviff:command',{detail:%s}))", string(quoted)))
+		window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('tovvu:command',{detail:%s}))", string(quoted)))
 	}
 	quitCompletely := func(*application.Context) {
-		d := app.Dialog.Question().SetTitle(nativeText("Quit completely?")).SetMessage(nativeText("Close all terminal sessions and quit Soviff?"))
+		d := app.Dialog.Question().SetTitle(nativeText("Quit completely?")).SetMessage(nativeText("Close all terminal sessions and quit Tovvu?"))
 		d.AddButton(nativeText("Cancel")).SetAsCancel()
 		d.AddButton(nativeText("Quit Completely")).OnClick(func() {
 			go func() {

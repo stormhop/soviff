@@ -8,11 +8,11 @@ type SidebarItem = { label: string; link: string };
 export type LlmsPage = { group: string; label: string; link: string; url: string; mdPath: string; mdUrl: string; description: string; body: string };
 
 export const LLMS_SUMMARY =
-  'Soviff is an open-source (Apache-2.0) desktop workspace for the coding agents installed on your computer. It runs Codex, Claude Code and Antigravity side by side in Git worktrees and reviews their changes in one window. No Soviff account, no cloud.';
+  'Tovvu is an open-source (Apache-2.0) desktop workspace for the coding agents installed on your computer. It runs Codex, Claude Code and Antigravity side by side in Git worktrees and reviews their changes in one window. No Tovvu account, no cloud.';
 
 export const LLMS_DETAILS = [
-  'Each workspace is a checkout or a Git worktree with its own chats, terminals and tabs. Agents are local CLIs that use your own sign-ins. Soviff adds approvals, agent rules, turn undo, teams with a coordinator and a reviewer, usage limits, an editable diff, Git Graph and GitHub, GitLab and Jira.',
-  'Soviff is in beta. Ready-made builds for macOS 15 or later and an early Windows 11 preview are at https://github.com/stormhop/soviff/releases/latest.',
+  'Each workspace is a checkout or a Git worktree with its own chats, terminals and tabs. Agents are local CLIs that use your own sign-ins. Tovvu adds approvals, agent rules, turn undo, teams with a coordinator and a reviewer, usage limits, an editable diff, Git Graph and GitHub, GitLab and Jira.',
+  'Tovvu is in beta. Ready-made builds for macOS 15 or later and an early Windows 11 preview are at https://github.com/stormhop/tovvu/releases/latest.',
 ];
 
 export function markdownPath(link: string): string {

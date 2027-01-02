@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 	_ "modernc.org/sqlite"
 )
 
@@ -647,7 +647,7 @@ func TestTeamResultRecoversOnceAndNeverWakesAStoppedRun(t *testing.T) {
 			}
 			dispatch := d.(Record)
 			report := "Verified a long report " + strings.Repeat("Б", 35000)
-			if err = svc.FinishTeamWorker(t.Context(), dispatch.str("threadId"), report+"\nSOVIFF_RESULT "+dispatch.str("dispatchId")+" succeeded"); err != nil {
+			if err = svc.FinishTeamWorker(t.Context(), dispatch.str("threadId"), report+"\nTOVVU_RESULT "+dispatch.str("dispatchId")+" succeeded"); err != nil {
 				t.Fatal(err)
 			}
 			if stop {

@@ -12,7 +12,7 @@ const menu = readFileSync(join(packaging, 'icon-mono.svg'), 'utf8')
 
 mkdirSync(publicDir, { recursive: true });
 
-await sharp(icon).resize(1024, 1024).png().toFile(join(publicDir, 'soviff.png'));
+await sharp(icon).resize(1024, 1024).png().toFile(join(publicDir, 'tovvu.png'));
 await sharp(Buffer.from(menu)).resize(128, 128).png().toFile(join(publicDir, 'peek.png'));
 
-console.log('wrote frontend/public/soviff.png and peek.png');
+console.log('wrote frontend/public/tovvu.png and peek.png');

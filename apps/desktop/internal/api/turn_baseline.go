@@ -80,11 +80,11 @@ func switchedTurnComparison(repo, beforeRef string, next checkpointRecord) (*tur
 	if err != nil {
 		return nil, err
 	}
-	base, err := writeCommit(repo, tree, []string{start}, "Soviff turn base")
+	base, err := writeCommit(repo, tree, []string{start}, "Tovvu turn base")
 	if err != nil {
 		return nil, err
 	}
-	head, err := writeCommit(repo, next.CleanTree, []string{next.Head}, "Soviff turn result")
+	head, err := writeCommit(repo, next.CleanTree, []string{next.Head}, "Tovvu turn result")
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +129,7 @@ func carryChanges(repo, target, from, to string) (string, error) {
 		}
 		entries.WriteString(meta[1] + " " + meta[3] + "\t" + fields[i+1] + "\x00")
 	}
-	index, err := os.CreateTemp("", "soviff-index-")
+	index, err := os.CreateTemp("", "tovvu-index-")
 	if err != nil {
 		return "", err
 	}

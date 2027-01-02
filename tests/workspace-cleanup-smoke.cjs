@@ -7,12 +7,12 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-cleanup-home-"));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-cleanup-home-"));
   const browser =
     await playwright[process.env.REVIEW_BROWSER || "chromium"].launch();
   let preview;
   try {
-    preview = await startTempPreview("soviff-cleanup-", {
+    preview = await startTempPreview("tovvu-cleanup-", {
       ...process.env,
       HOME: home,
       CODEX_HOME: path.join(home, "codex"),

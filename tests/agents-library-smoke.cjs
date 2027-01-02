@@ -9,8 +9,8 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke(engine) {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-library-home-"));
-  const preview = await startTempPreview("soviff-library-", {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-library-home-"));
+  const preview = await startTempPreview("tovvu-library-", {
     ...process.env,
     HOME: home,
   });
@@ -167,7 +167,7 @@ async function smoke(engine) {
     await openTrash();
     const dialog = page.getByRole("alertdialog");
     await dialog.getByText(file(1), { exact: true }).waitFor();
-    await dialog.getByText(/chat in Soviff will be kept/).waitFor();
+    await dialog.getByText(/chat in Tovvu will be kept/).waitFor();
     await page.keyboard.press("Escape");
     await fs.stat(file(1));
     await openTrash();

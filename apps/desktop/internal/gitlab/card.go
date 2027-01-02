@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
 	"golang.org/x/sync/errgroup"
 )
 

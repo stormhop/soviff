@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/jira"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/jira"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
 )
 
 var jiraKey = regexp.MustCompile(`^[A-Z][A-Z0-9_]*-[0-9]+$`)

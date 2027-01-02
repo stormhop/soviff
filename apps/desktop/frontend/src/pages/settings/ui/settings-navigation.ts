@@ -6,7 +6,7 @@ const allSections = [
     "Application",
     "general",
     "General",
-    "Soviff CLI|Preview tabs|Cycle tabs in|Confirm closing pinned tabs|Ask before closing running terminals|Interface language|Keep computer awake",
+    "Tovvu CLI|Preview tabs|Cycle tabs in|Confirm closing pinned tabs|Ask before closing running terminals|Interface language|Keep computer awake",
   ],
   [
     "Application",
@@ -30,7 +30,7 @@ const allSections = [
     "Agents",
     "agents",
     "Providers",
-    "Default agent|Agent permissions|Agent rules|Trust the folder when Soviff starts an agent|Check for agent CLI updates|Retry transient errors|Cache timer|Timer duration",
+    "Default agent|Agent permissions|Agent rules|Trust the folder when Tovvu starts an agent|Check for agent CLI updates|Retry transient errors|Cache timer|Timer duration",
   ],
   [
     "Agents",
@@ -116,12 +116,12 @@ export const sectionDescriptions: Record<string, string> = {
   "mcp-servers": "Servers your agents can use. Changes apply to new sessions.",
   accounts:
     "Use system logins or add separate profiles for Codex, Claude and Antigravity.",
-  orchestration: "Coordinate multiple coding agents through Soviff.",
+  orchestration: "Coordinate multiple coding agents through Tovvu.",
   "workspace-cleanup": "Locations and cleanup rules for worktrees.",
-  onboarding: "Finish the onboarding checklist for core Soviff workflows.",
+  onboarding: "Finish the onboarding checklist for core Tovvu workflows.",
   general: "Language, tabs, and app setup.",
   updates: "App version and how new releases are installed.",
-  remote: "Open Soviff from a phone or another browser.",
+  remote: "Open Tovvu from a phone or another browser.",
   git: "Branch naming, base refs, and commit behavior.",
   terminal: "Shells, renderer, sessions, and terminal behavior.",
   "quick-commands": "Saved terminal commands, scoped globally or per project.",
@@ -153,7 +153,7 @@ export const rowId = (name: string) =>
     .replace(/^-|-$/g, "");
 export const spaceRows = "Connections|Jira|GitLab|GitHub|Projects|Agent|Agent permissions|Notifications|Delete space";
 export const projectRows =
-  "Display name|Project icon|Icon image|Badge color|Agent Folder Trust|Default worktree base|Project branch prefix|Refresh local base|Worktree location|Worktree shared paths|Setup script|Archive script|When to run setup|Command source|Agent startup|Shared setup trust|soviff.yaml|Sparse checkout presets|MCP configs|Instruction files|Remove project";
+  "Display name|Project icon|Icon image|Badge color|Agent Folder Trust|Default worktree base|Project branch prefix|Refresh local base|Worktree location|Worktree shared paths|Setup script|Archive script|When to run setup|Command source|Agent startup|Shared setup trust|tovvu.yaml|Sparse checkout presets|MCP configs|Instruction files|Remove project";
 
 const sectionKeywords: Record<string, string> = {
   agents:

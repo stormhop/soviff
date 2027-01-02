@@ -1,24 +1,24 @@
 Unicode true
 
 !ifndef PRODUCT_VERSION
-  !define PRODUCT_VERSION "0.1.6"
+  !define PRODUCT_VERSION "0.2.0"
 !endif
 !ifndef ARCH
   !define ARCH "amd64"
 !endif
 !ifndef OUT_FILE
-  !define OUT_FILE "..\..\..\build\bin\soviff-${PRODUCT_VERSION}-windows-${ARCH}-installer.exe"
+  !define OUT_FILE "..\..\..\build\bin\tovvu-${PRODUCT_VERSION}-windows-${ARCH}-installer.exe"
 !endif
 !ifndef EXECUTABLE_PATH
-  !define EXECUTABLE_PATH "..\..\..\build\bin\soviff-desktop.exe"
+  !define EXECUTABLE_PATH "..\..\..\build\bin\tovvu-desktop.exe"
 !endif
 !ifndef CLI_EXECUTABLE_PATH
-  !define CLI_EXECUTABLE_PATH "..\..\..\build\bin\soviff.exe"
+  !define CLI_EXECUTABLE_PATH "..\..\..\build\bin\tovvu.exe"
 !endif
 
-!define PRODUCT_NAME "Soviff"
-!define COMPANY_NAME "Soviff"
-!define PRODUCT_EXECUTABLE "soviff-desktop.exe"
+!define PRODUCT_NAME "Tovvu"
+!define COMPANY_NAME "Tovvu"
+!define PRODUCT_EXECUTABLE "tovvu-desktop.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
 
 !searchparse /noerrors "${PRODUCT_VERSION}-" "" PRODUCT_VERSION_NUMERIC "-"
@@ -74,7 +74,7 @@ Var StageDir
     File "/oname=$PLUGINSDIR\Setup.exe" "tmp\setup-${ARCH}.exe"
     ExecWait '"$PLUGINSDIR\Setup.exe" "$EXEPATH" "$INSTDIR" "${PRODUCT_VERSION}" "${mode}"' $0
     ${If} ${Errors}
-        MessageBox MB_OK|MB_ICONSTOP "Soviff Setup could not start. Check your temporary folder and try again."
+        MessageBox MB_OK|MB_ICONSTOP "Tovvu Setup could not start. Check your temporary folder and try again."
         StrCpy $0 2
     ${EndIf}
     SetErrorLevel $0
@@ -113,7 +113,7 @@ Function ClearStage
     ${If} $StageDir != ""
         SetOutPath "$INSTDIR"
         Delete "$StageDir\${PRODUCT_EXECUTABLE}"
-        Delete "$StageDir\soviff.exe"
+        Delete "$StageDir\tovvu.exe"
         RMDir "$StageDir"
         StrCpy $StageDir ""
     ${EndIf}
@@ -139,7 +139,7 @@ Section
     ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
     ${If} $0 != "$INSTDIR"
         ${If} ${FileExists} "$INSTDIR\${PRODUCT_EXECUTABLE}"
-        ${OrIf} ${FileExists} "$INSTDIR\soviff.exe"
+        ${OrIf} ${FileExists} "$INSTDIR\tovvu.exe"
         ${OrIf} ${FileExists} "$INSTDIR\uninstall.exe"
             !insertmacro Fail 17
         ${EndIf}
@@ -148,18 +148,18 @@ Section
     !insertmacro Stage 2
     ClearErrors
     System::Call 'kernel32::GetCurrentProcessId() i.r1'
-    SetOutPath "$INSTDIR\.soviff-setup-$1"
+    SetOutPath "$INSTDIR\.tovvu-setup-$1"
     ${If} ${Errors}
         !insertmacro Fail 12
     ${EndIf}
-    StrCpy $StageDir "$INSTDIR\.soviff-setup-$1"
+    StrCpy $StageDir "$INSTDIR\.tovvu-setup-$1"
     File "/oname=${PRODUCT_EXECUTABLE}" "${EXECUTABLE_PATH}"
-    File "/oname=soviff.exe" "${CLI_EXECUTABLE_PATH}"
+    File "/oname=tovvu.exe" "${CLI_EXECUTABLE_PATH}"
     ${If} ${Errors}
         !insertmacro Fail 12
     ${EndIf}
     SetOutPath "$INSTDIR"
-    !insertmacro Replace "soviff.exe"
+    !insertmacro Replace "tovvu.exe"
     !insertmacro Replace "${PRODUCT_EXECUTABLE}"
     Call ClearStage
 
@@ -199,9 +199,9 @@ Section "uninstall"
 
     !insertmacro Stage 5
     Delete "$INSTDIR\${PRODUCT_EXECUTABLE}"
-    Delete "$INSTDIR\soviff.exe"
+    Delete "$INSTDIR\tovvu.exe"
     ${If} ${FileExists} "$INSTDIR\${PRODUCT_EXECUTABLE}"
-    ${OrIf} ${FileExists} "$INSTDIR\soviff.exe"
+    ${OrIf} ${FileExists} "$INSTDIR\tovvu.exe"
         !insertmacro Fail 21
     ${EndIf}
 

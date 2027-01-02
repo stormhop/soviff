@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/workspaces"
 )
 
 func safetyRepo(t *testing.T) string {
@@ -105,7 +105,7 @@ func TestDiscardKeepsIgnoredFilesInTheWay(t *testing.T) {
 	if err := checkRestoreObstacles(root, []string{"dir/file"}); err == nil {
 		t.Fatal("A file replacing the parent directory was not detected")
 	}
-	if refs := run(t, root, "for-each-ref", "refs/soviff/discard"); refs != "" {
+	if refs := run(t, root, "for-each-ref", "refs/tovvu/discard"); refs != "" {
 		t.Fatal(refs)
 	}
 }

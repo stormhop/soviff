@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 func TestMain(m *testing.M) {
@@ -75,7 +75,7 @@ func checkClosed(t *testing.T, addr string) {
 }
 
 func TestQuickTunnelLive(t *testing.T) {
-	if os.Getenv("SOVIFF_REMOTE_LIVE_TEST") != "1" {
+	if os.Getenv("TOVVU_REMOTE_LIVE_TEST") != "1" {
 		t.Skip("requires temporary public tunnel")
 	}
 	db := database(t)

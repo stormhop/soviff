@@ -5,7 +5,7 @@ const engines = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-gitlab-card-", process.env, { fixture: "jira" });
+  const preview = await startTempPreview("tovvu-gitlab-card-", process.env, { fixture: "jira" });
   let browser;
   try {
     browser = await engines[process.env.REVIEW_BROWSER || "chromium"].launch();

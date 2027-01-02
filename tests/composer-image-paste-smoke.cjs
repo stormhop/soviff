@@ -8,7 +8,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-image-paste-");
+  const preview = await startTempPreview("tovvu-image-paste-");
   let browser;
   try {
     const repo = path.join(preview.dir, "repo");

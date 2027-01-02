@@ -1,11 +1,11 @@
 ---
 title: "macOS"
-description: "Install Soviff from the disk image or build it from source."
+description: "Install Tovvu from the disk image or build it from source."
 ---
 
-Download the `.dmg` from the [releases page](https://github.com/stormhop/soviff/releases/latest), open it and drag Soviff to **Applications**.
+Download the `.dmg` from the [releases page](https://github.com/stormhop/tovvu/releases/latest), open it and drag Tovvu to **Applications**.
 
-The rest of this page builds the app from source. Soviff is written in Go and uses the system WebKit, so the build needs Go, Node.js and Apple's command line tools.
+The rest of this page builds the app from source. Tovvu is written in Go and uses the system WebKit, so the build needs Go, Node.js and Apple's command line tools.
 
 ## Prerequisites
 
@@ -27,17 +27,17 @@ xcode-select --install
 ## Build and launch
 
 ```bash
-git clone https://github.com/stormhop/soviff
-cd soviff
+git clone https://github.com/stormhop/tovvu
+cd tovvu
 make build
 make run
 ```
 
-The app is written to `apps/desktop/build/bin/Soviff.app` and signed ad hoc for your computer. Drag it to **Applications** if you want to keep it there.
+The app is written to `apps/desktop/build/bin/Tovvu.app` and signed ad hoc for your computer. Drag it to **Applications** if you want to keep it there.
 
 ## Update your build
 
-If you built Soviff yourself, quit it, pull the latest code and build again:
+If you built Tovvu yourself, quit it, pull the latest code and build again:
 
 ```bash
 git pull

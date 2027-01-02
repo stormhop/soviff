@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
 )
 
 func (f *testTeam) eventually(what string, ok func() bool) {
@@ -93,10 +93,10 @@ func TestTeamAcceptsDecoratedResultLine(t *testing.T) {
 			d := f.call(owner, "worker-start", orchestration.Flags{"spec": "Audit"})
 			worker := d["threadId"].(string)
 			v := f.turn(worker, "Audit")
-			f.check(f.orchestration.FinishTeamWorker(t.Context(), worker, "Audit finished\n\n"+wrap("SOVIFF_RESULT "+d["dispatchId"].(string)+" succeeded")))
+			f.check(f.orchestration.FinishTeamWorker(t.Context(), worker, "Audit finished\n\n"+wrap("TOVVU_RESULT "+d["dispatchId"].(string)+" succeeded")))
 			f.finish(v)
 			answer := f.turn(owner, "Audit finished")
-			if strings.Contains(answer.prompt, "SOVIFF_RESULT") || strings.Contains(answer.prompt, "```") {
+			if strings.Contains(answer.prompt, "TOVVU_RESULT") || strings.Contains(answer.prompt, "```") {
 				t.Fatal(answer.prompt)
 			}
 			f.finish(answer)
@@ -148,7 +148,7 @@ func TestTeamKeepsReportWhenUserWritesToWorker(t *testing.T) {
 	worker := d["threadId"].(string)
 	work := f.turn(worker, "Export Markdown")
 	f.followUp(worker, "Is it done?")
-	f.say(worker, "Export is ready\nSOVIFF_RESULT "+d["dispatchId"].(string)+" succeeded")
+	f.say(worker, "Export is ready\nTOVVU_RESULT "+d["dispatchId"].(string)+" succeeded")
 	work.finish <- nil
 	reply := f.turn(worker, "Is it done?")
 	f.say(worker, "Yes, it is done")

@@ -5,7 +5,7 @@ import { providerMarkdown, visualizationPath, withoutVisualizations } from "./pr
 import { visualizationMessage } from "./visualization-frame";
 
 const marker = (value: object) => `\uE200visualize\uE202${JSON.stringify(value)}\uE201`;
-const target = (text: string) => visualizationPath(/<(soviff-visualization:[^>]*)>/.exec(text)?.[1] ?? "");
+const target = (text: string) => visualizationPath(/<(tovvu-visualization:[^>]*)>/.exec(text)?.[1] ?? "");
 
 describe("Codex visualizations", () => {
   it("turns a marker into one inline block and keeps the lines around it", () => {

@@ -44,11 +44,11 @@ export function NativeChatDictationButton({ liveTextRef, disabled, onError }: {
       held.current = { at: 0, started: false };
       if (at && started && performance.now() - at >= holdTime) void stop();
     };
-    window.addEventListener("soviff-voice-input", press);
+    window.addEventListener("tovvu-voice-input", press);
     window.addEventListener("keyup", release);
     window.addEventListener("blur", release);
     return () => {
-      window.removeEventListener("soviff-voice-input", press);
+      window.removeEventListener("tovvu-voice-input", press);
       window.removeEventListener("keyup", release);
       window.removeEventListener("blur", release);
     };

@@ -1,4 +1,4 @@
-module github.com/stormhop/soviff/apps/desktop
+module github.com/stormhop/tovvu/apps/desktop
 
 go 1.26.10
 

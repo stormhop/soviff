@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 type testAgents struct {
@@ -91,7 +91,7 @@ func TestControlGrantsAndRequestValidation(t *testing.T) {
 			}
 			req := httptest.NewRequest(method, path, strings.NewReader(body))
 			req.AddCookie(&http.Cookie{Name: sessionName, Value: key})
-			req.Header.Set("X-Soviff-Remote", "1")
+			req.Header.Set("X-Tovvu-Remote", "1")
 			req.Header.Set("Origin", origin)
 			req.Header.Set("Content-Type", "application/json")
 			res := httptest.NewRecorder()
@@ -180,7 +180,7 @@ func TestWorkspaceGrants(t *testing.T) {
 		request := func(origin string) *httptest.ResponseRecorder {
 			r := httptest.NewRequest("POST", "/v1/workspace", strings.NewReader(`{"kind":"changes","workspace":"ws"}`))
 			r.AddCookie(&http.Cookie{Name: sessionName, Value: key})
-			r.Header.Set("X-Soviff-Remote", "1")
+			r.Header.Set("X-Tovvu-Remote", "1")
 			r.Header.Set("Origin", origin)
 			r.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()

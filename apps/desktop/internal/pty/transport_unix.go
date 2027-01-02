@@ -41,7 +41,7 @@ func socketPath(state string) (string, func(), error) {
 	if len(path) < 100 {
 		return path, func() {}, nil
 	}
-	dir, err := os.MkdirTemp("/tmp", "soviff-socket-")
+	dir, err := os.MkdirTemp("/tmp", "tovvu-socket-")
 	if err != nil {
 		return "", nil, err
 	}
@@ -73,7 +73,7 @@ func dialMux(ctx context.Context, state string) (*MuxConn, error) {
 	if err != nil {
 		return nil, err
 	}
-	req := "GET /mux HTTP/1.1\r\nHost: ptyd\r\nConnection: Upgrade\r\nUpgrade: soviff-pty-mux\r\n\r\n"
+	req := "GET /mux HTTP/1.1\r\nHost: ptyd\r\nConnection: Upgrade\r\nUpgrade: tovvu-pty-mux\r\n\r\n"
 	if _, err = fmt.Fprint(conn, req); err != nil {
 		conn.Close()
 		return nil, err

@@ -80,7 +80,7 @@ func TestShellResizeEchoAndExit(t *testing.T) {
 	s.Lock()
 	defer s.Unlock()
 	b, _ := s.read(0, s.used)
-	if s.info.Code != 7 || !bytes.Contains(b, []byte("32 93")) || !bytes.Contains(b, []byte("term=Soviff")) {
+	if s.info.Code != 7 || !bytes.Contains(b, []byte("32 93")) || !bytes.Contains(b, []byte("term=Tovvu")) {
 		t.Fatal(s.info, string(b))
 	}
 }

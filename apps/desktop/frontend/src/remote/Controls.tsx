@@ -106,7 +106,7 @@ function AttachedFiles({ state }: { state: Attachments }) {
   );
 }
 
-const lastChoice = "soviff.new-chat";
+const lastChoice = "tovvu.new-chat";
 
 function remembered(): { workspace?: string; agent?: string } {
   try {
@@ -150,7 +150,7 @@ export function NewChatPage({ project, commands, offline }: Props) {
   if (!target || !agent)
     return (
       <p className="empty">
-        {msg("No available workspace or agent. Check Soviff on your computer.")}
+        {msg("No available workspace or agent. Check Tovvu on your computer.")}
       </p>
     );
   const blocked =

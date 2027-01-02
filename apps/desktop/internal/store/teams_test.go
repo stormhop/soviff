@@ -5,11 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
 )
 
 func TestUpgradeTeamsFromEarlySchema(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "soviff.db")
+	path := filepath.Join(t.TempDir(), "tovvu.db")
 	open := func() *Store {
 		t.Helper()
 		db, err := Open(path)
@@ -84,7 +84,7 @@ func TestUpgradeTeamsFromEarlySchema(t *testing.T) {
 }
 
 func TestTeamUpgradePreservesDispatchHistory(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "soviff.db")
+	path := filepath.Join(t.TempDir(), "tovvu.db")
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)

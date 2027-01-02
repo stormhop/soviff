@@ -27,7 +27,7 @@ async function fixture(repo) {
 }
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-large-diff-");
+  const preview = await startTempPreview("tovvu-large-diff-");
   const engine = process.env.REVIEW_BROWSER || "chromium";
   let browser;
   try {

@@ -9,9 +9,9 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 async function smoke() {
   const profile = await fs.mkdtemp(
-    path.join(os.tmpdir(), "soviff-menu-profile-"),
+    path.join(os.tmpdir(), "tovvu-menu-profile-"),
   );
-  const preview = await startTempPreview("soviff-menu-bounds-", {
+  const preview = await startTempPreview("tovvu-menu-bounds-", {
     ...process.env,
     HOME: profile,
     CODEX_HOME: path.join(profile, ".codex"),
@@ -111,7 +111,7 @@ async function smoke() {
           "');",
       );
     }
-    execFileSync("sqlite3", [path.join(state, "soviff.db")], {
+    execFileSync("sqlite3", [path.join(state, "tovvu.db")], {
       input:
         "PRAGMA trusted_schema=ON; BEGIN;" + inserts.join("\n") + "COMMIT;",
     });

@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/stormhop/soviff/apps/desktop/internal/pty"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/pty"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func TestAllowedTerminalWSOrigin(t *testing.T) {
@@ -45,7 +45,7 @@ func TestAllowedTerminalWSOrigin(t *testing.T) {
 }
 
 func TestTerminalWSAuthAndRoundTrip(t *testing.T) {
-	state, err := os.MkdirTemp(testcli.ShortTempDir(), "soviff-ws-test-")
+	state, err := os.MkdirTemp(testcli.ShortTempDir(), "tovvu-ws-test-")
 	if err != nil {
 		t.Fatal(err)
 	}

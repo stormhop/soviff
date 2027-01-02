@@ -18,11 +18,11 @@ A space uses one Jira account. Connect another site, or another user on the same
 
 ![Jira board with five issues](../../../../../assets/screenshots/jira-board.png)
 
-Open **Jira** in the sidebar. On **Board**, choose a board at the top. On **List**, choose a project or all projects. Soviff remembers both choices separately. Without a board, issues are grouped by status. Filter by assignee, status or blocked issues, or search with JQL by typing `jql:` first. Save filters you use often. Your Jira favourites are there too.
+Open **Jira** in the sidebar. On **Board**, choose a board at the top. On **List**, choose a project or all projects. Tovvu remembers both choices separately. Without a board, issues are grouped by status. Filter by assignee, status or blocked issues, or search with JQL by typing `jql:` first. Save filters you use often. Your Jira favourites are there too.
 
 In **List**, subtasks sit under their parent issue. Use the arrow beside the key to show or hide them. Without a search or filter, an expanded issue shows all of its subtasks, including those assigned to other people.
 
-Drag a card to change its status. Soviff follows your workflow and asks for required fields. On boards with ranking you can also change the order.
+Drag a card to change its status. Tovvu follows your workflow and asks for required fields. On boards with ranking you can also change the order.
 
 Cards show the summary first. The issue type and key are at the bottom, next to the priority, estimate and assignee. Hover a card or focus it with the keyboard to start a chat or log time.
 

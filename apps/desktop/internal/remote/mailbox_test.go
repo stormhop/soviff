@@ -153,8 +153,8 @@ func TestMailboxDelivery(t *testing.T) {
 
 func TestPersistentDeviceAndAddress(t *testing.T) {
 	relay := startRelay(t)
-	t.Setenv("SOVIFF_REMOTE_RELAYS", relay.url)
-	t.Setenv("SOVIFF_REMOTE_CLIENT_ORIGIN", "https://client.example")
+	t.Setenv("TOVVU_REMOTE_RELAYS", relay.url)
+	t.Setenv("TOVVU_REMOTE_CLIENT_ORIGIN", "https://client.example")
 	db := database(t)
 	vault := &deviceFixture{}
 	source := Source{State: filepath.Join(t.TempDir(), "remote.json")}
@@ -183,7 +183,7 @@ func TestPersistentDeviceAndAddress(t *testing.T) {
 	}
 	m.start()
 	s, err := m.command(t.Context(), "issue", "a")
-	if err != nil || !strings.HasPrefix(s.Invite.Link, "https://client.example/#v4.") {
+	if err != nil || !strings.HasPrefix(s.Invite.Link, "https://client.example/#v5.") {
 		t.Fatal(s.Invite, err)
 	}
 	waitState(t, m, "ready", 2*time.Second)

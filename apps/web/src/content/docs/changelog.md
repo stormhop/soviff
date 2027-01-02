@@ -1,11 +1,11 @@
 ---
 title: Changelog
-description: Notable changes in Soviff.
+description: Tovvu release notes, including earlier Soviff releases.
 ---
 
 ## 0.1.6
 
-[Download it](/download/) or update in Settings → Updates. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
+[Download Soviff 0.1.6](https://github.com/stormhop/tovvu/releases/tag/v0.1.6). The full list is in [`CHANGELOG.md`](https://github.com/stormhop/tovvu/blob/main/CHANGELOG.md).
 
 ### New
 
@@ -24,7 +24,7 @@ description: Notable changes in Soviff.
 
 ## 0.1.5
 
-[Download it](/download/) or update in Settings → General. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
+[Download Soviff 0.1.5](https://github.com/stormhop/tovvu/releases/tag/v0.1.5). The full list is in [`CHANGELOG.md`](https://github.com/stormhop/tovvu/blob/main/CHANGELOG.md).
 
 ### New
 
@@ -39,7 +39,7 @@ description: Notable changes in Soviff.
 
 ## 0.1.4
 
-[Download it](/download/) or update in Settings → General. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
+[Download Soviff 0.1.4](https://github.com/stormhop/tovvu/releases/tag/v0.1.4). The full list is in [`CHANGELOG.md`](https://github.com/stormhop/tovvu/blob/main/CHANGELOG.md).
 
 ### New
 
@@ -73,7 +73,7 @@ description: Notable changes in Soviff.
 
 ## 0.1.3
 
-[Download it](/download/) or update in Settings → General. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
+[Download Soviff 0.1.3](https://github.com/stormhop/tovvu/releases/tag/v0.1.3). The full list is in [`CHANGELOG.md`](https://github.com/stormhop/tovvu/blob/main/CHANGELOG.md).
 
 ### New
 
@@ -102,7 +102,7 @@ description: Notable changes in Soviff.
 
 ## 0.1.2
 
-[Download it](/download/) or update in Settings → General. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
+[Download Soviff 0.1.2](https://github.com/stormhop/tovvu/releases/tag/v0.1.2). The full list is in [`CHANGELOG.md`](https://github.com/stormhop/tovvu/blob/main/CHANGELOG.md).
 
 ### Fixed
 
@@ -113,7 +113,7 @@ description: Notable changes in Soviff.
 
 ## 0.1.1
 
-[Download it](/download/) or update in Settings → General. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
+[Download Soviff 0.1.1](https://github.com/stormhop/tovvu/releases/tag/v0.1.1). The full list is in [`CHANGELOG.md`](https://github.com/stormhop/tovvu/blob/main/CHANGELOG.md).
 
 ### New
 
@@ -142,7 +142,7 @@ description: Notable changes in Soviff.
 
 ## 0.1.0
 
-The first public beta. [Download it](/download/) for macOS or Windows. Full detailed commit history lives in `CHANGELOG.md` in the [GitHub repository](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
+The first public beta. [Download Soviff 0.1.0](https://github.com/stormhop/tovvu/releases/tag/v0.1.0) for macOS or Windows. Full detailed commit history lives in `CHANGELOG.md` in the [GitHub repository](https://github.com/stormhop/tovvu/blob/main/CHANGELOG.md).
 
 ### Highlights
 

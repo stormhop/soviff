@@ -15,7 +15,7 @@ The branch menu switches between all changes, uncommitted changes and a single c
 
 Stage a file, a folder or [a single hunk](/docs/guides/git-and-review/diffs/), write a message and press `⌘⏎`. **Generate with AI** writes the message from the staged changes. Give it your own instructions under **Commit message recipe** in **Settings → Git**.
 
-Save a message as a template for the project, the space or everywhere, then pick it from the bookmark button or type `/` in the message field. `{{branch-tail}}` inserts the part of the branch name after the last slash: on `18.0.x/APP-123`, `feat: [{{branch-tail}}] ` becomes `feat: [APP-123] `. If you save a message that already has this value in square brackets, Soviff replaces it with the variable.
+Save a message as a template for the project, the space or everywhere, then pick it from the bookmark button or type `/` in the message field. `{{branch-tail}}` inserts the part of the branch name after the last slash: on `18.0.x/APP-123`, `feat: [{{branch-tail}}] ` becomes `feat: [APP-123] `. If you save a message that already has this value in square brackets, Tovvu replaces it with the variable.
 
 The menu next to the button has **Commit & Push**, **Commit & Sync** and **Amend**.
 
@@ -23,9 +23,9 @@ The menu next to the button has **Commit & Push**, **Commit & Sync** and **Amend
 
 ## Sync with the remote
 
-Fetch, pull, push and rebase are in the panel and its menu. If a branch has no upstream but the remote has one with the same name, Soviff offers to link them.
+Fetch, pull, push and rebase are in the panel and its menu. If a branch has no upstream but the remote has one with the same name, Tovvu offers to link them.
 
-| Git says | Soviff offers |
+| Git says | Tovvu offers |
 | --- | --- |
 | The push was rejected | **Pull**, **Sync**, **Fetch** or **Force push with lease** |
 | No name or email is set | A form to set them |

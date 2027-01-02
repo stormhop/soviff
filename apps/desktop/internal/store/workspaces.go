@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/workspaces"
 )
 
 type catalogReader interface {
@@ -595,7 +595,7 @@ func (s *Store) MigrateWorkspaceSetup() error {
 		if err != nil || n == 0 {
 			return nil, err
 		}
-		_, err = tx.Exec("UPDATE projects SET data=json_set(data,'$.branchPrefix','soviff/') WHERE json_type(data,'$.branchPrefix') IS NULL")
+		_, err = tx.Exec("UPDATE projects SET data=json_set(data,'$.branchPrefix','tovvu/') WHERE json_type(data,'$.branchPrefix') IS NULL")
 		return nil, err
 	})
 	return err

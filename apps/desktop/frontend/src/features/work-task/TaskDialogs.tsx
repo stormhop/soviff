@@ -207,7 +207,7 @@ function DeleteTask({ task, finish = false }: { task: Project; finish?: boolean 
         </label>
         <label className="task-option" data-disabled={!existing.length || undefined}>
           <Radio name="task-delete" checked={all} disabled={busy || !existing.length} onChange={() => setAll(true)} />
-          <span><b>{msg("Task and worktrees")}</b><small>{msg("Folders are removed from disk. Projects stay in Soviff.")}</small></span>
+          <span><b>{msg("Task and worktrees")}</b><small>{msg("Folders are removed from disk. Projects stay in Tovvu.")}</small></span>
         </label>
       </div>
       {all && (
@@ -324,7 +324,7 @@ function DeleteWorktree({ workspace }: { workspace: Workspace }) {
   return (
     <TaskDialogFrame
       title={msg("Delete the {{name}} worktree?", { name: project?.displayName ?? workspace.displayName })}
-      description={msg("The folder is removed from disk. The project stays in Soviff.")}
+      description={msg("The folder is removed from disk. The project stays in Tovvu.")}
       busy={busy}
       error={error || (plan.error ? taskError(plan.error) : "")}
       onSubmit={() => void submit()}

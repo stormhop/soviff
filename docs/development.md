@@ -13,8 +13,8 @@
 **Dev mode** with Vite hot reload and background Go rebuilds:
 
 ```bash
-git clone https://github.com/stormhop/soviff
-cd soviff/apps/desktop/frontend && npm ci && cd ../../..
+git clone https://github.com/stormhop/tovvu
+cd tovvu/apps/desktop/frontend && npm ci && cd ../../..
 make dev
 ```
 
@@ -27,9 +27,9 @@ make build
 make run
 ```
 
-The app is written to `apps/desktop/build/bin/Soviff.app`.
+The app is written to `apps/desktop/build/bin/Tovvu.app`.
 
-The Command Line Tools build includes `icon.icns`. With Xcode 26 or later selected, the build also compiles the layered macOS icon into `Assets.car`. Release builds require both. After changing `apps/desktop/packaging/icon.svg`, run `make web-install` once for the image tools and `make macos-icon` to regenerate the owl layer and the legacy icon.
+The Command Line Tools build includes `icon.icns`. With Xcode 26 or later selected, the build also compiles the layered macOS icon into `Assets.car`. Release builds require both. Run `make web-install` once for the image tools. After changing the SVG sources in `apps/desktop/packaging`, run `make brand-assets`, `make macos-icon`, `make windows-icon` and `make remote-icons` in order. The macOS export adds transparent padding to the legacy icon. Icon Composer uses a separate ibex layer.
 
 | During development                              | Command                                                    |
 |-------------------------------------------------|------------------------------------------------------------|
@@ -40,37 +40,37 @@ The Command Line Tools build includes `icon.icns`. With Xcode 26 or later select
 
 ## Experimental remote access
 
-Release builds download the connector on the first start, about 10 MB. It is a small program in `apps/connector` built on the pinned [cloudflared](https://github.com/cloudflare/cloudflared) module. Each release carries `soviff-connector-<version>-<os>-<arch>.gz` with a minisign signature made by the update key. Soviff checks the signature and the asset name in its trusted comment, unpacks the file into `connector` in the data directory and removes older copies. A release with the same `connectorVersion` reuses the installed file.
+Release builds download the connector on the first start, about 10 MB. It is a small program in `apps/connector` built on the pinned [cloudflared](https://github.com/cloudflare/cloudflared) module. Each release carries `tovvu-connector-<version>-<os>-<arch>.gz` with a minisign signature made by the update key. Tovvu checks the signature and the asset name in its trusted comment, unpacks the file into `connector` in the data directory and removes older copies. A release with the same `connectorVersion` reuses the installed file.
 
-Development builds never download it. Run `make connector` once to build it into `apps/desktop/build/connector`. Without it Soviff falls back to `soviff-connector` or `cloudflared` on PATH. Raise `connectorVersion` in `internal/remote/install.go` with every change to `apps/connector` or its dependencies. Run its tests with `cd apps/connector && GOWORK=off go test -race ./...`.
+Development builds never download it. Run `make connector` once to build it into `apps/desktop/build/connector`. Without it Tovvu falls back to `tovvu-connector` or `cloudflared` on PATH. Raise `connectorVersion` in `internal/remote/install.go` with every change to `apps/connector` or its dependencies. Run its tests with `cd apps/connector && GOWORK=off go test -race ./...`.
 
 Host names are resolved by the system. Go sends the remaining SRV and TXT lookups straight to the server in `/etc/resolv.conf`, which is often unreachable behind a VPN. The connector sends them over TCP and UDP and, after 300 ms, also to 1.1.1.1 and 8.8.8.8, and takes the first valid answer. Those queries only contain Cloudflare host names.
 
-Start Soviff normally. Open Settings → Remote access and choose **Start Cloudflare tunnel**. No Remote port opens until you start sharing. Soviff starts a dedicated loopback listener and a temporary [Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) over HTTP/2. Keep the computer awake and Soviff running. Use this experimental mode with test projects. The provider can replace the web client if it also serves its files.
+Start Tovvu normally. Open Settings → Remote access and choose **Start Cloudflare tunnel**. No Remote port opens until you start sharing. Tovvu starts a dedicated loopback listener and a temporary [Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) over HTTP/2. Keep the computer awake and Tovvu running. Use this experimental mode with test projects. The provider can replace the web client if it also serves its files.
 
-The tunnel starts with Soviff while remote access is on and restarts itself after a failure. Starting usually takes 10 to 20 seconds after the download. Soviff waits until the tunnel is registered, then checks the temporary HTTPS address against a random value from the current listener and refuses redirects. Before an address is issued a failed connector is retried twice. Later failures are retried with a growing pause, or after 20 minutes when Cloudflare limits new addresses. Turning access off closes the listener and sockets but keeps paired devices. A separate supervisor monitors the parent pipe so that the managed process also exits if the desktop dies. Existing cloudflared services are left alone.
+The tunnel starts with Tovvu while remote access is on and restarts itself after a failure. Starting usually takes 10 to 20 seconds after the download. Tovvu waits until the tunnel is registered, then checks the temporary HTTPS address against a random value from the current listener and refuses redirects. Before an address is issued a failed connector is retried twice. Later failures are retried with a growing pause, or after 20 minutes when Cloudflare limits new addresses. Turning access off closes the listener and sockets but keeps paired devices. A separate supervisor monitors the parent pipe so that the managed process also exits if the desktop dies. Existing cloudflared services are left alone.
 
 Choose **Entire app** or one project. The app grant includes current and future visible projects, multi-repository tasks and chats without a project. Devices paired to one project keep that restriction.
 
-Choose **Show QR code**. It points to the phone client at `https://soviff.relayclient.dev`, so it does not wait for the tunnel. The code works once and expires in ten minutes. Once the phone shows six digits, the desktop has three minutes to approve the matching code and the phone another minute to finish. Reject unexpected requests. A device stays connected until it is revoked or unused for 30 days. Soviff remembers up to eight devices.
+Choose **Show QR code**. It points to the phone client at `https://tovvu.relayclient.dev`, so it does not wait for the tunnel. The code works once and expires in ten minutes. Once the phone shows six digits, the desktop has three minutes to approve the matching code and the phone another minute to finish. Reject unexpected requests. A device stays connected until it is revoked or unused for 30 days. Tovvu remembers up to eight devices.
 
-On an iPhone the browser and the Home Screen app have separate storage. The client therefore asks to add Soviff to the Home Screen before the code is used, and the installed app scans the same code. Other phones pair first and offer installation afterwards.
+On an iPhone the browser and the Home Screen app have separate storage. The client therefore asks to add Tovvu to the Home Screen before the code is used, and the installed app scans the same code. Other phones pair first and offer installation afterwards.
 
 If the phone reports an incomplete link, choose **Copy pairing link** on the desktop while the code is visible. Paste the entire link into the field on the phone or open it directly in Safari or Chrome. Treat it as a secret. The field only accepts links for that client origin. Refreshing a tab while a code is visible resumes approval when session storage is available. If a browser already claimed the invitation, deny the request before issuing a new code.
 
 ### Encrypted transport and client trust
 
-The QR fragment contains `v4.` followed by a random 256-bit secret in base64url. If the tunnel is already ready, a second field carries its address. The browser removes the fragment and exchanges authenticated messages with the desktop. Pairing rotates the secret on claim and again after approval. For 45 seconds the desktop can return the same response to a fresh authenticated retry for the same pairing step and browser attempt. Keep the QR private. The browser imports the secret as a non-extractable key in IndexedDB. The desktop keeps device secrets in the system secret store.
+The QR fragment contains `v5.` followed by a random 256-bit secret in base64url. If the tunnel is already ready, a second field carries its address. The browser removes the fragment and exchanges authenticated messages with the desktop. Pairing rotates the secret on claim and again after approval. For 45 seconds the desktop can return the same response to a fresh authenticated retry for the same pairing step and browser attempt. Keep the QR private. The browser imports the secret as a non-extractable key in IndexedDB. The desktop keeps device secrets in the system secret store.
 
 Application messages use Web Crypto and Go crypto with HKDF-SHA-256 and AES-256-GCM. Each request or stream uses a fresh 32-byte random salt. Key derivation includes the outer endpoint and does not depend on the tunnel address. Request, response and terminal input nonces use separate counter ranges. The desktop checks the authenticated boot identifier, time window and salt reuse. The proxy sees transport metadata, including endpoints, a session key fingerprint, sizes, timing and IP addresses. The protocol is experimental, has no independent audit and does not provide forward secrecy against a later compromise of a device secret.
 
 ### Finding the computer
 
-A Quick Tunnel gets a new address on every start. For each device and open invitation Soviff leaves an encrypted note with the current address on the public Nostr relays listed in `internal/remote/relays.json`. The note is an addressable event of kind 31893. The signing key, mailbox name and AES-256-GCM key are derived from the device secret, so relays see only ciphertext, timing and IP addresses. Notes are replaced when the address changes, refreshed every 12 hours and expire after a week. The phone tries its last address, then reads the newest note. A reply only counts if the desktop can decrypt the request. `SOVIFF_REMOTE_RELAYS` replaces the list for tests.
+A Quick Tunnel gets a new address on every start. For each device and open invitation Tovvu leaves an encrypted note with the current address on the public Nostr relays listed in `internal/remote/relays.json`. The note is an addressable event of kind 31893. The signing key, mailbox name and AES-256-GCM key are derived from the device secret, so relays see only ciphertext, timing and IP addresses. Notes are replaced when the address changes, refreshed every 12 hours and expire after a week. The phone tries its last address, then reads the newest note. A reply only counts if the desktop can decrypt the request. `TOVVU_REMOTE_RELAYS` replaces the list for tests.
 
 The public listener accepts encrypted requests at `/v2/box` and `/v2/action`, plus encrypted sockets at `/v2/stream`. The time and boot handshake at `/v2/hello` and readiness probe at `/v1/health` are public. The other v1 paths below describe the inner protocol. Direct requests to those paths are blocked. The client stores its temporary key in session storage. The listener limits pairing submissions to 12 per minute, requests to 600 per minute, sessions to eight and active sockets to four per session.
 
-**Phone client.** `make remote-site OUT=../soviff-remote` builds the client into a checkout of [soviff-remote](https://github.com/stormhop/soviff-remote), which GitHub Pages serves at `soviff.relayclient.dev`. The script adds a strict content security policy for tunnel addresses and relays and a service worker that keeps the client available offline and applies a new version on the next launch. Review, commit and push the result to publish it. Publish the client before a desktop release that changes the protocol version in `secure.go` and `secure.js`. Whoever controls that address can change the client, so use it for nothing else. Set `SOVIFF_REMOTE_CLIENT_ORIGIN` to another HTTPS origin to test a different client, or to `tunnel` to serve the client through the tunnel itself. In that mode the proxy could replace the code and the address is lost on restart.
+**Phone client.** `make remote-site OUT=../tovvu-remote` builds the client into a checkout of [tovvu-remote](https://github.com/stormhop/tovvu-remote), which GitHub Pages serves at `tovvu.relayclient.dev`. The script adds a strict content security policy for tunnel addresses and relays and a service worker that keeps the client available offline and applies a new version on the next launch. Review, commit and push the result to publish it. Publish the client before a desktop release that changes the protocol version in `secure.go` and `secure.js`. Whoever controls that address can change the client, so use it for nothing else. Set `TOVVU_REMOTE_CLIENT_ORIGIN` to another HTTPS origin to test a different client, or to `tunnel` to serve the client through the tunnel itself. In that mode the proxy could replace the code and the address is lost on restart.
 
 ### Stable address and devices
 
@@ -79,15 +79,15 @@ Use an operator-managed [named Cloudflare Tunnel](https://developers.cloudflare.
 An example for an already built macOS development bundle follows. Replace both example domains and configure the proxy to forward the relay hostname to `http://127.0.0.1:17864`. The independent client hostname must serve the static files described above.
 
 ```sh
-SOVIFF_REMOTE_ORIGIN=https://relay.example.org \
-SOVIFF_REMOTE_CLIENT_ORIGIN=https://client.example.net \
-SOVIFF_REMOTE_PORT=17864 \
-"apps/desktop/build/bin/Soviff Dev.app/Contents/MacOS/soviff-desktop" --remote
+TOVVU_REMOTE_ORIGIN=https://relay.example.org \
+TOVVU_REMOTE_CLIENT_ORIGIN=https://client.example.net \
+TOVVU_REMOTE_PORT=17864 \
+"apps/desktop/build/bin/Tovvu Dev.app/Contents/MacOS/tovvu-desktop" --remote
 ```
 
 With a fixed port and manual HTTPS origin, paired devices are also kept after a restart. Launching with `--remote` alone starts a local listener without a public endpoint.
 
-Run `make smoke SPEC=remote-typing` for typing during a reply with a simulated on-screen keyboard, model choice and drafts. Run `make smoke SPEC=remote-pwa` for the offline shell, automatic update and iPhone install steps. Run `make smoke SPEC=remote-app` for the whole-app flow, link recovery, cross-project navigation, task worktrees, new projects and chats without a project. Run `make smoke SPEC=remote-pairing` for one project with the root development dependencies installed in an isolated preview. The fixture uses a temporary local TLS endpoint. Pass `BROWSER=webkit` to exercise WebKit. Only set `SOVIFF_REMOTE_LIVE_TEST=1` for an intentional public test with an isolated sample project. It enables the live variant of the pairing smoke and the `TestQuickTunnelLive` Go test.
+Run `make smoke SPEC=remote-typing` for typing during a reply with a simulated on-screen keyboard, model choice and drafts. Run `make smoke SPEC=remote-pwa` for the offline shell, automatic update and iPhone install steps. Run `make smoke SPEC=remote-app` for the whole-app flow, link recovery, cross-project navigation, task worktrees, new projects and chats without a project. Run `make smoke SPEC=remote-pairing` for one project with the root development dependencies installed in an isolated preview. The fixture uses a temporary local TLS endpoint. Pass `BROWSER=webkit` to exercise WebKit. Only set `TOVVU_REMOTE_LIVE_TEST=1` for an intentional public test with an isolated sample project. It enables the live variant of the pairing smoke and the `TestQuickTunnelLive` Go test.
 
 The release workflow builds the connector for macOS and Windows on both architectures with `scripts/build-connectors.sh` and publishes the cloudflared license next to it.
 
@@ -95,7 +95,7 @@ The v1 read contract accepts a project ID and thread ID as `project` and `thread
 
 For a paired browser, import `subscribeChat` from `/stream.js` and pass the project ID, thread ID, synchronous state callback and optional connection status callback. Call the returned function to unsubscribe. After pairing, the React reader loads its directory from `GET /v1/chats`. App mode shows activity, projects, tasks and all chats. The overview lists pending requests and running agents before recent chats. It groups chats by workspace and shows live replies, Markdown, code and expandable tool results. The reader disables raw HTML, active links and external images. A read grant includes project and chat names, message text and tool output. Sensitive data may appear in that text. The same TLS trust requirements apply to the reader. Use synthetic data for public tunnel tests.
 
-The client reads `GET /v1/chat/snapshot` over HTTPS with the `X-Soviff-Remote: 1` header. The snapshot contains the latest 100 entries (user and assistant messages and tool placeholders), thread status, pending approval IDs and kinds, a session marker and the last sequence number for that thread. It excludes tool output and approval commands. The client then opens `/v1/chat/stream` over WSS with the same project and thread and the last applied sequence as `since`. The server subscribes before replay. A bounded queue signals database changes. Batches carry a base cursor and the new sequence. Gaps between global sequence numbers are normal.
+The client reads `GET /v1/chat/snapshot` over HTTPS with the `X-Tovvu-Remote: 1` header. The snapshot contains the latest 100 entries (user and assistant messages and tool placeholders), thread status, pending approval IDs and kinds, a session marker and the last sequence number for that thread. It excludes tool output and approval commands. The client then opens `/v1/chat/stream` over WSS with the same project and thread and the last applied sequence as `since`. The server subscribes before replay. A bounded queue signals database changes. Batches carry a base cursor and the new sequence. Gaps between global sequence numbers are normal.
 
 The reader uses `GET /v1/chat/history` with `project`, `thread` and the oldest item ID as `before` to prepend up to 100 older entries. It retrieves tool output as plain text with `GET /v1/chat/output` and an `item` ID in the same scope. The server verifies project ownership for both requests. The list names each action: a command, file path, search query or tool, cut to 300 characters, plus changed files with line counts and agent errors. Working directories, tool input and unfiltered tool objects are excluded.
 
@@ -111,7 +111,7 @@ With agent control, a new chat takes a workspace, agent, model, reasoning effort
 
 The remote handler checks origin, session, project ownership and the matching workspace, agent, mode and turn. The browser sends a fresh command ID with each confirmed action to `POST /v1/commands`. Concurrent or repeated submissions with that ID share a receipt. Reusing the ID for different parameters is rejected. Each session holds up to 1,024 receipts in memory. Restarting or revoking a session discards them. For a pending command the browser stores the outstanding ID in session storage. On an uncertain response it queries `GET /v1/commands?id=...` without resending the command. Verify the chat before dismissing an unknown result. A reply already recorded by the desktop takes precedence.
 
-Run `make smoke SPEC=remote-control` for the isolated Codex, Claude Code and Antigravity fixtures. Add `BROWSER=webkit` for the Russian dark theme. The default uses local HTTPS. Setting `SOVIFF_REMOTE_LIVE_TEST=1` explicitly starts a public Quick Tunnel for the temporary fixture.
+Run `make smoke SPEC=remote-control` for the isolated Codex, Claude Code and Antigravity fixtures. Add `BROWSER=webkit` for the Russian dark theme. The default uses local HTTPS. Setting `TOVVU_REMOTE_LIVE_TEST=1` explicitly starts a public Quick Tunnel for the temporary fixture.
 
 ### Mobile files and Git
 
@@ -178,9 +178,9 @@ From the repository root in PowerShell, with Go and Node.js installed, run the f
 ./scripts/windows.ps1 -Action test
 ```
 
-The build produces `soviff-desktop.exe` and `soviff.exe` under `apps/desktop/build/windows-amd64` or `apps/desktop/build/windows-arm64`. Keep both files together. Use `-Action dev` for Vite, `-Action types` to regenerate frontend types or `-Action installer -Version 0.1.0-test` for NSIS and the portable ZIP. The installer action requires `makensis` on PATH. Set `SOVIFF_SYSTEM_FRAME=1` before launch to force a standard Windows title bar.
+The build produces `tovvu-desktop.exe` and `tovvu.exe` under `apps/desktop/build/windows-amd64` or `apps/desktop/build/windows-arm64`. Keep both files together. Use `-Action dev` for Vite, `-Action types` to regenerate frontend types or `-Action installer -Version 0.1.0-test` for NSIS and the portable ZIP. The installer action requires `makensis` on PATH. Set `TOVVU_SYSTEM_FRAME=1` before launch to force a standard Windows title bar.
 
-Install test dependencies with `npm ci --workspaces=false` and `npx playwright install chromium`. Run `node tests/windows-platform-smoke.cjs` for the browser checks. Run `node tests/windows-native-smoke.cjs apps/desktop/build/windows-amd64/soviff-desktop.exe` on a disposable interactive Windows desktop, substituting the ARM64 folder when appropriate. The native test launches a separate WebView2 profile and uses a local test agent.
+Install test dependencies with `npm ci --workspaces=false` and `npx playwright install chromium`. Run `node tests/windows-platform-smoke.cjs` for the browser checks. Run `node tests/windows-native-smoke.cjs apps/desktop/build/windows-amd64/tovvu-desktop.exe` on a disposable interactive Windows desktop, substituting the ARM64 folder when appropriate. The native test launches a separate WebView2 profile and uses a local test agent.
 
 ## Performance checks
 
@@ -201,18 +201,18 @@ The startup measurements use fresh browser contexts and an already running previ
 ```text
 apps/desktop/
   main.go                 Window, native menus, dialogs and notifications
-  cmd/soviff/             The soviff CLI that agents use for orchestration
+  cmd/tovvu/             The tovvu CLI that agents use for orchestration
   cmd/preview/            The same API over HTTP, for the browser and smoke tests
   cmd/fakeagent/          A scripted agent for tests
   internal/api/           HTTP API, events, Git operations, chat harness and workspaces
   internal/provider/      Codex, Claude Code and Antigravity adapters
   internal/orchestration/ Coordinator, tasks, workers and mailbox
   internal/store/         SQLite storage and the event bus
-  frontend/src/           React 19, TypeScript and Tailwind v4
+  frontend/src/           React 19, TypeScript and Tailwind v5
 tests/                    Browser smoke tests
 ```
 
-App data lives in `~/Library/Application Support/Soviff/`.
+App data lives in `~/Library/Application Support/Tovvu/`.
 
 ## Release artwork
 

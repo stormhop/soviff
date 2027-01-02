@@ -48,17 +48,17 @@ try {
   New-Item -ItemType Directory -Force $out | Out-Null
   $flags = @('build','-trimpath')
   if ($Action -ne 'dev') { $flags += @('-tags','production') }
-  $module = 'github.com/stormhop/soviff/apps/desktop/internal/api'
-  Invoke-Checked go ($flags + @('-ldflags',"-s -w -H=windowsgui -X $module.appVersion=$Version",'-o',"$out/soviff-desktop.exe",'.'))
-  Invoke-Checked go ($flags + @('-ldflags',"-s -w -X main.cliVersion=$Version",'-o',"$out/soviff.exe",'./cmd/soviff'))
+  $module = 'github.com/stormhop/tovvu/apps/desktop/internal/api'
+  Invoke-Checked go ($flags + @('-ldflags',"-s -w -H=windowsgui -X $module.appVersion=$Version",'-o',"$out/tovvu-desktop.exe",'.'))
+  Invoke-Checked go ($flags + @('-ldflags',"-s -w -X main.cliVersion=$Version",'-o',"$out/tovvu.exe",'./cmd/tovvu'))
   if ($Action -eq 'test') {
     Invoke-Checked go @('vet','./...')
     Invoke-Checked go @('test','./...')
   }
   if ($Action -eq 'installer') {
     if ($Version -notmatch '^\d+\.\d+\.\d+([+-].+)?$') { throw 'Specify a numeric release version.' }
-    Invoke-Checked makensis @("/DPRODUCT_VERSION=$Version","/DARCH=$Architecture","/DEXECUTABLE_PATH=$out\soviff-desktop.exe","/DCLI_EXECUTABLE_PATH=$out\soviff.exe","/DOUT_FILE=$out\soviff-installer.exe",'packaging\windows\installer\project.nsi')
-    Compress-Archive -Path "$out\soviff-desktop.exe", "$out\soviff.exe" -DestinationPath "$out\soviff-portable.zip" -Force
+    Invoke-Checked makensis @("/DPRODUCT_VERSION=$Version","/DARCH=$Architecture","/DEXECUTABLE_PATH=$out\tovvu-desktop.exe","/DCLI_EXECUTABLE_PATH=$out\tovvu.exe","/DOUT_FILE=$out\tovvu-installer.exe",'packaging\windows\installer\project.nsi')
+    Compress-Archive -Path "$out\tovvu-desktop.exe", "$out\tovvu.exe" -DestinationPath "$out\tovvu-portable.zip" -Force
   }
   if ($Action -eq 'dev') {
     $url = "http://127.0.0.1:$Port"
@@ -74,9 +74,9 @@ try {
       }
       if (-not $ready) { throw 'Vite did not become ready.' }
       $env:FRONTEND_DEVSERVER_URL = $url
-      $app = Start-Process "$out\soviff-desktop.exe" -PassThru
+      $app = Start-Process "$out\tovvu-desktop.exe" -PassThru
       $app.WaitForExit()
-      if ($app.ExitCode -ne 0) { throw "Soviff exited with $($app.ExitCode)" }
+      if ($app.ExitCode -ne 0) { throw "Tovvu exited with $($app.ExitCode)" }
     } finally { if (-not $vite.HasExited) { $vite.Kill() } }
   }
 } finally {

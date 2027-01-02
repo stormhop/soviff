@@ -12,7 +12,7 @@ import (
 
 const (
 	chatScratchDirName = "chat-scratch"
-	chatScratchEnvVar  = "SOVIFF_CHAT_SCRATCH_DIR"
+	chatScratchEnvVar  = "TOVVU_CHAT_SCRATCH_DIR"
 )
 
 var chatScratchFolderPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)

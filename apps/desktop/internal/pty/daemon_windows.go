@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/localipc"
+	"github.com/stormhop/tovvu/apps/desktop/internal/localipc"
 	"golang.org/x/sys/windows"
 )
 
@@ -24,12 +24,12 @@ func (d *daemon) replace(w http.ResponseWriter, r *http.Request) {
 		active := !session.info.Exited
 		session.Unlock()
 		if active {
-			http.Error(w, "Close running terminals before updating Soviff", http.StatusConflict)
+			http.Error(w, "Close running terminals before updating Tovvu", http.StatusConflict)
 			return
 		}
 	}
 	d.draining = true
-	w.Header().Set("Soviff-Handover", "1")
+	w.Header().Set("Tovvu-Handover", "1")
 	_, _ = fmt.Fprint(w, "ok")
 	go func() { time.Sleep(100 * time.Millisecond); d.shutdown() }()
 }

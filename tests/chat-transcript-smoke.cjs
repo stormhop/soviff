@@ -7,7 +7,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { post } = require("./lib/workspace-smoke.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-chat-transcript-");
+  const preview = await startTempPreview("tovvu-chat-transcript-");
   const { dir, state, url } = preview;
   const repo = path.join(dir, "project");
   const binary = path.join(dir, "fakeagent");
@@ -46,7 +46,7 @@ async function smoke() {
         }
       }
       sql.push("COMMIT;");
-      execFileSync("sqlite3", [path.join(state, "soviff.db")], { input: sql.join("\n") });
+      execFileSync("sqlite3", [path.join(state, "tovvu.db")], { input: sql.join("\n") });
       await page.goto("about:blank");
       await page.goto(url + "/#screen=workspaces&ws=" + workspace.id + "&tab=chat:" + thread.id);
       await composer.waitFor();
@@ -352,7 +352,7 @@ async function smoke() {
       const set = Storage.prototype.setItem;
       window.focusWrites = 0;
       Storage.prototype.setItem = function (key, value) {
-        if (key === "soviff.focusedTabId" || key === "soviff.focusedWorkspaceId") window.focusWrites++;
+        if (key === "tovvu.focusedTabId" || key === "tovvu.focusedWorkspaceId") window.focusWrites++;
         return set.call(this, key, value);
       };
       window.restoreStorage = () => { Storage.prototype.setItem = set; };

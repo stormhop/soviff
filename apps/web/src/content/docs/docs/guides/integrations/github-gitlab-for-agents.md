@@ -7,7 +7,7 @@ In **Settings → Skills** find **GitHub for agents** or **GitLab for agents** a
 
 > Read the review comments on !31, fix them and tell me what is left.
 
-Agents use the account of the project, or your `gh` or `glab` sign-in when no token is connected. Soviff makes the requests itself, so an agent never sees the token.
+Agents use the account of the project, or your `gh` or `glab` sign-in when no token is connected. Tovvu makes the requests itself, so an agent never sees the token.
 
 They can always read issues, pull requests and merge requests, diffs, checks and logs of failed jobs. By default they look in the repository of the chat, and can read any other repository the account can see.
 
@@ -19,4 +19,4 @@ They can always read issues, pull requests and merge requests, diffs, checks and
 Issues, comments and logs are written by other people. Do not let an agent with write access act on text from someone you do not trust.
 :::
 
-The skills use [`soviff github` and `soviff gitlab`](/docs/reference/cli/#github-and-gitlab), which work only inside a Soviff chat.
+The skills use [`tovvu github` and `tovvu gitlab`](/docs/reference/cli/#github-and-gitlab), which work only inside a Tovvu chat.

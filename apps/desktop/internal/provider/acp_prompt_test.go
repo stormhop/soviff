@@ -10,7 +10,7 @@ import (
 )
 
 func TestACPPromptCarriesImagesAndInstructionsOnce(t *testing.T) {
-	if log := os.Getenv("SOVIFF_TEST_ACP_PROMPTS"); log != "" {
+	if log := os.Getenv("TOVVU_TEST_ACP_PROMPTS"); log != "" {
 		servePromptFixture(log)
 		return
 	}
@@ -19,7 +19,7 @@ func TestACPPromptCarriesImagesAndInstructionsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := t.TempDir() + "/prompts"
-	cfg := SessionConfig{Binary: binary, Args: []string{"-test.run=^TestACPPromptCarriesImagesAndInstructionsOnce$"}, Env: []string{"SOVIFF_TEST_ACP_PROMPTS=" + log}, Antigravity: true, Workspace: t.TempDir(), Instructions: "GitLab is connected"}
+	cfg := SessionConfig{Binary: binary, Args: []string{"-test.run=^TestACPPromptCarriesImagesAndInstructionsOnce$"}, Env: []string{"TOVVU_TEST_ACP_PROMPTS=" + log}, Antigravity: true, Workspace: t.TempDir(), Instructions: "GitLab is connected"}
 	session, err := (ACPAdapter{}).Open(context.Background(), cfg, newRecordingSink())
 	if err != nil {
 		t.Fatal(err)

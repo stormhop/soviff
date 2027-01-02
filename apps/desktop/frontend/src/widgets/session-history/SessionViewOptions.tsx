@@ -36,7 +36,7 @@ const defaults: View = {
   sort: "updated",
   searchSort: "relevance",
 };
-const storageKey = "soviff.history.view.v2";
+const storageKey = "tovvu.history.view.v2";
 
 function readView(): View {
   try {

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/localipc"
+	"github.com/stormhop/tovvu/apps/desktop/internal/localipc"
 )
 
 func TestMain(m *testing.M) {
@@ -107,7 +107,7 @@ func TestConPTYInputAndCommandLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.stop)
-	if err = s.enqueueWrite([]byte("echo Soviff input passed\r\nexit 7\r\n")); err != nil {
+	if err = s.enqueueWrite([]byte("echo Tovvu input passed\r\nexit 7\r\n")); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -118,7 +118,7 @@ func TestConPTYInputAndCommandLine(t *testing.T) {
 	s.Lock()
 	defer s.Unlock()
 	b, _ := s.read(0, s.used)
-	if s.info.Code != 7 || !strings.Contains(string(b), "Soviff input passed") {
+	if s.info.Code != 7 || !strings.Contains(string(b), "Tovvu input passed") {
 		t.Fatal(s.info, string(b))
 	}
 }

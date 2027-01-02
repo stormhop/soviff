@@ -36,7 +36,7 @@ const (
 var relayList []byte
 
 func defaultRelays() []string {
-	if value := os.Getenv("SOVIFF_REMOTE_RELAYS"); value != "" {
+	if value := os.Getenv("TOVVU_REMOTE_RELAYS"); value != "" {
 		return strings.Split(value, ",")
 	}
 	var relays []string
@@ -47,7 +47,7 @@ func defaultRelays() []string {
 }
 
 func mailboxKey(secret, purpose string, size int) ([]byte, error) {
-	return hkdf.Key(sha256.New, []byte(secret), nil, "Soviff mailbox "+purpose, size)
+	return hkdf.Key(sha256.New, []byte(secret), nil, "Tovvu mailbox "+purpose, size)
 }
 
 func sealNote(secret, origin string, at time.Time) ([]byte, string, error) {

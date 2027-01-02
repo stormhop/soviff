@@ -6,11 +6,11 @@ const { chromium, webkit } = require(
   process.env.PLAYWRIGHT_MODULE || "playwright",
 );
 const shots = process.env.SMOKE_SHOTS;
-const live = process.env.SOVIFF_REMOTE_LIVE_TEST === "1";
+const live = process.env.TOVVU_REMOTE_LIVE_TEST === "1";
 (async () => {
-  const preview = await startTempPreview("soviff-remote-test-", {
+  const preview = await startTempPreview("tovvu-remote-test-", {
     ...process.env,
-    SOVIFF_SMOKE_PAIRING: live ? "live" : "1",
+    TOVVU_SMOKE_PAIRING: live ? "live" : "1",
   });
   const browser = await (process.env.WEBKIT ? webkit : chromium).launch({
     executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,

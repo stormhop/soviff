@@ -224,7 +224,7 @@ export function GlobalSections({
             {osPlatform === "win" && (
               <SettingRow
                 name="Use system title bar"
-                detail={msg("Takes effect after restarting Soviff.")}
+                detail={msg("Takes effect after restarting Tovvu.")}
                 value={s.frameMode === "system"}
                 onSave={(value) => update({ frameMode: value === "true" ? "system" : "csd" })}
               />
@@ -237,7 +237,7 @@ export function GlobalSections({
               ],
             })}
             <SettingRow
-              name="Soviff CLI"
+              name="Tovvu CLI"
               detail={
                 cli.data
                   ? cli.data.path +
@@ -260,7 +260,7 @@ export function GlobalSections({
                 <RefreshIcon busy={refreshing} />
               </Button>
               <Switch
-                aria-label={msg("Soviff CLI")}
+                aria-label={msg("Tovvu CLI")}
                 checked={cli.data?.installed ?? false}
                 disabled={!cli.data || registerCLI.isPending}
                 onCheckedChange={(enabled) => registerCLI.mutate(enabled)}
@@ -307,7 +307,7 @@ export function GlobalSections({
                 );
                 const link = document.createElement("a");
                 link.href = href;
-                link.download = "soviff-diagnostics.json";
+                link.download = "tovvu-diagnostics.json";
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(href), 1000);
               })}
@@ -493,7 +493,7 @@ export function GlobalSections({
                     })}
                     {row("terminalDarkTheme", {
                       options: [
-                        ["soviff", "Match app"],
+                        ["tovvu", "Match app"],
                         ["dark", "Dark"],
                         ["catppuccin-mocha", "Catppuccin Mocha"],
                         ["solarized", "Solarized Dark"],
@@ -501,7 +501,7 @@ export function GlobalSections({
                     })}
                     {row("terminalLightTheme", {
                       options: [
-                        ["soviff", s.terminalTheme === "light" && s.lightTheme === "light" ? "Tango Light" : "Soviff"],
+                        ["tovvu", s.terminalTheme === "light" && s.lightTheme === "light" ? "Tango Light" : "Tovvu"],
                         ["solarized", "Solarized Light"],
                       ],
                     })}

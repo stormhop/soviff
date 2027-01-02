@@ -87,7 +87,7 @@ function rehypeShortcutKeys() {
           return {
             type: 'element',
             tagName: 'span',
-            properties: { className: ['soviff-keys'] },
+            properties: { className: ['tovvu-keys'] },
             children: keys.map(key => ({ type: 'element', tagName: 'kbd', properties: {}, children: [{ type: 'text', value: key }] })),
           };
         }
@@ -109,7 +109,7 @@ export default defineConfig({
   },
   integrations: [
     {
-      name: 'soviff-docs-navigation',
+      name: 'tovvu-docs-navigation',
       hooks: {
         'astro:config:setup': ({ addWatchFile }) => {
           addWatchFile(new URL('./site.astro.mjs', import.meta.url));
@@ -148,24 +148,24 @@ export default defineConfig({
         useStarlightDarkModeSwitch: false,
         styleOverrides: {
           borderRadius: '10px',
-          borderColor: 'var(--soviff-code-line)',
-          codeBackground: 'var(--soviff-code-bg)',
+          borderColor: 'var(--tovvu-code-line)',
+          codeBackground: 'var(--tovvu-code-bg)',
           codeFontFamily: 'var(--sl-font-mono)',
           codeFontSize: '0.84rem',
           codeLineHeight: '1.7',
           uiFontFamily: 'var(--sl-font)',
           frames: {
             shadowColor: 'transparent',
-            editorTabBarBackground: 'var(--soviff-code-bar)',
-            editorActiveTabBackground: 'var(--soviff-code-bg)',
+            editorTabBarBackground: 'var(--tovvu-code-bar)',
+            editorActiveTabBackground: 'var(--tovvu-code-bg)',
             editorActiveTabIndicatorTopColor: 'transparent',
             editorActiveTabIndicatorBottomColor: 'transparent',
-            editorTabBarBorderBottomColor: 'var(--soviff-code-line)',
-            terminalBackground: 'var(--soviff-code-bg)',
-            terminalTitlebarBackground: 'var(--soviff-code-bar)',
-            terminalTitlebarBorderBottomColor: 'var(--soviff-code-line)',
+            editorTabBarBorderBottomColor: 'var(--tovvu-code-line)',
+            terminalBackground: 'var(--tovvu-code-bg)',
+            terminalTitlebarBackground: 'var(--tovvu-code-bar)',
+            terminalTitlebarBorderBottomColor: 'var(--tovvu-code-line)',
             terminalTitlebarDotsOpacity: '0.3',
-            inlineButtonBorder: 'var(--soviff-code-line)',
+            inlineButtonBorder: 'var(--tovvu-code-line)',
           },
         },
       },

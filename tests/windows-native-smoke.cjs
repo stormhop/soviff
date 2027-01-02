@@ -43,10 +43,10 @@ public static class Locks {
   }
 }
 "@
-$path = $env:SOVIFF_TEST_LOCKED
+$path = $env:TOVVU_TEST_LOCKED
 [Locks]::Find($path)
 $folder = Split-Path -Leaf (Split-Path $path)
-Get-CimInstance Win32_Process | Where-Object { $_.Name -like "fakeagent*" -or $_.Name -like "soviff*" -or ($_.CommandLine -and $_.CommandLine.Contains($folder) -and $_.ProcessId -ne $PID) } | ForEach-Object { "$($_.ProcessId) parent $($_.ParentProcessId) threads $($_.ThreadCount) $($_.Name) $($_.ExecutablePath) $($_.CommandLine)" }
+Get-CimInstance Win32_Process | Where-Object { $_.Name -like "fakeagent*" -or $_.Name -like "tovvu*" -or ($_.CommandLine -and $_.CommandLine.Contains($folder) -and $_.ProcessId -ne $PID) } | ForEach-Object { "$($_.ProcessId) parent $($_.ParentProcessId) threads $($_.ThreadCount) $($_.Name) $($_.ExecutablePath) $($_.CommandLine)" }
 (Get-Item -LiteralPath $path).Attributes
 (Get-Acl -LiteralPath $path).Sddl
 `;
@@ -56,10 +56,10 @@ async function removeFolder(dir) {
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
   } catch (error) {
     if (error.path) {
-      const script = path.join(os.tmpdir(), "soviff-locks-" + process.pid + ".ps1");
+      const script = path.join(os.tmpdir(), "tovvu-locks-" + process.pid + ".ps1");
       await fs.writeFile(script, "\ufeff" + lockQuery);
       try {
-        console.error(execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], { env: { ...process.env, SOVIFF_TEST_LOCKED: error.path }, encoding: "utf8" }));
+        console.error(execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], { env: { ...process.env, TOVVU_TEST_LOCKED: error.path }, encoding: "utf8" }));
       } catch (failure) {
         console.error(failure.stdout, failure.stderr);
       }
@@ -73,7 +73,7 @@ async function smoke() {
   assert.equal(process.platform, "win32", "Requires an interactive Windows test desktop");
   const desktop = path.resolve("apps/desktop");
   const binary = path.resolve(process.argv[2]);
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "Soviff test Проект "));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "Tovvu test Проект "));
   const repo = path.join(dir, "Project");
   const agent = path.join(dir, "fakeagent.exe");
   const scenario = path.join(dir, "scenario.jsonl");
@@ -94,7 +94,7 @@ async function smoke() {
     await new Promise((resolve) => server.close(resolve));
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(path|pathext|systemroot|windir|comspec|programfiles.*|temp|tmp|systemdrive|username|userdomain)$/i.test(k)));
     Object.assign(env, { USERPROFILE: dir, HOME: dir, APPDATA: dir, LOCALAPPDATA: dir, GIT_CONFIG_GLOBAL: "NUL",
-      SOVIFF_WEBVIEW_DEBUG_PORT: String(port) });
+      TOVVU_WEBVIEW_DEBUG_PORT: String(port) });
     app = spawn(binary, [], { env, stdio: "inherit" });
     for (let i=0; i<100 && !browser; i++) {
       if (app.exitCode !== null) throw new Error("Desktop exited before WebView2 started");
@@ -129,7 +129,7 @@ async function smoke() {
     assert.equal(await fs.readFile(path.join(repo, "approved.txt"), "utf8"), "ok");
     await page.reload();
     await page.getByText("Finished.", {exact:true}).waitFor();
-    const cli = path.join(path.dirname(binary), "soviff.exe");
+    const cli = path.join(path.dirname(binary), "tovvu.exe");
     const status = JSON.parse(execFileSync(cli,["status","--json"],{env,encoding:"utf8",timeout:10000}));
     assert.equal(status.ok,true);
     console.log("WebView2, named pipe, live chat, approval and reload passed");

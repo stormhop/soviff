@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
-	"github.com/stormhop/soviff/apps/desktop/internal/usage"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/usage"
 )
 
 type usageReport struct {
@@ -77,7 +77,7 @@ func (a *API) saveUsageImage(content string) (string, error) {
 	if err != nil || !strings.HasPrefix(string(data), "\x89PNG\r\n\x1a\n") {
 		return "", errors.New("Invalid usage card")
 	}
-	saved, err := a.Export("soviff-usage.png", bytes.NewReader(data))
+	saved, err := a.Export("tovvu-usage.png", bytes.NewReader(data))
 	if !saved {
 		return "cancelled", err
 	}

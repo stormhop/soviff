@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func TestCodexTurnStartPolicies(t *testing.T) {
@@ -375,7 +375,7 @@ func TestMain(m *testing.M) {
 func buildFakeAgent(t *testing.T) string {
 	t.Helper()
 	fakeBinOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "soviff-fakeagent-*")
+		dir, err := os.MkdirTemp("", "tovvu-fakeagent-*")
 		if err != nil {
 			fakeBinErr = err
 			return

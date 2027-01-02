@@ -108,10 +108,10 @@ export function AgentRuntimeInstall({
   const error = status.error || (action.error instanceof Error ? action.error.message : "");
   const externalOnly = commandOverride || Boolean(status.external);
   const settled = status.version
-    ? msg("Installed by Soviff · {{version}}", { version: status.version }) + (commandOverride ? msg(" · Uses your own command") : "")
+    ? msg("Installed by Tovvu · {{version}}", { version: status.version }) + (commandOverride ? msg(" · Uses your own command") : "")
     : externalOnly
       ? msg("Uses your own copy")
-      : msg("Not installed by Soviff.");
+      : msg("Not installed by Tovvu.");
   const retry = status.phase === "failed" || status.phase === "cancelled";
 
   return (

@@ -9,11 +9,11 @@ GitLab and GitHub controls use English in all app languages. Your project names,
 
 Open the page of your [space](/docs/guides/workspaces/organize/#spaces) in **Settings → Spaces** and choose **Connect** beside GitLab or GitHub. Pick an account from another space, a sign-in from `gh` or `glab`, or a new token. For GitLab, use a token with `read_api` to browse. Comments, approvals and pipeline actions need `api` and the corresponding project permissions.
 
-For a self-managed GitLab server, enter its HTTPS address when adding the token. If you use `glab`, sign in to that host and set `GITLAB_HOST` in the environment that starts Soviff.
+For a self-managed GitLab server, enter its HTTPS address when adding the token. If you use `glab`, sign in to that host and set `GITLAB_HOST` in the environment that starts Tovvu.
 
 The queue shows reviews for the projects of the space. Open the repository list at the top to search for a repository, or choose **All repositories** to search the whole account, including repositories with no local checkout. To work with a second GitLab server or account, create another space.
 
-If GitLab hides a profile photo or provides a default icon, Soviff looks for a photo in Jira Server or Data Center connected to the same space. It checks the exact username first. If that login is missing, Soviff uses a photo only when one active Jira username matches the GitLab login before the `@` sign.
+If GitLab hides a profile photo or provides a default icon, Tovvu looks for a photo in Jira Server or Data Center connected to the same space. It checks the exact username first. If that login is missing, Tovvu uses a photo only when one active Jira username matches the GitLab login before the `@` sign.
 
 ## Find a merge request
 
@@ -25,13 +25,13 @@ Suggestions include people, labels, milestones and branches from the projects of
 
 Choosing a person clears the default **Assigned to me** restriction. You can still combine an explicitly selected queue with a different role, such as **Review requested** and another author.
 
-**New MR** and **New PR** open a form. Search for the source and target branch, on this computer or on the server. The form shows the commits and the number of changed files, fills in the title and applies the default template. Choose assignees, reviewers, labels and a milestone, then create the request. Soviff pushes a local branch first.
+**New MR** and **New PR** open a form. Search for the source and target branch, on this computer or on the server. The form shows the commits and the number of changed files, fills in the title and applies the default template. Choose assignees, reviewers, labels and a milestone, then create the request. Tovvu pushes a local branch first.
 
 ## Review a change
 
 ![Merge request overview with an open thread, approvals and pipeline status](../../../../../assets/screenshots/gitlab-review.png)
 
-Click the merge request number to open it in GitLab. Soviff can display uploaded images up to 10 MiB in descriptions and comments. Click an image to open it full size. Choose **Retry attachment** if it fails to load.
+Click the merge request number to open it in GitLab. Tovvu can display uploaded images up to 10 MiB in descriptions and comments. Click an image to open it full size. Choose **Retry attachment** if it fails to load.
 
 In **Overview**, filter the activity or move between unresolved threads with the arrows. Reply, resolve or reopen a thread, react to a comment, or add a new one. A resolved thread shows who resolved it and when, and its replies are folded under the first comment. **Preview** renders your Markdown. Use **Start a thread** for a discussion that can be resolved.
 
@@ -41,7 +41,7 @@ Choose **Commits** and select a title to see the message and the changes of that
 
 Open **Changes** and hover a line. Click **+** and write your comment, then select **Add comment**. You can switch files without losing the draft. Click a file name in a thread to jump to the line under discussion. The comment icon beside the line takes you back to the thread. If the branch changes while you write, check the new diff before posting.
 
-If GitLab collapses a large file, choose **Load full diff**. Some files exceed the server's own limits. Soviff shows up to 3,000 files per review and loads up to 32 MiB of patches in the initial response.
+If GitLab collapses a large file, choose **Load full diff**. Some files exceed the server's own limits. Tovvu shows up to 3,000 files per review and loads up to 32 MiB of patches in the initial response.
 
 If GitLab allows you to approve, review the commit shown in the confirmation. You can revoke your approval. Projects that require another sign-in may ask you to finish in GitLab.
 
@@ -65,7 +65,7 @@ Check the changes and select **Save changes**. If someone has edited the request
 
 ![Pipeline stages and a failed job with the test output](../../../../../assets/screenshots/gitlab-pipeline.png)
 
-Select a CI icon in the list or open **Pipelines** inside the request. Pick a run and a job to see its log. **Jobs** includes earlier attempts. Soviff shows the last 256 KiB of a large log. Use the job link to see the rest in GitLab. The log of a running GitLab job updates every three seconds. The refresh button reloads the pipeline, its jobs and the log.
+Select a CI icon in the list or open **Pipelines** inside the request. Pick a run and a job to see its log. **Jobs** includes earlier attempts. Tovvu shows the last 256 KiB of a large log. Use the job link to see the rest in GitLab. The log of a running GitLab job updates every three seconds. The refresh button reloads the pipeline, its jobs and the log.
 
 - **Retry** retries the failed or canceled jobs in the selected pipeline.
 - **Run pipeline** creates a new merge request pipeline. The project must support merge request pipelines. Start new pipelines for fork requests in GitLab.
@@ -101,6 +101,6 @@ Switch to **Issues** at the top of the GitLab or GitHub page. The search, sort a
 
 ## Events
 
-While Soviff runs, it checks connected services every two minutes. New comments, mentions, review requests, assignments, failed checks and merges appear in **Inbox**. Comments on one review are grouped. Click an event or its desktop notification to read it over your current screen.
+While Tovvu runs, it checks connected services every two minutes. New comments, mentions, review requests, assignments, failed checks and merges appear in **Inbox**. Comments on one review are grouped. Click an event or its desktop notification to read it over your current screen.
 
 To stop events, turn off **Show events in Activity inbox** on the page of the space. GitHub events need a classic token with the `notifications` scope or a sign-in from `gh`.

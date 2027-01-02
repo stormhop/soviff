@@ -12,10 +12,10 @@ import (
 
 func TestAppBundleFromExecutable(t *testing.T) {
 	cases := map[string]string{
-		"/Applications/Soviff.app/Contents/MacOS/soviff-desktop":        "/Applications/Soviff.app",
-		"/Users/ada/Apps/Soviff Beta.app/Contents/MacOS/soviff-desktop": "/Users/ada/Apps/Soviff Beta.app",
-		"/usr/local/bin/soviff-desktop":                                 "",
-		`C:\Program Files\Soviff\soviff-desktop.exe`:                    "",
+		"/Applications/Tovvu.app/Contents/MacOS/tovvu-desktop":        "/Applications/Tovvu.app",
+		"/Users/ada/Apps/Tovvu Beta.app/Contents/MacOS/tovvu-desktop": "/Users/ada/Apps/Tovvu Beta.app",
+		"/usr/local/bin/tovvu-desktop":                                "",
+		`C:\Program Files\Tovvu\tovvu-desktop.exe`:                    "",
 	}
 	for exe, want := range cases {
 		if got := appBundleFromExecutable(exe); got != want {
@@ -25,7 +25,7 @@ func TestAppBundleFromExecutable(t *testing.T) {
 }
 
 func TestBundleNeedsInstallWhenMacOSRunsATemporaryCopy(t *testing.T) {
-	if !bundleNeedsInstall("/private/var/folders/ab/T/AppTranslocation/1234/d/Soviff.app") {
+	if !bundleNeedsInstall("/private/var/folders/ab/T/AppTranslocation/1234/d/Tovvu.app") {
 		t.Fatal("a translocated app cannot be replaced")
 	}
 	if bundleNeedsInstall(t.TempDir()) || bundleNeedsInstall("") {
@@ -34,7 +34,7 @@ func TestBundleNeedsInstallWhenMacOSRunsATemporaryCopy(t *testing.T) {
 }
 
 func TestUpdatePlatformKeysPreferTheBundleInsideAMacApp(t *testing.T) {
-	if got := updatePlatformKeys("darwin", "/Applications/Soviff.app", "darwin-universal"); strings.Join(got, ",") != "darwin-universal-app,darwin-universal" {
+	if got := updatePlatformKeys("darwin", "/Applications/Tovvu.app", "darwin-universal"); strings.Join(got, ",") != "darwin-universal-app,darwin-universal" {
 		t.Fatalf("a Mac app should ask for the whole bundle first, got %v", got)
 	}
 	if got := updatePlatformKeys("darwin", "", "darwin-universal"); strings.Join(got, ",") != "darwin-universal" {
@@ -49,8 +49,8 @@ func TestUpdateInfoFromManifestPrefersTheBundleArchive(t *testing.T) {
 	manifest := &updateManifest{
 		Version: "v2.1.0",
 		Platforms: map[string]updatePlatform{
-			"darwin-universal":     {URL: "https://github.com/stormhop/soviff/releases/download/v2.1.0/soviff-darwin-universal", SHA256: "aa", Signature: "https://github.com/stormhop/soviff/releases/download/v2.1.0/soviff-darwin-universal.minisig"},
-			"darwin-universal-app": {URL: "https://github.com/stormhop/soviff/releases/download/v2.1.0/soviff-darwin-universal.app.zip", SHA256: "bb", Signature: "https://github.com/stormhop/soviff/releases/download/v2.1.0/soviff-darwin-universal.app.zip.minisig"},
+			"darwin-universal":     {URL: "https://github.com/stormhop/tovvu/releases/download/v2.1.0/tovvu-darwin-universal", SHA256: "aa", Signature: "https://github.com/stormhop/tovvu/releases/download/v2.1.0/tovvu-darwin-universal.minisig"},
+			"darwin-universal-app": {URL: "https://github.com/stormhop/tovvu/releases/download/v2.1.0/tovvu-darwin-universal.app.zip", SHA256: "bb", Signature: "https://github.com/stormhop/tovvu/releases/download/v2.1.0/tovvu-darwin-universal.app.zip.minisig"},
 		},
 	}
 	info, err := updateInfoFromManifestFor(manifest, []string{"darwin-universal-app", "darwin-universal"})
@@ -72,8 +72,8 @@ func TestUpdateInfoFromManifestPrefersTheBundleArchive(t *testing.T) {
 }
 
 func TestBundleArchiveURLsPointAtTheVersionsRelease(t *testing.T) {
-	archive, signature := bundleArchiveURLs("stormhop/soviff", "v2.0.1")
-	if archive != "https://github.com/stormhop/soviff/releases/download/v2.0.1/soviff-darwin-universal.app.zip" {
+	archive, signature := bundleArchiveURLs("stormhop/tovvu", "v2.0.1")
+	if archive != "https://github.com/stormhop/tovvu/releases/download/v2.0.1/tovvu-darwin-universal.app.zip" {
 		t.Fatalf("unexpected archive URL %q", archive)
 	}
 	if signature != archive+".minisig" {
@@ -103,14 +103,14 @@ func writeFakeBundle(t *testing.T, bundle, version, marker string) {
 	plist := `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>soviff-desktop</string>
+<key>CFBundleExecutable</key><string>tovvu-desktop</string>
 <key>CFBundleShortVersionString</key><string>` + version + `</string>
 </dict></plist>
 `
 	files := map[string]string{
-		"Contents/Info.plist":           plist,
-		"Contents/MacOS/soviff-desktop": "binary " + marker,
-		"Contents/Resources/icon.icns":  "icon " + marker,
+		"Contents/Info.plist":          plist,
+		"Contents/MacOS/tovvu-desktop": "binary " + marker,
+		"Contents/Resources/icon.icns": "icon " + marker,
 	}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(bundle, name), []byte(body), 0o755); err != nil {
@@ -121,7 +121,7 @@ func writeFakeBundle(t *testing.T, bundle, version, marker string) {
 
 func zipBundle(t *testing.T, bundle string) string {
 	t.Helper()
-	archive := filepath.Join(t.TempDir(), "soviff-darwin-universal.app.zip")
+	archive := filepath.Join(t.TempDir(), "tovvu-darwin-universal.app.zip")
 	if out, err := exec.Command("ditto", "-c", "-k", "--keepParent", bundle, archive).CombinedOutput(); err != nil {
 		t.Fatalf("zip bundle: %v: %s", err, out)
 	}
@@ -144,7 +144,7 @@ func assertNoStagingLeft(t *testing.T, bundle string) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".soviff-update-") {
+		if strings.HasPrefix(entry.Name(), ".tovvu-update-") {
 			t.Fatalf("staging directory %s was left inside the bundle", entry.Name())
 		}
 	}
@@ -152,9 +152,9 @@ func assertNoStagingLeft(t *testing.T, bundle string) {
 
 func TestApplyBundleUpdateReplacesTheWholeBundle(t *testing.T) {
 	requireBundleTools(t)
-	installed := filepath.Join(t.TempDir(), "Soviff.app")
+	installed := filepath.Join(t.TempDir(), "Tovvu.app")
 	writeFakeBundle(t, installed, "1.8.1", "old")
-	release := filepath.Join(t.TempDir(), "Soviff.app")
+	release := filepath.Join(t.TempDir(), "Tovvu.app")
 	writeFakeBundle(t, release, "2.0.1", "new")
 
 	if err := applyBundleUpdate(zipBundle(t, release), installed, "v2.0.1"); err != nil {
@@ -164,14 +164,14 @@ func TestApplyBundleUpdateReplacesTheWholeBundle(t *testing.T) {
 	if got := readFileText(t, filepath.Join(installed, "Contents/Resources/icon.icns")); got != "icon new" {
 		t.Fatalf("the icon was not replaced: %q", got)
 	}
-	if got := readFileText(t, filepath.Join(installed, "Contents/MacOS/soviff-desktop")); got != "binary new" {
+	if got := readFileText(t, filepath.Join(installed, "Contents/MacOS/tovvu-desktop")); got != "binary new" {
 		t.Fatalf("the binary was not replaced: %q", got)
 	}
 	version, err := plistShortVersion(filepath.Join(installed, "Contents/Info.plist"))
 	if err != nil || version != "2.0.1" {
 		t.Fatalf("Info.plist was not replaced: %q %v", version, err)
 	}
-	info, err := os.Stat(filepath.Join(installed, "Contents/MacOS/soviff-desktop"))
+	info, err := os.Stat(filepath.Join(installed, "Contents/MacOS/tovvu-desktop"))
 	if err != nil || info.Mode().Perm()&0o100 == 0 {
 		t.Fatalf("the binary lost its executable bit: %v %v", info, err)
 	}
@@ -180,9 +180,9 @@ func TestApplyBundleUpdateReplacesTheWholeBundle(t *testing.T) {
 
 func TestApplyBundleUpdateRefusesAnotherVersion(t *testing.T) {
 	requireBundleTools(t)
-	installed := filepath.Join(t.TempDir(), "Soviff.app")
+	installed := filepath.Join(t.TempDir(), "Tovvu.app")
 	writeFakeBundle(t, installed, "1.8.1", "old")
-	release := filepath.Join(t.TempDir(), "Soviff.app")
+	release := filepath.Join(t.TempDir(), "Tovvu.app")
 	writeFakeBundle(t, release, "2.0.0", "new")
 
 	err := applyBundleUpdate(zipBundle(t, release), installed, "2.0.1")
@@ -197,7 +197,7 @@ func TestApplyBundleUpdateRefusesAnotherVersion(t *testing.T) {
 
 func TestApplyBundleUpdateRefusesAnArchiveWithoutAnApp(t *testing.T) {
 	requireBundleTools(t)
-	installed := filepath.Join(t.TempDir(), "Soviff.app")
+	installed := filepath.Join(t.TempDir(), "Tovvu.app")
 	writeFakeBundle(t, installed, "1.8.1", "old")
 	notAnApp := filepath.Join(t.TempDir(), "payload")
 	if err := os.MkdirAll(notAnApp, 0o755); err != nil {
@@ -211,20 +211,20 @@ func TestApplyBundleUpdateRefusesAnArchiveWithoutAnApp(t *testing.T) {
 	if !errors.Is(err, errUpdateBundleInvalid) {
 		t.Fatalf("expected an invalid bundle, got %v", err)
 	}
-	if got := readFileText(t, filepath.Join(installed, "Contents/MacOS/soviff-desktop")); got != "binary old" {
+	if got := readFileText(t, filepath.Join(installed, "Contents/MacOS/tovvu-desktop")); got != "binary old" {
 		t.Fatalf("a refused update must leave the bundle alone, got %q", got)
 	}
 }
 
 func TestSwapBundleContentsRestoresTheOldContentsOnFailure(t *testing.T) {
-	bundle := filepath.Join(t.TempDir(), "Soviff.app")
+	bundle := filepath.Join(t.TempDir(), "Tovvu.app")
 	if err := os.MkdirAll(filepath.Join(bundle, "Contents"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(bundle, "Contents", "marker"), []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	stage := filepath.Join(bundle, ".soviff-update-test")
+	stage := filepath.Join(bundle, ".tovvu-update-test")
 	if err := os.MkdirAll(stage, 0o755); err != nil {
 		t.Fatal(err)
 	}

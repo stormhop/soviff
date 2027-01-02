@@ -38,7 +38,7 @@ const ogBackground = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" heigh
   <rect width="1200" height="630" fill="url(#amber)"/>
   <rect width="1200" height="630" fill="url(#pine)"/>
   <rect x="44" y="44" width="1112" height="542" rx="22" fill="none" stroke="#ece8e1" stroke-opacity="0.12"/>
-  <text x="96" y="138" fill="#4fb39a" font-family="ui-monospace, Menlo, monospace" font-size="22" font-weight="600" letter-spacing="3">SOVIFF.DEV · LOCAL-FIRST AGENTIC IDE</text>
+  <text x="96" y="138" fill="#4fb39a" font-family="ui-monospace, Menlo, monospace" font-size="22" font-weight="600" letter-spacing="3">TOVVU · LOCAL-FIRST AGENTIC IDE</text>
   <text x="96" y="292" fill="#ece8e1" font-family="Impact, Arial Narrow, sans-serif" font-size="136" letter-spacing="2">ONE WINDOW.</text>
   <text x="96" y="366" fill="#cbc5b9" font-family="system-ui, -apple-system, sans-serif" font-size="31">Run Codex, Claude Code and Antigravity side by side</text>
   <text x="96" y="410" fill="#cbc5b9" font-family="system-ui, -apple-system, sans-serif" font-size="31">in Git worktrees. Review diffs and ship PRs locally.</text>
@@ -46,7 +46,7 @@ const ogBackground = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" heigh
   <text x="120" y="497" fill="#6ac7ad" font-family="ui-monospace, Menlo, monospace" font-size="19" font-weight="600">macOS 15+ · Go</text>
   <rect x="328" y="468" width="292" height="44" rx="8" fill="#24231f" stroke="#ece8e1" stroke-opacity="0.16"/>
   <text x="352" y="497" fill="#ece8e1" font-family="ui-monospace, Menlo, monospace" font-size="19">No account · No cloud</text>
-  <text x="96" y="556" fill="#8f887b" font-family="ui-monospace, Menlo, monospace" font-size="19">github.com/stormhop/soviff</text>
+  <text x="96" y="556" fill="#8f887b" font-family="ui-monospace, Menlo, monospace" font-size="19">github.com/stormhop/tovvu</text>
 </svg>`;
 
 await sharp(Buffer.from(ogBackground))

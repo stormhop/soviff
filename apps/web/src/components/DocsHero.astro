@@ -12,12 +12,12 @@ const { title, description } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 
-<div class="soviff-docs-hero not-content">
+<div class="tovvu-docs-hero not-content">
   <Scene variant="dusk" eager />
-  <div class="soviff-docs-hero-copy">
+  <div class="tovvu-docs-hero-copy">
     <h1 id="_top">{title}</h1>
-    {description && <p class="soviff-docs-hero-lead">{description}</p>}
-    <div class="soviff-docs-hero-actions">
+    {description && <p class="tovvu-docs-hero-lead">{description}</p>}
+    <div class="tovvu-docs-hero-actions">
       <a class="primary" href={`${base}/docs/getting-started/first-workspace/`}>
         Open your first workspace <Icon name="right-arrow" size="1rem" />
       </a>
@@ -27,7 +27,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 </div>
 
 <style>
-  .soviff-docs-hero {
+  .tovvu-docs-hero {
     position: relative;
     isolation: isolate;
     overflow: hidden;
@@ -37,14 +37,14 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     border-radius: 18px;
     color: #f7f3ea;
   }
-  .soviff-docs-hero::after {
+  .tovvu-docs-hero::after {
     content: '';
     position: absolute;
     inset: 0;
     z-index: -1;
     background: linear-gradient(90deg, rgba(16, 26, 24, 0.88), rgba(20, 32, 29, 0.58) 50%, rgba(20, 32, 29, 0.08) 86%);
   }
-  .soviff-docs-hero-copy {
+  .tovvu-docs-hero-copy {
     position: relative;
     padding: clamp(1.25rem, 4vw, 2.75rem);
   }
@@ -59,20 +59,20 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     color: #f7f3ea;
     text-shadow: 0 4px 30px rgba(10, 18, 16, 0.35);
   }
-  .soviff-docs-hero-lead {
+  .tovvu-docs-hero-lead {
     max-width: 34rem;
     margin: 0.85rem 0 0;
     font-size: 1.0625rem;
     line-height: 1.5;
     text-shadow: 0 1px 2px rgba(10, 18, 16, 0.55), 0 2px 18px rgba(10, 18, 16, 0.5);
   }
-  .soviff-docs-hero-actions {
+  .tovvu-docs-hero-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.65rem;
     margin-top: 1.35rem;
   }
-  .soviff-docs-hero-actions a {
+  .tovvu-docs-hero-actions a {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
@@ -85,10 +85,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     font-weight: 600;
     text-decoration: none;
   }
-  .soviff-docs-hero-actions a:hover {
+  .tovvu-docs-hero-actions a:hover {
     border-color: #fff;
   }
-  .soviff-docs-hero-actions .primary {
+  .tovvu-docs-hero-actions .primary {
     background: #f7f3ea;
     color: #181614;
   }

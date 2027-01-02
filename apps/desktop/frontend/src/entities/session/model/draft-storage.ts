@@ -8,7 +8,7 @@ let database: Promise<IDBDatabase> | undefined;
 function openDatabase() {
   if (!database) {
     database = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("soviff-chat-drafts", 1);
+      const request = indexedDB.open("tovvu-chat-drafts", 1);
       request.onupgradeneeded = () => request.result.createObjectStore("attachments");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);

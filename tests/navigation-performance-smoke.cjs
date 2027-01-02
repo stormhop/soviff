@@ -7,11 +7,11 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { repo, seed } = require("./lib/performance.cjs");
 
 async function main() {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "soviff-navigation-home-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tovvu-navigation-home-"));
   const env = { HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin", LANG: "en_US.UTF-8" };
   let preview, browser;
   try {
-    preview = await startTempPreview("soviff-navigation-", env);
+    preview = await startTempPreview("tovvu-navigation-", env);
     const { url, dir, state } = preview;
     async function post(method, data = {}) {
       const response = await fetch(url + "/api/" + method, {
@@ -35,7 +35,7 @@ async function main() {
       });
       for (let i = 0; i < count; i++) {
         const { id } = await post("chat/create", { workspaceId: ws.id, title: name + i, provider: "fake" });
-        seed(path.join(state, "soviff.db"), id, 1000);
+        seed(path.join(state, "tovvu.db"), id, 1000);
         add("chat:" + id, "agent-session", id);
       }
       if (count > 1) {

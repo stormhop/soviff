@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 type jsonMap = map[string]any
@@ -28,11 +28,11 @@ func eventServer(t *testing.T, handler http.HandlerFunc) *API {
 		{ID: "hub", Provider: "GitHub", Host: host, Login: "me", Token: "sample"},
 		{ID: "lab", Provider: "GitLab", Host: host, Login: "me", Token: "sample"},
 	}})
-	if err := secrets.Save(t.Context(), hostedService, "Soviff", string(raw)); err != nil {
+	if err := secrets.Save(t.Context(), hostedService, "Tovvu", string(raw)); err != nil {
 		t.Fatal(err)
 	}
 	site, _ := json.Marshal(tracker.JiraStore{Sites: []tracker.JiraAccount{{ID: "jira", SiteURL: server.URL, Token: "sample", AuthType: "server"}}})
-	if err := secrets.Save(t.Context(), jiraService, "Soviff", string(site)); err != nil {
+	if err := secrets.Save(t.Context(), jiraService, "Tovvu", string(site)); err != nil {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})

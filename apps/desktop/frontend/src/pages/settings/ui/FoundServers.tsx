@@ -30,7 +30,7 @@ export function FoundServers({ servers, onImported }: { servers: MCPServer[]; on
     <SettingsGroup
       id="found-mcp-servers"
       title={msg("Found in other agents")}
-      description={msg("Servers added here work in every Soviff agent. The original configuration does not change.")}
+      description={msg("Servers added here work in every Tovvu agent. The original configuration does not change.")}
       action={
         <div className="flex items-center gap-2">
           <Hint label={msg("Search again")}>

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
 )
 
 func itemPath(repo string, number int, merge bool) string {

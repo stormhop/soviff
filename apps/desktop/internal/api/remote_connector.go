@@ -3,7 +3,7 @@ package api
 import (
 	"path/filepath"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/remote"
+	"github.com/stormhop/tovvu/apps/desktop/internal/remote"
 )
 
 func ConnectorSource(dir string) remote.Source {

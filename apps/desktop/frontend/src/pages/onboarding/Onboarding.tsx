@@ -74,7 +74,7 @@ const steps = [
 const mcpStep = 4;
 const lastStep = steps.length - 1;
 const headings = [
-  "How should Soviff look?",
+  "How should Tovvu look?",
   "Which agents do you use?",
   "Notify you when an agent needs you?",
   "Connect code hosting and tasks",
@@ -83,10 +83,10 @@ const headings = [
 ];
 const descriptions = [
   "You can change your theme at any time in Settings.",
-  "Soviff works with local CLIs. Choose your default agent and the permissions it gets in a new chat.",
+  "Tovvu works with local CLIs. Choose your default agent and the permissions it gets in a new chat.",
   "Get a desktop notification when a chat needs your input or finishes.",
-  "Work with pull requests, CI checks, review comments and issues in Soviff. You can connect these tools later.",
-  "Soviff looks for servers in the agents and editors you already use.",
+  "Work with pull requests, CI checks, review comments and issues in Tovvu. You can connect these tools later.",
+  "Tovvu looks for servers in the agents and editors you already use.",
   "A project can be a Git repository or a regular folder. Open one to start working locally.",
 ];
 const initial = { step: 0, done: false, completed: [] as number[] };
@@ -387,9 +387,9 @@ function NotificationPermissionCard({
           <Check className="mt-0.5 size-4 shrink-0" />
           <div className="min-w-0 space-y-0.5">
             <h3 className="text-sm font-medium">
-              {enableNotifications ? msg("Notifications are off in Soviff") : msg("Notifications are enabled")}
+              {enableNotifications ? msg("Notifications are off in Tovvu") : msg("Notifications are enabled")}
             </h3>
-            <p className="text-ui leading-relaxed text-muted-foreground">{msg(osPlatform === "win" ? "Manage desktop notifications in Windows Settings." : "macOS allows Soviff to send desktop notifications.")}</p>
+            <p className="text-ui leading-relaxed text-muted-foreground">{msg(osPlatform === "win" ? "Manage desktop notifications in Windows Settings." : "macOS allows Tovvu to send desktop notifications.")}</p>
           </div>
         </div>
         {enableNotifications && (
@@ -413,11 +413,11 @@ function NotificationPermissionCard({
           )}
           <div className="min-w-0 space-y-0.5">
             <h3 className="text-sm font-medium">
-              {blocked ? msg(osPlatform === "win" ? "Windows notifications are disabled" : "macOS is not delivering Soviff notifications") : msg("Allow notifications for Soviff")}
+              {blocked ? msg(osPlatform === "win" ? "Windows notifications are disabled" : "macOS is not delivering Tovvu notifications") : msg("Allow notifications for Tovvu")}
             </h3>
             <p className="max-w-[58ch] text-ui leading-relaxed text-muted-foreground">
               {blocked
-                ? msg(osPlatform === "win" ? "Turn on notifications for Soviff in Windows Settings." : "Turn on Allow notifications for Soviff in System Settings.")
+                ? msg(osPlatform === "win" ? "Turn on notifications for Tovvu in Windows Settings." : "Turn on Allow notifications for Tovvu in System Settings.")
                 : msg(osPlatform === "win" ? "Allow notifications in Windows Settings." : "Click Allow in the macOS dialog.")}
             </p>
           </div>
@@ -533,7 +533,7 @@ export function OnboardingPage() {
     wait(true);
     try {
       if (!(await useSettingsStore.getState().updateSettings({ notificationsEnabled: true }))) {
-        notify(msg("Could not enable Soviff notifications."));
+        notify(msg("Could not enable Tovvu notifications."));
       }
     } finally {
       wait(false);
@@ -568,7 +568,7 @@ export function OnboardingPage() {
             }}
           >
             <aside className="ob-sidebar">
-              <h2>{msg("Welcome to Soviff")}</h2>
+              <h2>{msg("Welcome to Tovvu")}</h2>
               <p>{msg("A couple of minutes to get your agents ready.")}</p>
               <nav aria-label={msg("Setup progress")}>
                 {steps.map((label, i) => (
@@ -613,7 +613,7 @@ export function OnboardingPage() {
                         ["docs-refresh · Claude Code", "Finished: 6 files changed", "2 min"],
                       ].map(([title, detail, age]) => (
                         <div key={title}>
-                          <img src="/soviff.png" alt="" />
+                          <img src="/tovvu.png" alt="" />
                           <span><strong>{title}</strong><small>{msg(detail)}</small></span>
                           <small>{msg(age)}</small>
                         </div>

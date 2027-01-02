@@ -308,16 +308,16 @@ func Run(installer, path, version string, uninstall bool, size int64) int {
 	if err := windows.GetModuleHandleEx(2, nil, &module); err != nil {
 		return 2
 	}
-	cls := windowClass{name: utf16("SoviffSetup"), instance: uintptr(module), proc: syscall.NewCallback(w.proc), style: 0x20000}
+	cls := windowClass{name: utf16("TovvuSetup"), instance: uintptr(module), proc: syscall.NewCallback(w.proc), style: 0x20000}
 	cls.size = uint32(unsafe.Sizeof(cls))
 	cls.cursor, _, _ = loadCursor.Call(0, 32512)
 	shell32.NewProc("ExtractIconExW").Call(uintptr(unsafe.Pointer(utf16(installer))), 0, uintptr(unsafe.Pointer(&cls.icon)), uintptr(unsafe.Pointer(&cls.smallIcon)), 1)
 	if atom, _, _ := user32.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&cls))); atom == 0 {
 		return 2
 	}
-	name := utf16("Soviff Setup")
+	name := utf16("Tovvu Setup")
 	if w.uninstall {
-		name = utf16("Uninstall Soviff")
+		name = utf16("Uninstall Tovvu")
 	}
 	hwnd, _, _ := user32.NewProc("CreateWindowExW").Call(0x40000, uintptr(unsafe.Pointer(cls.name)), uintptr(unsafe.Pointer(name)), 0x800a0000, 0, 0, width, height, 0, 0, cls.instance, 0)
 	if hwnd == 0 {

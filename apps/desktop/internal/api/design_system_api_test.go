@@ -14,10 +14,10 @@ func initDSRepo(t *testing.T) string {
 	if _, err := git(dir, "init"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := git(dir, "config", "user.name", "Soviff"); err != nil {
+	if _, err := git(dir, "config", "user.name", "Tovvu"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := git(dir, "config", "user.email", "releases@soviff.dev"); err != nil {
+	if _, err := git(dir, "config", "user.email", "releases@tovvu.dev"); err != nil {
 		t.Fatal(err)
 	}
 	root, err := Root(dir)

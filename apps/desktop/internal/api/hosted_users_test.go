@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func TestHostedGitLabUsersFollowProjectAndSpaceAccount(t *testing.T) {
@@ -41,7 +41,7 @@ func TestHostedGitLabUsersFollowProjectAndSpaceAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err = tracker.DefaultSecretStore.Save(ctx, hostedService, "Soviff", string(raw)); err != nil {
+	if err = tracker.DefaultSecretStore.Save(ctx, hostedService, "Tovvu", string(raw)); err != nil {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})

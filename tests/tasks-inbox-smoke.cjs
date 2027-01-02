@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 async function run() {
-  const preview = await startTempPreview("soviff-inbox-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-inbox-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await (process.env.WEBKIT ? webkit : chromium).launch();
@@ -279,9 +279,9 @@ async function run() {
       { id: "home", name: "Home", accounts: { Jira: "second", GitLab: "home" } },
     ]);
     await page.addInitScript(() => {
-      localStorage.setItem("soviff.jira.view-mode.v1", "board");
-      localStorage.setItem("soviff.jira.selected-project.v1:jira", "ATL");
-      localStorage.setItem("soviff.tasks.provider.v1", "Jira");
+      localStorage.setItem("tovvu.jira.view-mode.v1", "board");
+      localStorage.setItem("tovvu.jira.selected-project.v1:jira", "ATL");
+      localStorage.setItem("tovvu.tasks.provider.v1", "Jira");
     });
     await page.goto(preview.url + "/#screen=tasks");
     const shot = async (n) => {

@@ -13,12 +13,12 @@ class MacSigningTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.app = self.root / "Soviff.app"
+        self.app = self.root / "Tovvu.app"
         self.out = self.root / "release"
-        binary = self.app / "Contents/MacOS/soviff-desktop"
+        binary = self.app / "Contents/MacOS/tovvu-desktop"
         binary.parent.mkdir(parents=True)
         binary.write_text("original")
-        (binary.parent / "soviff").write_text("original")
+        (binary.parent / "tovvu").write_text("original")
         shutil.copy(DARWIN / "sign-release.sh", self.root)
         shutil.copy(DARWIN / "entitlements.plist", self.root)
         self.tool("codesign", '''
@@ -26,13 +26,13 @@ if [[ $1 == --force ]]; then
   target="${!#}"
   if [[ -d "$target" ]]; then
     [[ "$*" == *"--timestamp --options runtime --entitlements "* ]]
-    grep -qx signed "$target/Contents/MacOS/soviff"
-    echo signed > "$target/Contents/MacOS/soviff-desktop"
+    grep -qx signed "$target/Contents/MacOS/tovvu"
+    echo signed > "$target/Contents/MacOS/tovvu-desktop"
   else
-    if [[ "${target##*/}" == soviff-desktop ]]; then
-      [[ "$*" == *"--timestamp --options runtime --entitlements "*"/entitlements.plist --identifier dev.soviff.app "* ]]
-    elif [[ "${target##*/}" == soviff ]]; then
-      [[ "$*" == *"--timestamp --options runtime --identifier dev.soviff.cli "* ]]
+    if [[ "${target##*/}" == tovvu-desktop ]]; then
+      [[ "$*" == *"--timestamp --options runtime --entitlements "*"/entitlements.plist --identifier dev.tovvu.app "* ]]
+    elif [[ "${target##*/}" == tovvu ]]; then
+      [[ "$*" == *"--timestamp --options runtime --identifier dev.tovvu.cli "* ]]
     fi
     echo signed > "$target"
   fi
@@ -42,7 +42,7 @@ fi
 if [[ "$1" == -x ]]; then
   unzip -q "$3" -d "$4"
 elif [[ "$1" == -c ]]; then
-  (cd "$(dirname "$4")" && zip -qr "$5" Soviff.app)
+  (cd "$(dirname "$4")" && zip -qr "$5" Tovvu.app)
 else
   cp -R "$1" "$2"
 fi
@@ -52,7 +52,7 @@ fi
 case "$1 $2" in
   'notarytool submit')
     if [[ "$3" == *.zip ]]; then
-      unzip -p "$3" Soviff.app/Contents/MacOS/soviff-desktop | grep -qx signed
+      unzip -p "$3" Tovvu.app/Contents/MacOS/tovvu-desktop | grep -qx signed
     else
       grep -qx signed "$3"
     fi
@@ -71,7 +71,7 @@ esac
 ''')
         self.tool("create-dmg", 'exit 1')
         self.tool("make-dmg.sh", '''
-grep -qx signed "$1/Contents/MacOS/soviff-desktop"
+grep -qx signed "$1/Contents/MacOS/tovvu-desktop"
 test ! -f "$1/ticket"
 echo "$3" > volume-name
 touch "$2"
@@ -97,13 +97,13 @@ touch "$2"
     def test_signed_artifacts_include_tickets_and_keep_source_untouched(self):
         result = self.package()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.root / "volume-name").read_text().strip(), "Soviff")
-        self.assertEqual((self.root / "submissions").read_text().splitlines(), ["soviff-0.1.0-darwin-universal.dmg"])
-        self.assertEqual((self.app / "Contents/MacOS/soviff-desktop").read_text(), "original")
-        self.assertEqual((self.out / "soviff-darwin-universal").read_text().strip(), "signed")
-        with ZipFile(self.out / "soviff-darwin-universal.app.zip") as archive:
-            self.assertIn("Soviff.app/ticket", archive.namelist())
-        self.assertEqual((self.out / "soviff-0.1.0-darwin-universal.dmg").read_text(), "signed\nticket\n")
+        self.assertEqual((self.root / "volume-name").read_text().strip(), "Tovvu")
+        self.assertEqual((self.root / "submissions").read_text().splitlines(), ["tovvu-0.1.0-darwin-universal.dmg"])
+        self.assertEqual((self.app / "Contents/MacOS/tovvu-desktop").read_text(), "original")
+        self.assertEqual((self.out / "tovvu-darwin-universal").read_text().strip(), "signed")
+        with ZipFile(self.out / "tovvu-darwin-universal.app.zip") as archive:
+            self.assertIn("Tovvu.app/ticket", archive.namelist())
+        self.assertEqual((self.out / "tovvu-0.1.0-darwin-universal.dmg").read_text(), "signed\nticket\n")
         checks = (self.root / "checks").read_text()
         self.assertIn("--type execute", checks)
         self.assertIn("--type open", checks)
@@ -112,15 +112,15 @@ touch "$2"
         result = self.package(dmg=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root / "submissions").read_text().splitlines(), ["submit.zip"])
-        for name in ("soviff-darwin-universal.app.zip", "soviff-0.1.0-darwin-universal.zip"):
+        for name in ("tovvu-darwin-universal.app.zip", "tovvu-0.1.0-darwin-universal.zip"):
             with ZipFile(self.out / name) as archive:
-                self.assertIn("Soviff.app/ticket", archive.namelist())
+                self.assertIn("Tovvu.app/ticket", archive.namelist())
         self.assertNotIn("--type open", (self.root / "checks").read_text())
 
     def test_missing_app_ticket_stops_release_without_resubmitting(self):
         result = self.package(fail_app=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual((self.root / "submissions").read_text().splitlines(), ["soviff-0.1.0-darwin-universal.dmg"])
+        self.assertEqual((self.root / "submissions").read_text().splitlines(), ["tovvu-0.1.0-darwin-universal.dmg"])
         self.assertFalse(list(self.out.iterdir()))
 
     def test_rejection_stops_the_release(self):

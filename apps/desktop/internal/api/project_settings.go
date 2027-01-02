@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/workspaces"
 )
 
 var badgeColorPattern = regexp.MustCompile("^#([a-fA-F0-9]{3}|[a-fA-F0-9]{6})$")

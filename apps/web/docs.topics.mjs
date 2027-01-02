@@ -40,7 +40,7 @@ export const DOCS_TOPICS = {
     ['setup', 'Setup scripts and shared files'],
     ['organize', 'Organize projects and spaces'],
     ['lifecycle', 'Sleep, archive and clean up'],
-    ['external', 'Worktrees made outside Soviff'],
+    ['external', 'Worktrees made outside Tovvu'],
   ],
   '/docs/guides/git-and-review/': [
     ['source-control', 'Source Control'],

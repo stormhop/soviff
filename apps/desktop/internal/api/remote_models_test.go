@@ -3,8 +3,8 @@ package api
 import (
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/remote"
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/remote"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 func TestRemoteCatalogDefaultsAreAccepted(t *testing.T) {

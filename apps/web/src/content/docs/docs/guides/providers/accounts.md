@@ -3,7 +3,7 @@ title: "Accounts and sign-in"
 description: "Use the login you already have, add more accounts and switch between them."
 ---
 
-If you are already signed in to an agent in the terminal, Soviff uses that login and shows it as **System default**.
+If you are already signed in to an agent in the terminal, Tovvu uses that login and shows it as **System default**.
 
 ## Sign in
 

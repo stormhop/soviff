@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func TestClaudeBuildsPermissionAndMCPArguments(t *testing.T) {
@@ -36,7 +36,7 @@ func TestClaudeBuildsPermissionAndMCPArguments(t *testing.T) {
 			Kind:         "claude",
 			ProjectRoot:  workspace,
 			Binary:       binary,
-			HelperBinary: "/opt/soviff/soviff",
+			HelperBinary: "/opt/tovvu/tovvu",
 			Env:          []string{"PATH=/usr/bin:/bin", "ARGS_FILE=" + argsPath, "MCP_CAPTURE_FILE=" + mcpPath},
 			Permissions: model.PermissionSettings{
 				AllowedTools:    []string{"Read"},
@@ -78,7 +78,7 @@ func TestClaudeBuildsPermissionAndMCPArguments(t *testing.T) {
 	if !containsPair("--disallowedTools", "Bash,Bash(rm -rf *)") {
 		t.Fatalf("Claude disallowed tools argument missing: %#v", args)
 	}
-	if !containsPair("--permission-prompt-tool", "mcp__soviff_permission__approve") {
+	if !containsPair("--permission-prompt-tool", "mcp__tovvu_permission__approve") {
 		t.Fatalf("Claude permission prompt tool argument missing: %#v", args)
 	}
 	configIndex := slices.Index(args, "--mcp-config")
@@ -114,7 +114,7 @@ func TestClaudeBuildsPermissionAndMCPArguments(t *testing.T) {
 	if _, ok := decoded.Servers["disabled"]; ok {
 		t.Fatalf("disabled MCP server was included: %s", config)
 	}
-	if decoded.Servers["soviff_permission"].Command != "/opt/soviff/soviff" {
+	if decoded.Servers["tovvu_permission"].Command != "/opt/tovvu/tovvu" {
 		t.Fatalf("permission bridge was not included in MCP config: %s", config)
 	}
 }
@@ -148,7 +148,7 @@ func TestClaudeSurvivesVeryLargeOutputLine(t *testing.T) {
 		"printf '%s\\n' '{\"type\":\"result\",\"result\":\"ok\"}'\n"
 	binary = testcli.Script(t, binary, script)
 	session := &claudeSession{
-		cfg:  SessionConfig{ThreadID: "thread", Workspace: workspace, ProviderID: "claude", ProviderName: "Claude", Kind: "claude", Binary: binary, HelperBinary: "/opt/soviff/soviff", Env: []string{"PATH=/usr/bin:/bin"}},
+		cfg:  SessionConfig{ThreadID: "thread", Workspace: workspace, ProviderID: "claude", ProviderName: "Claude", Kind: "claude", Binary: binary, HelperBinary: "/opt/tovvu/tovvu", Env: []string{"PATH=/usr/bin:/bin"}},
 		sink: newRecordingSink(),
 	}
 	defer session.Close()

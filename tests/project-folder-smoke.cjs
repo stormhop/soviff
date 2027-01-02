@@ -8,10 +8,10 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { post } = require("./lib/workspace-smoke.cjs");
 
 async function smoke() {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-picker-home-"));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-picker-home-"));
   let browser, preview;
   try {
-    preview = await startTempPreview("soviff-picker-", {
+    preview = await startTempPreview("tovvu-picker-", {
       ...process.env,
       HOME: home,
       CODEX_HOME: path.join(home, "codex"),
@@ -48,7 +48,7 @@ async function smoke() {
       await page.getByRole("menuitem", { name: "Выбрать папку…", exact: true }).click();
     };
     await page.goto(preview.url);
-    const welcome = page.locator("section").filter({ has: page.getByRole("heading", { name: "Soviff", exact: true }) }).last();
+    const welcome = page.locator("section").filter({ has: page.getByRole("heading", { name: "Tovvu", exact: true }) }).last();
     await welcome.getByText("Начните чат или добавьте проект.", { exact: true }).waitFor();
     await welcome.getByRole("button", { name: "Новый чат без проекта", exact: true }).waitFor();
     assert.equal(await button("Создать рабочее дерево").count(), 0);

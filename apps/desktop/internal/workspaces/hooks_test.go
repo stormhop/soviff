@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 func TestHookParsing(t *testing.T) {
@@ -75,7 +75,7 @@ func TestIncludeAndShareOrder(t *testing.T) {
 
 func TestEffectiveHookSources(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "soviff.yaml"), []byte("scripts: {setup: shared}\ndefaultTabs: [{title: First, command: first}, {command: second}]"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "tovvu.yaml"), []byte("scripts: {setup: shared}\ndefaultTabs: [{title: First, command: first}, {command: second}]"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	p := model.Project{LocalSetup: "local"}
@@ -107,7 +107,7 @@ func TestArchiveTrust(t *testing.T) {
 		t.Fatal("changed archive script kept old trust")
 	}
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "soviff.yaml"), []byte("scripts: {archive: 'shared'}\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "tovvu.yaml"), []byte("scripts: {archive: 'shared'}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	local, err := EffectiveHooks(model.Project{LocalArchive: "mine"}, root, false)
@@ -129,7 +129,7 @@ func TestSetupPolicyAndEmptyTrust(t *testing.T) {
 	}
 	writeConfig := func(data string) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(root, "soviff.yaml"), []byte(data), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "tovvu.yaml"), []byte(data), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -3,7 +3,7 @@ package accounts
 import (
 	"errors"
 	"github.com/google/uuid"
-	"github.com/stormhop/soviff/apps/desktop/internal/dirlink"
+	"github.com/stormhop/tovvu/apps/desktop/internal/dirlink"
 	"os"
 	"path/filepath"
 	"slices"

@@ -157,12 +157,12 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     }
     if (process.env.FIXTURE_TEAMS) {
       const text = params.prompt.map((block) => block.text || "").join("\n");
-      const dispatch = text.startsWith("You coordinate a Soviff team");
+      const dispatch = text.startsWith("You coordinate a Tovvu team");
       if (dispatch) {
         require("node:assert/strict").equal(model, "large");
         if (text.includes("Test integrated team flow.")) {
           const assign = (role, title, ...args) =>
-            JSON.parse(require("node:child_process").execFileSync(process.env.SOVIFF_CLI_COMMAND, [
+            JSON.parse(require("node:child_process").execFileSync(process.env.TOVVU_CLI_COMMAND, [
               "orchestration", "worker-start", "--role", role, "--task-title", title, "--spec", title, ...args, "--json",
             ], { encoding: "utf8" })).result;
           const writer = assign("implementation", "Build export");
@@ -173,7 +173,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
         const tasks = text.includes("Test integrated team flow.") ? [] :
           text.includes("Compare both guides.") ? ["Audit CLI", "Audit settings"] : ["Export Markdown"];
         for (const title of tasks) {
-          require("node:child_process").execFileSync(process.env.SOVIFF_CLI_COMMAND, [
+          require("node:child_process").execFileSync(process.env.TOVVU_CLI_COMMAND, [
             "orchestration", "worker-start", "--role", "implementation",
             "--spec", title, "--task-title", title,
           ]);

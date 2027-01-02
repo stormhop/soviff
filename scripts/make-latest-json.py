@@ -9,10 +9,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DEFAULT_ASSETS = {
-    "darwin-universal": "soviff-darwin-universal",
-    "darwin-universal-app": "soviff-darwin-universal.app.zip",
-    "windows-amd64-bundle": "soviff-{version}-windows-amd64-portable.zip",
-    "windows-arm64-bundle": "soviff-{version}-windows-arm64-portable.zip",
+    "darwin-universal": "tovvu-darwin-universal",
+    "darwin-universal-app": "tovvu-darwin-universal.app.zip",
+    "windows-amd64-bundle": "tovvu-{version}-windows-amd64-portable.zip",
+    "windows-arm64-bundle": "tovvu-{version}-windows-arm64-portable.zip",
 }
 
 
@@ -25,7 +25,7 @@ def sha256_file(path: Path) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate latest.json for the Soviff auto-updater.")
+    parser = argparse.ArgumentParser(description="Generate latest.json for the Tovvu auto-updater.")
     parser.add_argument("--release-dir", required=True, type=Path)
     parser.add_argument("--tag", required=True, help="release tag, e.g. v0.1.0")
     parser.add_argument("--repo", required=True, help="owner/repo that hosts the releases")

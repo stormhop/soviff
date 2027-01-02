@@ -36,7 +36,7 @@ type Diagnostics struct {
 }
 
 func appLogPath(dir string) string {
-	return filepath.Join(dir, "logs", "soviff.log")
+	return filepath.Join(dir, "logs", "tovvu.log")
 }
 
 func StartLog(dir string) (io.Closer, error) {
@@ -55,7 +55,7 @@ func StartLog(dir string) (io.Closer, error) {
 	}
 	log.SetOutput(io.MultiWriter(file, os.Stderr))
 	_ = debug.SetCrashOutput(file, debug.CrashOptions{})
-	log.Printf("Soviff %s started on %s %s %s", AppVersion(), runtime.GOOS, osVersion(), runtime.GOARCH)
+	log.Printf("Tovvu %s started on %s %s %s", AppVersion(), runtime.GOOS, osVersion(), runtime.GOARCH)
 	return file, nil
 }
 
@@ -131,7 +131,7 @@ func buildRevision() string {
 
 func (a *API) diagnostics(ctx context.Context) Diagnostics {
 	result := Diagnostics{
-		App:          "Soviff",
+		App:          "Tovvu",
 		Version:      AppVersion(),
 		Revision:     buildRevision(),
 		Platform:     runtime.GOOS,

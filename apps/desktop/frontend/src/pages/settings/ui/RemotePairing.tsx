@@ -70,7 +70,7 @@ async function request(
 ): Promise<Panel | null> {
   const response = await fetch("/api/remote/panel", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Soviff-Desktop": "1" },
+    headers: { "Content-Type": "application/json", "X-Tovvu-Desktop": "1" },
     body: JSON.stringify({ action, id, ...access }),
     cache: "no-store",
     signal,
@@ -528,7 +528,7 @@ export function RemotePairing() {
         waiting
           ? undefined
           : panel.retrying
-          ? status + " " + msg("Soviff will try again automatically.")
+          ? status + " " + msg("Tovvu will try again automatically.")
           : status
       }
       action={
@@ -580,7 +580,7 @@ export function RemotePairing() {
         <p className="text-xs text-muted-foreground">
           {site
             ? msg(
-                "Messages are encrypted between the phone and this computer. Keep it awake and Soviff running.",
+                "Messages are encrypted between the phone and this computer. Keep it awake and Tovvu running.",
               )
             : msg(
                 "Encrypted traffic. A proxy serving the client can replace its code. Keep the computer awake.",
@@ -660,7 +660,7 @@ export function RemotePairing() {
                 {invite.project === "@app" && (
                   <p className="max-w-sm text-xs text-muted-foreground">
                     {msg(
-                      "These permissions apply across Soviff, including future projects.",
+                      "These permissions apply across Tovvu, including future projects.",
                     )}
                   </p>
                 )}
@@ -675,7 +675,7 @@ export function RemotePairing() {
                     : invite.code
                       ? msg("Approve only if both codes match.")
                       : msg(
-                          "Scan with your phone camera. On iPhone, add Soviff to the Home Screen and scan the same code again there.",
+                          "Scan with your phone camera. On iPhone, add Tovvu to the Home Screen and scan the same code again there.",
                         )}
                 </p>
                 <p className="text-xs text-muted-foreground">

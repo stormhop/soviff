@@ -3,7 +3,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function run() {
-  const preview = await startTempPreview("soviff-jira-loading-", process.env, { fixture: "jira" });
+  const preview = await startTempPreview("tovvu-jira-loading-", process.env, { fixture: "jira" });
   const shots = process.env.SHOTS;
   let browser;
   let page;
@@ -169,7 +169,7 @@ async function run() {
     await page.keyboard.press("Escape");
 
     release = hold("worklogs");
-    await page.evaluate(() => { localStorage.setItem("soviff.jira.view-mode.v1", "time"); });
+    await page.evaluate(() => { localStorage.setItem("tovvu.jira.view-mode.v1", "time"); });
     await page.reload();
     await page.addStyleTag({ content: "@layer theme { button { align-items: flex-start; } }" });
     await page.locator(".jira-day .animate-pulse").first().waitFor();
@@ -242,12 +242,12 @@ async function run() {
     await create.getByRole("combobox", { name: "Issue type" }).getByText("Loading…").waitFor();
     release();
     await create.getByRole("combobox", { name: "Issue type" }).getByText("Task").waitFor();
-    await create.getByPlaceholder("Short summary of the issue").fill("Created from Soviff");
+    await create.getByPlaceholder("Short summary of the issue").fill("Created from Tovvu");
     await create.getByRole("combobox", { name: "Assignee" }).click();
     await page.getByRole("option", { name: "Sam Rivera" }).click();
     await create.getByRole("button", { name: "Create issue" }).click();
     await create.waitFor({ state: "detached" });
-    const made = page.locator(".jira-card", { hasText: "Created from Soviff" });
+    const made = page.locator(".jira-card", { hasText: "Created from Tovvu" });
     await made.waitFor();
     await made.getByRole("img", { name: "Sam Rivera" }).waitFor();
     assert.deepEqual(errors, []);

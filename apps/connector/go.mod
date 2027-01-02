@@ -1,4 +1,4 @@
-module github.com/stormhop/soviff/apps/connector
+module github.com/stormhop/tovvu/apps/connector
 
 go 1.27.5
 

@@ -1,5 +1,5 @@
 {
-  "name": "soviff-monorepo",
+  "name": "tovvu-monorepo",
   "private": true,
   "license": "Apache-2.0",
   "workspaces": [
@@ -15,10 +15,10 @@
     "desktop:dev": "make dev",
     "desktop:build": "make build",
     "backend:test": "make test-race",
-    "web:dev": "npm --workspace @soviff/web run dev",
-    "web:build": "npm --workspace @soviff/web run build",
-    "web:preview": "npm --workspace @soviff/web run preview",
-    "web:check": "npm --workspace @soviff/web run check",
+    "web:dev": "npm --workspace @tovvu/web run dev",
+    "web:build": "npm --workspace @tovvu/web run build",
+    "web:preview": "npm --workspace @tovvu/web run preview",
+    "web:check": "npm --workspace @tovvu/web run check",
     "web:scenes": "node scripts/gen-scenes.mjs",
     "web:assets": "node scripts/gen-web-assets.mjs",
     "web:screenshots": "node scripts/gen-docs-screenshots.mjs",

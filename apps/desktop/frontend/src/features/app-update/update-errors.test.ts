@@ -4,7 +4,7 @@ import { friendlyUpdateError } from "./update-errors";
 describe("friendlyUpdateError", () => {
   it("hides service URLs and surfaces timeout guidance", () => {
     const message = friendlyUpdateError(
-      'Get "https://github.com/stormhop/soviff/releases/latest/download/latest.json": i/o timeout',
+      'Get "https://github.com/stormhop/tovvu/releases/latest/download/latest.json": i/o timeout',
       "check for updates",
     );
     expect(message).toContain("timed out");

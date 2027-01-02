@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 type TaskChat = { workspaceId: string; threadId: string; host: string };
 
-const widthKey = "soviff.tasks.chat-width";
+const widthKey = "tovvu.tasks.chat-width";
 
 function initialWidth() {
   try {

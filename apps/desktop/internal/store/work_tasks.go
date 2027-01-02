@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 const taskMembers = " WHERE json_extract(w.data,'$.taskId')=? ORDER BY json_extract(w.data,'$.createdAt'),w.id"

@@ -22,7 +22,7 @@ import (
 	"github.com/coder/websocket"
 )
 
-const protocolVersion = 4
+const protocolVersion = 5
 const uploadTimeout = time.Minute
 
 func secretKey() string {
@@ -67,7 +67,7 @@ func (c *channel) seal(value any) ([]byte, error) {
 }
 
 func derive(secret, endpoint string, salt []byte) (*channel, error) {
-	key, err := hkdf.Key(sha256.New, []byte(secret), salt, "Soviff Remote v4 "+endpoint, 32)
+	key, err := hkdf.Key(sha256.New, []byte(secret), salt, "Tovvu Remote v5 "+endpoint, 32)
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +252,7 @@ func (h handler) public(w http.ResponseWriter, r *http.Request) {
 	}
 	inner.Host = r.Host
 	inner.Header.Set("Origin", p.origin)
-	inner.Header.Set("X-Soviff-Remote", "1")
+	inner.Header.Set("X-Tovvu-Remote", "1")
 	inner.Header.Set("User-Agent", r.UserAgent())
 	inner.Header.Set("Content-Type", "application/json")
 	switch e.role {

@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-app="${1:?expected Soviff.app}"
+app="${1:?expected Tovvu.app}"
 out="${2:?expected output directory}"
 version="${3:?expected version}"
 darwin="$(cd "$(dirname "$0")" && pwd)"
@@ -15,7 +15,7 @@ if [[ -n "${APPLE_SIGNING_KEYCHAIN:-}" ]]; then
   auth=(--key "${APPLE_API_KEY_PATH:?}" --key-id "${APPLE_API_KEY_ID:?}" --issuer "${APPLE_API_ISSUER_ID:?}")
   keychain="$APPLE_SIGNING_KEYCHAIN"
 else
-  auth=(--keychain-profile "${APPLE_NOTARY_PROFILE:-soviff-notary}")
+  auth=(--keychain-profile "${APPLE_NOTARY_PROFILE:-tovvu-notary}")
   keychain="$HOME/Library/Keychains/login.keychain-db"
 fi
 
@@ -25,21 +25,21 @@ if [[ ! "$identity" =~ ^[0-9A-Fa-f]{40}$ ]]; then
   exit 1
 fi
 
-ditto "$app" "$work/Soviff.app"
-app="$work/Soviff.app"
-standalone="$work/soviff-desktop"
+ditto "$app" "$work/Tovvu.app"
+app="$work/Tovvu.app"
+standalone="$work/tovvu-desktop"
 entitlements="$darwin/entitlements.plist"
-cp "$app/Contents/MacOS/soviff-desktop" "$standalone"
-codesign --force --timestamp --options runtime --entitlements "$entitlements" --identifier dev.soviff.app --keychain "$keychain" --sign "$identity" "$standalone"
+cp "$app/Contents/MacOS/tovvu-desktop" "$standalone"
+codesign --force --timestamp --options runtime --entitlements "$entitlements" --identifier dev.tovvu.app --keychain "$keychain" --sign "$identity" "$standalone"
 codesign --verify --strict "$standalone"
-codesign --force --timestamp --options runtime --identifier dev.soviff.cli --keychain "$keychain" --sign "$identity" "$app/Contents/MacOS/soviff"
+codesign --force --timestamp --options runtime --identifier dev.tovvu.cli --keychain "$keychain" --sign "$identity" "$app/Contents/MacOS/tovvu"
 codesign --force --timestamp --options runtime --entitlements "$entitlements" --keychain "$keychain" --sign "$identity" "$app"
 codesign --verify --deep --strict "$app"
 
 dmg=""
 if command -v create-dmg >/dev/null || [[ -n "${CI:-}" ]]; then
-  dmg="$work/soviff-$version-darwin-universal.dmg"
-  "$darwin/make-dmg.sh" "$app" "$dmg" "Soviff"
+  dmg="$work/tovvu-$version-darwin-universal.dmg"
+  "$darwin/make-dmg.sh" "$app" "$dmg" "Tovvu"
   codesign --force --timestamp --keychain "$keychain" --sign "$identity" "$dmg"
   submission="$dmg"
 else
@@ -67,12 +67,12 @@ fi
 
 xcrun stapler staple "$app"
 xcrun stapler validate "$app"
-binary="$out/soviff-darwin-universal"
+binary="$out/tovvu-darwin-universal"
 cp "$standalone" "$binary"
 codesign --verify --strict "$binary"
 ditto -c -k --keepParent "$app" "$binary.app.zip"
 ditto -x -k "$binary.app.zip" "$work/unpacked"
-unpacked="$work/unpacked/Soviff.app"
+unpacked="$work/unpacked/Tovvu.app"
 codesign --verify --deep --strict "$unpacked"
 xcrun stapler validate "$unpacked"
 spctl --assess --type execute --verbose "$unpacked"
@@ -80,5 +80,5 @@ spctl --assess --type execute --verbose "$unpacked"
 if [[ -n "$dmg" ]]; then
   mv "$dmg" "$out/"
 else
-  cp "$binary.app.zip" "$out/soviff-$version-darwin-universal.zip"
+  cp "$binary.app.zip" "$out/tovvu-$version-darwin-universal.zip"
 fi

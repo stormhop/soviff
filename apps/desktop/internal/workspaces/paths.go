@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/stormhop/soviff/apps/desktop/internal/dirlink"
+	"github.com/stormhop/tovvu/apps/desktop/internal/dirlink"
 	"io"
 	"io/fs"
 	"os"
@@ -179,7 +179,7 @@ func ApplyPaths(ctx context.Context, root, dest string, personal, shared []strin
 			}
 			budget.bytes -= size
 		}
-		temp, err := os.MkdirTemp(filepath.Dir(dst), ".soviff-copy-")
+		temp, err := os.MkdirTemp(filepath.Dir(dst), ".tovvu-copy-")
 		if err != nil {
 			return err
 		}

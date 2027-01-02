@@ -7,24 +7,24 @@ import (
 	"strings"
 )
 
-const shellIntegrationMarker = ".soviff-managed"
+const shellIntegrationMarker = ".tovvu-managed"
 
-const zshEnvScript = `# Managed by Soviff. Do not edit; directory is regenerated automatically.
-typeset -g __soviff_orig_zdotdir="${SOVIFF_ORIG_ZDOTDIR:-}"
-typeset -g __soviff_integration_dir="${ZDOTDIR:-}"
-if [[ -n "$__soviff_orig_zdotdir" && ! -f "$__soviff_orig_zdotdir/.soviff-managed" && -d "$__soviff_orig_zdotdir" ]]; then
-  builtin export ZDOTDIR="$__soviff_orig_zdotdir"
+const zshEnvScript = `# Managed by Tovvu. Do not edit; directory is regenerated automatically.
+typeset -g __tovvu_orig_zdotdir="${TOVVU_ORIG_ZDOTDIR:-}"
+typeset -g __tovvu_integration_dir="${ZDOTDIR:-}"
+if [[ -n "$__tovvu_orig_zdotdir" && ! -f "$__tovvu_orig_zdotdir/.tovvu-managed" && -d "$__tovvu_orig_zdotdir" ]]; then
+  builtin export ZDOTDIR="$__tovvu_orig_zdotdir"
 else
   builtin unset ZDOTDIR
 fi
-builtin unset SOVIFF_ORIG_ZDOTDIR
+builtin unset TOVVU_ORIG_ZDOTDIR
 
 if [[ -f "${ZDOTDIR:-$HOME}/.zshenv" ]]; then
   builtin source "${ZDOTDIR:-$HOME}/.zshenv"
 fi
 
 if [[ -o interactive ]]; then
-  __soviff_urlencode_pwd() {
+  __tovvu_urlencode_pwd() {
     builtin emulate -L zsh
     builtin local str="$PWD" out="" i ch hex
     for (( i = 1; i <= ${#str}; i++ )); do
@@ -40,36 +40,36 @@ if [[ -o interactive ]]; then
     builtin printf '%s' "$out"
   }
 
-  __soviff_osc7() {
-    builtin printf '\033]7;file://%s%s\007' "${HOST:-localhost}" "$(__soviff_urlencode_pwd)"
+  __tovvu_osc7() {
+    builtin printf '\033]7;file://%s%s\007' "${HOST:-localhost}" "$(__tovvu_urlencode_pwd)"
   }
 
-  typeset -gi __soviff_prompt_seen=0
-  typeset -gi __soviff_in_cmd=0
+  typeset -gi __tovvu_prompt_seen=0
+  typeset -gi __tovvu_in_cmd=0
 
-  __soviff_precmd() {
+  __tovvu_precmd() {
     builtin local last_status=$?
-    if (( __soviff_in_cmd )); then
+    if (( __tovvu_in_cmd )); then
       builtin printf '\033]133;D;%d\007' "$last_status"
-      __soviff_in_cmd=0
-    elif (( __soviff_prompt_seen )); then
+      __tovvu_in_cmd=0
+    elif (( __tovvu_prompt_seen )); then
       builtin printf '\033]133;D\007'
     fi
-    __soviff_prompt_seen=1
-    __soviff_osc7
+    __tovvu_prompt_seen=1
+    __tovvu_osc7
     builtin printf '\033]133;A\007'
   }
 
-  __soviff_preexec() {
-    __soviff_in_cmd=1
+  __tovvu_preexec() {
+    __tovvu_in_cmd=1
     builtin printf '\033]133;C\007'
   }
 
-  if [[ -z "${__soviff_hooks_installed:-}" ]]; then
-    typeset -g __soviff_hooks_installed=1
+  if [[ -z "${__tovvu_hooks_installed:-}" ]]; then
+    typeset -g __tovvu_hooks_installed=1
     builtin autoload -Uz add-zsh-hook 2>/dev/null && {
-      add-zsh-hook precmd __soviff_precmd
-      add-zsh-hook preexec __soviff_preexec
+      add-zsh-hook precmd __tovvu_precmd
+      add-zsh-hook preexec __tovvu_preexec
     }
   fi
 fi
@@ -84,34 +84,34 @@ const zshRcScript = `if [[ -f "${ZDOTDIR:-$HOME}/.zshrc" ]]; then builtin source
 const zshLoginScript = `if [[ -f "${ZDOTDIR:-$HOME}/.zlogin" ]]; then builtin source "${ZDOTDIR:-$HOME}/.zlogin"; fi
 `
 
-const fishIntegrationScript = `# Managed by Soviff. Do not edit; directory is regenerated automatically.
-if status --is-interactive; and not set -q __soviff_fish_hooks_installed
-    set -g __soviff_fish_hooks_installed 1
-    set -g __soviff_fish_in_cmd 0
+const fishIntegrationScript = `# Managed by Tovvu. Do not edit; directory is regenerated automatically.
+if status --is-interactive; and not set -q __tovvu_fish_hooks_installed
+    set -g __tovvu_fish_hooks_installed 1
+    set -g __tovvu_fish_in_cmd 0
 
-    function __soviff_emit_osc7
+    function __tovvu_emit_osc7
         set -l encoded (string escape --style=url -- $PWD)
         printf '\033]7;file://%s%s\007' (hostname) $encoded
     end
 
-    function __soviff_fish_prompt --on-event fish_prompt
+    function __tovvu_fish_prompt --on-event fish_prompt
         set -l last_status $status
-        if test "$__soviff_fish_in_cmd" = 1
+        if test "$__tovvu_fish_in_cmd" = 1
             printf '\033]133;D;%d\007' $last_status
-            set -g __soviff_fish_in_cmd 0
+            set -g __tovvu_fish_in_cmd 0
         end
-        __soviff_emit_osc7
+        __tovvu_emit_osc7
         printf '\033]133;A\007'
     end
 
-    function __soviff_fish_preexec --on-event fish_preexec
-        set -g __soviff_fish_in_cmd 1
+    function __tovvu_fish_preexec --on-event fish_preexec
+        set -g __tovvu_fish_in_cmd 1
         printf '\033]133;C\007'
     end
 end
 `
 
-const bashIntegrationScript = `# Managed by Soviff. Do not edit; directory is regenerated automatically.
+const bashIntegrationScript = `# Managed by Tovvu. Do not edit; directory is regenerated automatically.
 if [ -f /etc/profile ]; then . /etc/profile; fi
 if [ -f "$HOME/.bash_profile" ]; then
   . "$HOME/.bash_profile"
@@ -122,32 +122,32 @@ elif [ -f "$HOME/.profile" ]; then
 fi
 if [ -f "$HOME/.bashrc" ]; then . "$HOME/.bashrc"; fi
 
-if [ -z "${__soviff_bash_hooks_installed:-}" ]; then
-  __soviff_bash_hooks_installed=1
-  __soviff_bash_in_cmd=0
+if [ -z "${__tovvu_bash_hooks_installed:-}" ]; then
+  __tovvu_bash_hooks_installed=1
+  __tovvu_bash_in_cmd=0
 
-  __soviff_bash_precmd() {
+  __tovvu_bash_precmd() {
     local last_status=$?
-    if [ "$__soviff_bash_in_cmd" = "1" ]; then
+    if [ "$__tovvu_bash_in_cmd" = "1" ]; then
       printf '\033]133;D;%d\007' "$last_status"
-      __soviff_bash_in_cmd=0
+      __tovvu_bash_in_cmd=0
     fi
     printf '\033]7;file://%s%s\007' "${HOSTNAME:-localhost}" "$PWD"
     printf '\033]133;A\007'
   }
 
-  __soviff_bash_preexec() {
+  __tovvu_bash_preexec() {
     [ "$BASH_COMMAND" = "$PROMPT_COMMAND" ] && return
-    [ "$__soviff_bash_in_cmd" = "1" ] && return
-    __soviff_bash_in_cmd=1
+    [ "$__tovvu_bash_in_cmd" = "1" ] && return
+    __tovvu_bash_in_cmd=1
     printf '\033]133;C\007'
   }
 
-  trap '__soviff_bash_preexec' DEBUG
+  trap '__tovvu_bash_preexec' DEBUG
   if [ -n "${PROMPT_COMMAND:-}" ]; then
-    PROMPT_COMMAND="__soviff_bash_precmd;${PROMPT_COMMAND}"
+    PROMPT_COMMAND="__tovvu_bash_precmd;${PROMPT_COMMAND}"
   else
-    PROMPT_COMMAND="__soviff_bash_precmd"
+    PROMPT_COMMAND="__tovvu_bash_precmd"
   fi
 fi
 `
@@ -166,13 +166,13 @@ func ensureShellIntegrationDir(stateDir string) (string, error) {
 		}
 	}
 	files := map[string]string{
-		filepath.Join(zshDir, shellIntegrationMarker):           "1\n",
-		filepath.Join(zshDir, ".zshenv"):                        zshEnvScript,
-		filepath.Join(zshDir, ".zprofile"):                      zshProfileScript,
-		filepath.Join(zshDir, ".zshrc"):                         zshRcScript,
-		filepath.Join(zshDir, ".zlogin"):                        zshLoginScript,
-		filepath.Join(fishDir, "soviff-shell-integration.fish"): fishIntegrationScript,
-		filepath.Join(bashDir, "init.sh"):                       bashIntegrationScript,
+		filepath.Join(zshDir, shellIntegrationMarker):          "1\n",
+		filepath.Join(zshDir, ".zshenv"):                       zshEnvScript,
+		filepath.Join(zshDir, ".zprofile"):                     zshProfileScript,
+		filepath.Join(zshDir, ".zshrc"):                        zshRcScript,
+		filepath.Join(zshDir, ".zlogin"):                       zshLoginScript,
+		filepath.Join(fishDir, "tovvu-shell-integration.fish"): fishIntegrationScript,
+		filepath.Join(bashDir, "init.sh"):                      bashIntegrationScript,
 	}
 	for path, content := range files {
 		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
@@ -224,7 +224,7 @@ func shellIntegrationSetup(stateDir, shell string, args []string) (extraEnv []st
 		env := []string{"ZDOTDIR=" + zshDir}
 		if orig := os.Getenv("ZDOTDIR"); orig != "" {
 			if _, err := os.Stat(filepath.Join(orig, shellIntegrationMarker)); err != nil {
-				env = append(env, "SOVIFF_ORIG_ZDOTDIR="+orig)
+				env = append(env, "TOVVU_ORIG_ZDOTDIR="+orig)
 			}
 		}
 		return env, args

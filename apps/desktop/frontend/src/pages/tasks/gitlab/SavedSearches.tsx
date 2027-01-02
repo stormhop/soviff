@@ -23,7 +23,7 @@ export function SavedSearches({
   const [name, rename] = useState("");
   const [saved, setSaved] = useState<SavedSearch[]>([]);
   const [error, fail] = useState(false);
-  const key = "soviff.gitlab.saved-searches." + scope;
+  const key = "tovvu.gitlab.saved-searches." + scope;
   const title = name.trim();
   const match = (entry: SavedSearch) =>
     entry.text === text.trim() && JSON.stringify(entry.options) === JSON.stringify(options);

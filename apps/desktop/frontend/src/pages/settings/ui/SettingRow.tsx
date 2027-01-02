@@ -38,7 +38,7 @@ export const descriptions: Record<string, string> = {
   "Speech language": "The language you speak. English terms inside Russian or Ukrainian speech are recognized too.",
   "Words to recognize": "Names and terms, one per line. To write a word differently, add the result after an equals sign: ребейз = rebase.",
   "Generated chat titles": "Name chats from the first prompt.",
-  "Trust the folder when Soviff starts an agent":
+  "Trust the folder when Tovvu starts an agent":
     "Automatically trust project settings and hooks. Turn off to let agents ask for unconfirmed folders.",
   "Inactive for days": "Count from the last workspace activity.",
   "Workspace directory": "Parent folder for new worktrees.",

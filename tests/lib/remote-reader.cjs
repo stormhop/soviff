@@ -17,7 +17,7 @@ async function readerFixture(preview, post, record) {
     });
     assert.match(chat.id, /^[a-zA-Z0-9-]+$/);
     chats.push(chat);
-    execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
+    execFileSync("sqlite3", [path.join(preview.state, "tovvu.db")], {
       input: `PRAGMA trusted_schema=ON; UPDATE threads SET status='${status}' WHERE id='${chat.id}';`,
     });
   }
@@ -31,7 +31,7 @@ async function readerFixture(preview, post, record) {
     "",
     "[local](file:///private/file) ![remote](https://invalid.example/test.png)",
   ].join("\n");
-  execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
+  execFileSync("sqlite3", [path.join(preview.state, "tovvu.db")], {
     input: `PRAGMA trusted_schema=ON; BEGIN;
  INSERT INTO turns(id,thread_id,turn_index,status,started_at) VALUES('read-turn','${id}',1,'completed','2026-01-01T12:00:00Z');
  WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<115)

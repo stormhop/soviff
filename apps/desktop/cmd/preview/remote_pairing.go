@@ -15,14 +15,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/api"
-	"github.com/stormhop/soviff/apps/desktop/internal/remote"
+	"github.com/stormhop/tovvu/apps/desktop/internal/api"
+	"github.com/stormhop/tovvu/apps/desktop/internal/remote"
 )
 
 type previewRemote struct{ *api.API }
 
 func (p previewRemote) RemoteTasks(ctx context.Context, project, service string) ([]remote.Task, error) {
-	if os.Getenv("SOVIFF_SMOKE_SERVICES") != "1" {
+	if os.Getenv("TOVVU_SMOKE_SERVICES") != "1" {
 		return p.API.RemoteTasks(ctx, project, service)
 	}
 	return []remote.Task{{ID: "#42", Kind: "Issue", Title: "Check mobile navigation", State: "Open"}}, nil
@@ -42,7 +42,7 @@ func (p pushRecorder) RoundTrip(r *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	file, err := os.OpenFile(os.Getenv("SOVIFF_SMOKE_PUSH"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	file, err := os.OpenFile(os.Getenv("TOVVU_SMOKE_PUSH"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func (p pushRecorder) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func startPairingFixture(srv *api.API, reader, speech fs.FS) func() {
 	var site *httptest.Server
-	if os.Getenv("SOVIFF_SMOKE_CLIENT") == "1" {
+	if os.Getenv("TOVVU_SMOKE_CLIENT") == "1" {
 		mux := http.NewServeMux()
 		mux.Handle("/", http.FileServer(http.FS(reader)))
 		mux.Handle("/speech/", http.StripPrefix("/speech/", http.FileServer(http.FS(speech))))
@@ -66,15 +66,15 @@ func startPairingFixture(srv *api.API, reader, speech fs.FS) func() {
 		}
 		port := slot.Addr().(*net.TCPAddr).Port
 		slot.Close()
-		if err := os.Setenv("SOVIFF_REMOTE_PORT", strconv.Itoa(port)); err != nil {
+		if err := os.Setenv("TOVVU_REMOTE_PORT", strconv.Itoa(port)); err != nil {
 			panic(err)
 		}
-		if err := os.Setenv("SOVIFF_REMOTE_CLIENT_ORIGIN", site.URL); err != nil {
+		if err := os.Setenv("TOVVU_REMOTE_CLIENT_ORIGIN", site.URL); err != nil {
 			panic(err)
 		}
 	}
 	ts := httptest.NewUnstartedServer(nil)
-	if err := os.Setenv("SOVIFF_REMOTE_ORIGIN", "https://"+ts.Listener.Addr().String()); err != nil {
+	if err := os.Setenv("TOVVU_REMOTE_ORIGIN", "https://"+ts.Listener.Addr().String()); err != nil {
 		panic(err)
 	}
 	r, err := remote.StartIfRequested([]string{"--remote"}, srv.Harness.DB(), reader)

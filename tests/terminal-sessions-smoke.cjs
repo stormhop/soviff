@@ -6,7 +6,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-terminal-settings-");
+  const preview = await startTempPreview("tovvu-terminal-settings-");
   let browser;
   try {
     const repo = path.join(preview.dir, "repo");

@@ -24,7 +24,7 @@ func (w *window) start() {
 		return
 	}
 	if !w.uninstall {
-		job.staging = filepath.Join(w.path, ".soviff-setup-"+strconv.Itoa(cmd.Process.Pid))
+		job.staging = filepath.Join(w.path, ".tovvu-setup-"+strconv.Itoa(cmd.Process.Pid))
 	}
 	w.job = job
 	w.show(running)
@@ -78,7 +78,7 @@ func (w *window) activate(id action) {
 	case change:
 		dir, err := pickFolder(w.hwnd, w.path)
 		if err != nil {
-			windows.MessageBox(windows.HWND(w.hwnd), utf16(fmt.Sprintf("Couldn’t open the folder picker. %v", err)), utf16("Soviff Setup"), windows.MB_ICONERROR)
+			windows.MessageBox(windows.HWND(w.hwnd), utf16(fmt.Sprintf("Couldn’t open the folder picker. %v", err)), utf16("Tovvu Setup"), windows.MB_ICONERROR)
 		} else if dir != "" {
 			w.path = destination(dir)
 		}

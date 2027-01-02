@@ -7,7 +7,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { openChat, post } = require("./lib/workspace-smoke.cjs");
 
 async function smoke(engine) {
-  const preview = await startTempPreview("soviff-git-state-");
+  const preview = await startTempPreview("tovvu-git-state-");
   let browser;
   try {
     const repo = path.join(preview.dir, "drafts");

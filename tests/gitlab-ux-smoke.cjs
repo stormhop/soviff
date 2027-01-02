@@ -16,7 +16,7 @@ const png = Buffer.from(
 );
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-mr-ux-", process.env, { fixture: "jira" });
+  const preview = await startTempPreview("tovvu-mr-ux-", process.env, { fixture: "jira" });
   const engine = process.env.WEBKIT ? webkit : chromium;
   const browser = await engine.launch(engine === chromium ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {});
   const page = await browser.newPage({

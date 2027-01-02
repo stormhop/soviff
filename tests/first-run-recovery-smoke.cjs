@@ -7,7 +7,7 @@ const { connectSpaces } = require("./lib/task-navigation.cjs");
 const { post } = require("./lib/workspace-smoke.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-recovery-");
+  const preview = await startTempPreview("tovvu-recovery-");
   const browser = await playwright[process.env.REVIEW_BROWSER || "chromium"].launch();
   const shots = process.env.REVIEW_SCREENSHOTS;
   try {
@@ -86,7 +86,7 @@ async function smoke() {
       contentType: "text/javascript", headers: { "Cache-Control": "no-store" }, body: "throw new Error('Broken settings view')",
     }));
     await button("Settings").first().click();
-    await page.getByRole("heading", { name: "Soviff ran into a problem" }).waitFor();
+    await page.getByRole("heading", { name: "Tovvu ran into a problem" }).waitFor();
     assert.match(await page.getByRole("link", { name: "Report a problem" }).getAttribute("href"), /issues\/new\?template=bug_report\.yml&version=/);
     await shot("error", ["light"]);
     await post(preview.url, "settings/set", { patch: { uiLanguage: "ru" } });
@@ -96,10 +96,10 @@ async function smoke() {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.waitForFunction(() => document.documentElement.classList.contains("dark"));
     await button("Настройки").first().click();
-    await page.getByRole("heading", { name: "В Soviff произошла ошибка" }).waitFor();
+    await page.getByRole("heading", { name: "В Tovvu произошла ошибка" }).waitFor();
     await shot("error-ru", ["dark"]);
     await Promise.all([page.waitForEvent("load"), button("Перезагрузить").click()]);
-    await page.getByRole("heading", { name: "В Soviff произошла ошибка" }).waitFor();
+    await page.getByRole("heading", { name: "В Tovvu произошла ошибка" }).waitFor();
     await button("Открыть главный экран").click();
     await page.locator("[data-welcome-workspace]").waitFor();
     await page.unrouteAll({ behavior: "wait" });

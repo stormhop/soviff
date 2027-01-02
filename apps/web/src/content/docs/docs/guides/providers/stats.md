@@ -11,4 +11,4 @@ Choose 7, 30 or 90 days and one agent or all. The page shows totals, a daily cha
 
 The cost is an estimate based on public prices. On a subscription you do not pay it, but it helps you compare models and projects.
 
-The numbers are counted from chats in Soviff and stored on your computer.
+The numbers are counted from chats in Tovvu and stored on your computer.

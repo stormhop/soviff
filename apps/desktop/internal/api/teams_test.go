@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
-	dbstore "github.com/stormhop/soviff/apps/desktop/internal/store"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
+	dbstore "github.com/stormhop/tovvu/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 type teamProbe struct {
@@ -212,7 +212,7 @@ func TestTeamAtomicHomeAndWorkerRouting(t *testing.T) {
 	if got.Thread.TeamParentID != id || got.Thread.TeamRole != "implementation" || got.Thread.Settings.Effort != "high" || config.Workspace != f.ws.Path {
 		t.Fatal(got.Thread)
 	}
-	if strings.Contains(v.prompt, "You coordinate a Soviff team") {
+	if strings.Contains(v.prompt, "You coordinate a Tovvu team") {
 		t.Fatal("nested coordination instructions")
 	}
 	f.call(workerID, "send", orchestration.Flags{"type": "worker_done", "outcome": "succeeded", "to": "coordinator", "subject": "ready", "body": "Markdown completed", "task-id": resp["taskId"].(string), "dispatch-id": resp["dispatchId"].(string)})
@@ -509,7 +509,7 @@ func TestTeamReloadAfterTemplateRemoval(t *testing.T) {
 	f.finish(f.turn(owner, "export complete"))
 	_, e := f.patch(1, []model.Team{}, "")
 	f.check(e)
-	restored, err := dbstore.Open(filepath.Join(f.store.Dir, "soviff.db"))
+	restored, err := dbstore.Open(filepath.Join(f.store.Dir, "tovvu.db"))
 	f.check(err)
 	defer restored.Close()
 	for _, ref := range []string{owner, id} {
@@ -599,7 +599,7 @@ func TestTeamFastWorkersWaitForCoordinatorAndSendOneResult(t *testing.T) {
 		} else if firstWorker != worker || len(f.probe.opened) != 0 {
 			t.Fatal("shared writer or its session was replaced")
 		}
-		v := f.turn(worker, "SOVIFF_RESULT")
+		v := f.turn(worker, "TOVVU_RESULT")
 		if strings.Contains(v.prompt, "worker_done") {
 			t.Fatal("worker was asked to submit a shell command")
 		}
@@ -609,7 +609,7 @@ func TestTeamFastWorkersWaitForCoordinatorAndSendOneResult(t *testing.T) {
 		f.orchestration.WorkerEvent(worker, "permission", "tool requires permission")
 		f.call(worker, "send", orchestration.Flags{"to": "coordinator", "type": "status", "body": "working"})
 		f.noWake(owner)
-		f.check(f.orchestration.FinishTeamWorker(t.Context(), worker, title+" verified\nSOVIFF_RESULT "+d["dispatchId"].(string)+" succeeded"))
+		f.check(f.orchestration.FinishTeamWorker(t.Context(), worker, title+" verified\nTOVVU_RESULT "+d["dispatchId"].(string)+" succeeded"))
 		f.finish(v)
 		f.noWake(owner)
 	}
@@ -679,7 +679,7 @@ func TestTeamResearchParallelReviewAndExclusiveWriter(t *testing.T) {
 	}
 	var reviews []mailTurn
 	for i, d := range reports {
-		if err := f.orchestration.FinishTeamWorker(t.Context(), tasks[i].thread, "fake\nSOVIFF_RESULT "+reports[1-i]["dispatchId"].(string)+" succeeded"); err == nil {
+		if err := f.orchestration.FinishTeamWorker(t.Context(), tasks[i].thread, "fake\nTOVVU_RESULT "+reports[1-i]["dispatchId"].(string)+" succeeded"); err == nil {
 			t.Fatal("wrong dispatch accepted")
 		}
 		f.check(f.report(d, "", []string{"docs checked", "tests checked"}[i]))
@@ -689,10 +689,10 @@ func TestTeamResearchParallelReviewAndExclusiveWriter(t *testing.T) {
 	}
 	for i, review := range reviews {
 		d := f.dispatch(owner, review.thread)
-		if err := f.orchestration.FinishTeamWorker(t.Context(), review.thread, "invalid\nSOVIFF_RESULT "+d["id"].(string)+" succeeded"); err == nil {
+		if err := f.orchestration.FinishTeamWorker(t.Context(), review.thread, "invalid\nTOVVU_RESULT "+d["id"].(string)+" succeeded"); err == nil {
 			t.Fatal("review without verdict accepted")
 		}
-		f.check(f.orchestration.FinishTeamWorker(t.Context(), review.thread, []string{"docs verified", "tests verified"}[i]+"\nSOVIFF_RESULT "+d["id"].(string)+" approved"))
+		f.check(f.orchestration.FinishTeamWorker(t.Context(), review.thread, []string{"docs verified", "tests verified"}[i]+"\nTOVVU_RESULT "+d["id"].(string)+" approved"))
 		f.finish(review)
 		if i == 0 {
 			f.noWake(owner)
@@ -725,7 +725,7 @@ func TestTeamIncompleteWorkerResultNeedsAttention(t *testing.T) {
 	d := f.call(owner, "worker-start", orchestration.Flags{"spec": "Audit"})
 	worker := d["threadId"].(string)
 	v := f.turn(worker, "Audit")
-	if e := f.orchestration.FinishTeamWorker(t.Context(), worker, "SOVIFF_RESULT "+d["dispatchId"].(string)+" succeeded"); e == nil {
+	if e := f.orchestration.FinishTeamWorker(t.Context(), worker, "TOVVU_RESULT "+d["dispatchId"].(string)+" succeeded"); e == nil {
 		t.Fatal("empty report accepted")
 	}
 	f.finish(v)

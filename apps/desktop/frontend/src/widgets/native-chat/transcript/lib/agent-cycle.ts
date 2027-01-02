@@ -224,9 +224,9 @@ export type AgentMail = {
 };
 
 export function parseAgentMail(text: string): AgentMail | null {
-  if (!text.startsWith("[Soviff mail · ")) return null;
+  if (!text.startsWith("[Tovvu mail · ")) return null;
   const [header, ...rest] = text.split("\n");
-  const match = /^\[Soviff mail · ([^\]]+)\] ?(.*)$/.exec(header);
+  const match = /^\[Tovvu mail · ([^\]]+)\] ?(.*)$/.exec(header);
   if (!match) return null;
   let meta = "";
   if (/^(From|Run|Message): /.test(rest[0] || "")) meta = rest.shift() || "";

@@ -47,7 +47,7 @@ func Failed(err error) Receipt {
 	next := ""
 	switch failure.Code {
 	case "runtime_unavailable":
-		next = "Open Soviff and run soviff status --json."
+		next = "Open Tovvu and run tovvu status --json."
 	case "agent_readiness", "dispatch_inactive":
 		next = "Inspect the dispatch with worker-show before retrying."
 	case "answer_conflict":
@@ -76,11 +76,11 @@ type Runtime struct {
 }
 
 func Command() string {
-	if s := os.Getenv("SOVIFF_CLI_COMMAND"); s != "" {
+	if s := os.Getenv("TOVVU_CLI_COMMAND"); s != "" {
 		return s
 	}
 	exe, _ := os.Executable()
-	name := "soviff"
+	name := "tovvu"
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
@@ -127,7 +127,7 @@ func (r *Runtime) Environment(thread string) []string {
 	token := rand.Text()
 	r.tokens[thread] = token
 	r.callers[token] = thread
-	return []string{"SOVIFF_CLI_COMMAND=" + r.command, "SOVIFF_RUNTIME_SOCKET=" + r.Path, "SOVIFF_CALLER_TOKEN=" + token}
+	return []string{"TOVVU_CLI_COMMAND=" + r.command, "TOVVU_RUNTIME_SOCKET=" + r.Path, "TOVVU_CALLER_TOKEN=" + token}
 }
 func (r *Runtime) Close() {
 	r.cancel()
@@ -150,7 +150,7 @@ func Call(ctx context.Context, path, token, method string, flags Flags) Receipt 
 	}
 	res, err := (&http.Client{Transport: tr}).Do(q)
 	if err != nil {
-		return Failed(Fail("runtime_unavailable", fmt.Sprintf("Cannot reach Soviff runtime: %v", err)))
+		return Failed(Fail("runtime_unavailable", fmt.Sprintf("Cannot reach Tovvu runtime: %v", err)))
 	}
 	defer res.Body.Close()
 	var reply response

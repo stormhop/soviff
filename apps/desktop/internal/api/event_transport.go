@@ -21,7 +21,7 @@ type eventTransport struct {
 func (a *API) eventURL(origin string) (string, error) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Hostname() != "wails.localhost" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
-		return "", errors.New("Expected a native Soviff window")
+		return "", errors.New("Expected a native Tovvu window")
 	}
 	s := &a.eventTransport
 	s.mu.Lock()

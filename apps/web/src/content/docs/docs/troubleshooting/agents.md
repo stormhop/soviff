@@ -5,7 +5,7 @@ description: "Fix missing CLIs, failed sign-ins, unavailable models and stuck ch
 
 ## The agent is not installed, but it works in my terminal
 
-Apps on macOS do not always see the `PATH` of your shell. Run `which codex`, `which claude` or `which agy` in a terminal and enter that path under **Command** in the launch options of the agent, in **Settings → Providers**. Or install Soviff's own copy from the same page.
+Apps on macOS do not always see the `PATH` of your shell. Run `which codex`, `which claude` or `which agy` in a terminal and enter that path under **Command** in the launch options of the agent, in **Settings → Providers**. Or install Tovvu's own copy from the same page.
 
 ## The chat says I am not signed in
 

@@ -544,7 +544,7 @@ export function CleanupDialogs() {
       }
     };
     window.addEventListener("keydown", key);
-    const clientKey = "soviff.cleanup.editorWindow";
+    const clientKey = "tovvu.cleanup.editorWindow";
     const client = sessionStorage.getItem(clientKey) || crypto.randomUUID();
     sessionStorage.setItem(clientKey, client);
     let pending = Promise.resolve();

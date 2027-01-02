@@ -1,6 +1,6 @@
 const utf8 = new TextEncoder();
 const decode = new TextDecoder();
-const protocol = 4;
+const protocol = 5;
 const noteKind = 31893;
 let device = null;
 let boot = "",
@@ -11,7 +11,7 @@ let moving = null,
 
 function database() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("soviff-remote", 1);
+    const request = indexedDB.open("tovvu-remote", 1);
     request.onupgradeneeded = () => request.result.createObjectStore("state");
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -54,7 +54,7 @@ const cacheKey = () =>
       name: "HKDF",
       hash: "SHA-256",
       salt: new Uint8Array(0),
-      info: utf8.encode("Soviff saved chats"),
+      info: utf8.encode("Tovvu saved chats"),
     },
     device.key,
     { name: "AES-GCM", length: 256 },
@@ -118,7 +118,7 @@ function parseInvitation(value) {
   try {
     const parts = value.split(".");
     if (
-      parts[0] !== "v4" ||
+      parts[0] !== "v5" ||
       parts.length > 3 ||
       !/^[a-zA-Z0-9_-]{43}$/.test(parts[1])
     )
@@ -209,7 +209,7 @@ async function locate() {
         name: "HKDF",
         hash: "SHA-256",
         salt: new Uint8Array(0),
-        info: utf8.encode("Soviff mailbox " + purpose),
+        info: utf8.encode("Tovvu mailbox " + purpose),
       },
       device.key,
       size * 8,
@@ -252,7 +252,7 @@ async function locate() {
           socket.send(
             JSON.stringify([
               "REQ",
-              "soviff",
+              "tovvu",
               { kinds: [noteKind], "#d": [box], limit: 5 },
             ]),
           );
@@ -397,7 +397,7 @@ async function envelope(endpoint, path, options) {
       name: "HKDF",
       hash: "SHA-256",
       salt,
-      info: utf8.encode("Soviff Remote v4 " + endpoint),
+      info: utf8.encode("Tovvu Remote v5 " + endpoint),
     },
     material,
     { name: "AES-GCM", length: 256 },

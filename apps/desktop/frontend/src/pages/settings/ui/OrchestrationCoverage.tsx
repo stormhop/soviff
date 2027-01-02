@@ -17,7 +17,7 @@ import {
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsItem, SettingsItemDetails, SettingsStatus, settingsSubrow } from "./SettingsItem";
 
-const skill = "soviff-orchestration";
+const skill = "tovvu-orchestration";
 const examples = [
   {
     get title() { return msg("Split independent changes"); },
@@ -122,7 +122,7 @@ export function OrchestrationCoverage({ children }: { children: ReactNode }) {
               <div className={settingsSubrow}>
                 <AgentIcon agent="antigravity" className="size-4" />
                 <span className="flex-1 text-xs">{msg("Antigravity")}</span>
-                <SettingsStatus tone="connected">{msg("Orchestration guide is included with the Soviff CLI.")}</SettingsStatus>
+                <SettingsStatus tone="connected">{msg("Orchestration guide is included with the Tovvu CLI.")}</SettingsStatus>
               </div>
             </div>
             {conflict && (
@@ -134,7 +134,7 @@ export function OrchestrationCoverage({ children }: { children: ReactNode }) {
       </SettingsGroup>
       {children}
       <SettingsGroup id="how-to-use-it" title={msg("How to use it")}>
-          <p className="py-3 text-xs text-muted-foreground">{msg("Start a request with ")}<code>/{skill}</code>{msg(" in a Codex, Claude, or Antigravity chat. Antigravity loads the guide from the Soviff CLI.")}</p>
+          <p className="py-3 text-xs text-muted-foreground">{msg("Start a request with ")}<code>/{skill}</code>{msg(" in a Codex, Claude, or Antigravity chat. Antigravity loads the guide from the Tovvu CLI.")}</p>
           {examples.map(({ title, prompt }) => (
             <div
               key={title}
@@ -169,8 +169,8 @@ export function OrchestrationCoverage({ children }: { children: ReactNode }) {
         }}
       >
         <DialogContent size="form">
-          <DialogTitle>{msg("Install soviff-orchestration")}</DialogTitle>
-          <DialogDescription>{msg("Soviff installs this skill in the active Codex and Claude profiles. The skill loads the guide from the Soviff CLI used by the chat.")}</DialogDescription>
+          <DialogTitle>{msg("Install tovvu-orchestration")}</DialogTitle>
+          <DialogDescription>{msg("Tovvu installs this skill in the active Codex and Claude profiles. The skill loads the guide from the Tovvu CLI used by the chat.")}</DialogDescription>
           {install.error && (
             <p role="alert" className="text-sm text-destructive">
               {install.error.message}

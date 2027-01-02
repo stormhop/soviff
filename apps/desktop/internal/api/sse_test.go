@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 func readSSEEvents(t *testing.T, resp *http.Response, want int, timeout time.Duration) []model.Event {

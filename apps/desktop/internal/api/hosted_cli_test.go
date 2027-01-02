@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 type hostedCLIFixture struct {
@@ -78,7 +78,7 @@ func newHostedCLIFixture(t *testing.T, provider string, respond func(r *http.Req
 	t.Cleanup(func() { tracker.DefaultSecretStore, integrationHTTPClient = oldStore, oldClient })
 	host := strings.TrimPrefix(server.URL, "https://")
 	raw, _ := json.Marshal(hostedAccounts{Accounts: []tracker.HostedAccount{{ID: "me", Provider: provider, Host: host, Login: "me", Token: "secret-token"}}})
-	if err := tracker.DefaultSecretStore.Save(t.Context(), hostedService, "Soviff", string(raw)); err != nil {
+	if err := tracker.DefaultSecretStore.Save(t.Context(), hostedService, "Tovvu", string(raw)); err != nil {
 		t.Fatal(err)
 	}
 	run(t, p.Path, "remote", "add", "origin", server.URL+"/org/app.git")
@@ -188,7 +188,7 @@ func TestGitLabCommandsForAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	note := f.h.connectedServices(f.h.currentAppSettings(), snap.Thread)
-	if !strings.Contains(note, `"$SOVIFF_CLI_COMMAND" skills get gitlab`) || strings.Contains(note, "GitHub") || strings.Contains(note, "Jira") {
+	if !strings.Contains(note, `"$TOVVU_CLI_COMMAND" skills get gitlab`) || strings.Contains(note, "GitHub") || strings.Contains(note, "Jira") {
 		t.Fatalf("services note = %q", note)
 	}
 }

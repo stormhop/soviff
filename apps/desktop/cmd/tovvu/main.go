@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
-	"github.com/stormhop/soviff/apps/desktop/internal/state"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/state"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,7 +44,7 @@ func run(args []string) orchestration.Receipt {
 		flags[key] = value
 	}
 	method := strings.Join(words, ".")
-	if method == "skills.get.soviff-orchestration" {
+	if method == "skills.get.tovvu-orchestration" {
 		method = "skills.get.orchestration"
 	}
 	if help {
@@ -85,7 +85,7 @@ func run(args []string) orchestration.Receipt {
 		return orchestration.Receipt{OK: true, Result: s}
 	}
 	flags["cwd"], _ = os.Getwd()
-	path := os.Getenv("SOVIFF_RUNTIME_SOCKET")
+	path := os.Getenv("TOVVU_RUNTIME_SOCKET")
 	if path == "" {
 		store, err := state.NewStore()
 		if err != nil {
@@ -93,7 +93,7 @@ func run(args []string) orchestration.Receipt {
 		}
 		path = orchestration.RuntimePath(store.Dir)
 	}
-	return orchestration.Call(context.Background(), path, os.Getenv("SOVIFF_CALLER_TOKEN"), strings.Join(words, "."), flags)
+	return orchestration.Call(context.Background(), path, os.Getenv("TOVVU_CALLER_TOKEN"), strings.Join(words, "."), flags)
 }
 
 var cliVersion = "dev"
@@ -101,7 +101,7 @@ var cliVersion = "dev"
 func main() {
 	if runtime.GOOS == "windows" {
 		exe, _ := os.Executable()
-		if strings.EqualFold(filepath.Base(exe), "soviff-login-browser.exe") {
+		if strings.EqualFold(filepath.Base(exe), "tovvu-login-browser.exe") {
 			if captureLoginURL(exe, os.Args[1:]) != nil {
 				os.Exit(1)
 			}
@@ -109,7 +109,7 @@ func main() {
 		}
 	}
 	if len(os.Args) == 2 && (os.Args[1] == "--version" || os.Args[1] == "-v") {
-		fmt.Println("soviff " + cliVersion)
+		fmt.Println("tovvu " + cliVersion)
 		return
 	}
 	r := run(os.Args[1:])

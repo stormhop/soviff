@@ -48,7 +48,7 @@ export const listProjects = (snapshotFor?: string) => api<Project[]>("projects/l
 export const catalogRevision = () => api<string>("projects/revision");
 export async function locateProject(id: string, path: string): Promise<Project> {
   const detail = await api<{ previousPath: string; project: Project }>("project/locate", { id, path });
-  window.dispatchEvent(new CustomEvent("soviff-project-located", { detail }));
+  window.dispatchEvent(new CustomEvent("tovvu-project-located", { detail }));
   return detail.project;
 }
 export const reorderProjects = (ids: string[]) => api<boolean>("projects/reorder", { ids });

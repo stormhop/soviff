@@ -60,7 +60,7 @@ it("continues navigating when WebKit throttles history and retries only the late
   const initial = useRouterStore.getState();
   const location = { hash: "#screen=workspaces", search: "" };
   const history = {
-    state: { soviffHistoryIndex: 2 },
+    state: { tovvuHistoryIndex: 2 },
     replaceState: vi.fn(),
     pushState: vi.fn().mockImplementation(() => { throw new DOMException("Throttled", "SecurityError"); }),
   };
@@ -75,7 +75,7 @@ it("continues navigating when WebKit throttles history and retries only the late
     history.pushState.mockReset();
     vi.advanceTimersByTime(1000);
     expect(history.pushState).toHaveBeenCalledTimes(1);
-    expect(history.pushState).toHaveBeenCalledWith({ soviffHistoryIndex: 3 }, "", "#screen=tasks");
+    expect(history.pushState).toHaveBeenCalledWith({ tovvuHistoryIndex: 3 }, "", "#screen=tasks");
     expect(useRouterStore.getState().historyIndex).toBe(3);
   } finally {
     vi.unstubAllGlobals();

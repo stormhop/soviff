@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
-	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/gitlab"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 type failedHostedTransport struct{ err error }
@@ -43,7 +43,7 @@ func TestHostedInboxRequestErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 			ctx := context.Background()
-			if err = tracker.DefaultSecretStore.Save(ctx, hostedService, "Soviff", string(raw)); err != nil {
+			if err = tracker.DefaultSecretStore.Save(ctx, hostedService, "Tovvu", string(raw)); err != nil {
 				t.Fatal(err)
 			}
 			req := Request{Provider: tc.provider, Account: tracker.Account{SiteID: account.ID}, Search: "private-filter"}

@@ -20,7 +20,7 @@ const source = [
 ].join("\n");
 
 async function smoke(large = false) {
-  const preview = await startTempPreview("soviff-md-diff-");
+  const preview = await startTempPreview("tovvu-md-diff-");
   let browser;
   try {
     const repo = path.join(preview.dir, "repo");

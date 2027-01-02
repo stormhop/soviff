@@ -10,7 +10,7 @@ const { post } = require("./lib/workspace-smoke.cjs");
 
 async function main() {
   const home = await fs.mkdtemp(
-    path.join(os.tmpdir(), "soviff-agent-catalog-"),
+    path.join(os.tmpdir(), "tovvu-agent-catalog-"),
   );
   let preview, browser;
   try {
@@ -21,7 +21,7 @@ async function main() {
         mode: 0o700,
       });
     }
-    preview = await startTempPreview("soviff-providers-", {
+    preview = await startTempPreview("tovvu-providers-", {
       ...process.env,
       HOME: home,
       PATH: bin + path.delimiter + "/usr/bin:/bin",

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/api"
+	"github.com/stormhop/tovvu/apps/desktop/internal/api"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 

@@ -9,7 +9,7 @@ const { post } = require("./lib/workspace-smoke.cjs");
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-task-jira-", process.env, { fixture: "jira" });
+  const preview = await startTempPreview("tovvu-task-jira-", process.env, { fixture: "jira" });
   const { url } = preview;
   const shots = process.env.REVIEW_SCREENSHOTS;
   let browser, page;

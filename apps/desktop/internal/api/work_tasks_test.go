@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/workspaces"
 )
 
 type taskAdapter struct {
@@ -282,7 +282,7 @@ func TestTaskUndoRecoversAllRepositoriesAfterFailure(t *testing.T) {
 
 func TestTaskWaitsForEveryRepository(t *testing.T) {
 	f := newTaskFixture(t)
-	write(t, f.orders.Path, "soviff.yaml", "scripts: {setup: 'true'}\n")
+	write(t, f.orders.Path, "tovvu.yaml", "scripts: {setup: 'true'}\n")
 	run(t, f.orders.Path, "add", ".")
 	run(t, f.orders.Path, "commit", "-m", "Setup")
 	created := f.create(f.request("Start later"))
@@ -710,7 +710,7 @@ func TestRemoteIdentity(t *testing.T) {
 		"git@gitlab.acme.test:pay/billing.git":             "gitlab.acme.test/pay/billing",
 		"https://gitlab.acme.test/pay/billing/-/tree/main": "gitlab.acme.test/pay/billing",
 		"ssh://git@gitlab.acme.test/pay/billing.git":       "gitlab.acme.test/pay/billing",
-		"https://github.com/Stormhop/Soviff":               "github.com/stormhop/soviff",
+		"https://github.com/Stormhop/Tovvu":                "github.com/stormhop/tovvu",
 		"--upload-pack=touch /tmp/x":                       "",
 		"ext::sh -c touch":                                 "",
 		"https://gitlab.acme.test/":                        "",

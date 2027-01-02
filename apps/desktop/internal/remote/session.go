@@ -11,8 +11,8 @@ import (
 	"github.com/coder/websocket"
 )
 
-const sessionName = "__Host-soviff"
-const ticketName = "__Host-soviff-pair"
+const sessionName = "__Host-tovvu"
+const ticketName = "__Host-tovvu-pair"
 
 func cookie(r *http.Request, name string) string {
 	c := r.CookiesNamed(name)
@@ -58,7 +58,7 @@ func (p *pairing) validSource(r *http.Request, socket bool) bool {
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
 		return false
 	}
-	return socket || r.Header.Get("X-Soviff-Remote") == "1"
+	return socket || r.Header.Get("X-Tovvu-Remote") == "1"
 }
 
 func (p *pairing) exchange(w http.ResponseWriter, r *http.Request) {

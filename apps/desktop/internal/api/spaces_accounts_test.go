@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func useSecrets(t *testing.T, values map[string]string) *memorySecretStore {
@@ -25,14 +25,14 @@ func useSecrets(t *testing.T, values map[string]string) *memorySecretStore {
 	tracker.DefaultSecretStore = secrets
 	t.Cleanup(func() { tracker.DefaultSecretStore, integrationHTTPClient = old, client })
 	for service, value := range values {
-		if err := secrets.Save(t.Context(), service, "Soviff", value); err != nil {
+		if err := secrets.Save(t.Context(), service, "Tovvu", value); err != nil {
 			t.Fatal(err)
 		}
 	}
 	return secrets
 }
 
-const jiraService = "dev.soviff.app.jira"
+const jiraService = "dev.tovvu.app.jira"
 
 func TestMigrateAccountsWithoutSpaces(t *testing.T) {
 	useSecrets(t, map[string]string{
@@ -367,7 +367,7 @@ func TestInboxNeverUsesAnotherSpaceAccount(t *testing.T) {
 	integrationHTTPClient = server.Client()
 	host := strings.TrimPrefix(server.URL, "https://")
 	raw, _ := json.Marshal(hostedAccounts{Accounts: []tracker.HostedAccount{{ID: "a", Provider: "GitLab", Host: host, Token: "token-a"}, {ID: "b", Provider: "GitLab", Host: host, Token: "token-b"}}})
-	if err := tracker.DefaultSecretStore.Save(t.Context(), hostedService, "Soviff", string(raw)); err != nil {
+	if err := tracker.DefaultSecretStore.Save(t.Context(), hostedService, "Tovvu", string(raw)); err != nil {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})

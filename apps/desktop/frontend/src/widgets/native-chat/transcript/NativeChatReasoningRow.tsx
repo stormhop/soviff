@@ -10,7 +10,7 @@ import type { MarkdownPart } from "./lib/chat-markdown";
 import { formatDurationMs } from "./lib/activity-summary";
 
 export function teamReportText(text: string, worker?: boolean) {
-  return worker ? text.replace(/\s*\nSOVIFF_RESULT dispatch_[A-Z2-7]+ (?:succeeded|failed|approved|changes_requested)\s*$/, "") : text;
+  return worker ? text.replace(/\s*\nTOVVU_RESULT dispatch_[A-Z2-7]+ (?:succeeded|failed|approved|changes_requested)\s*$/, "") : text;
 }
 
 export const StreamText = memo(function StreamText({ id, prefix, worker }: { id: string; prefix?: MarkdownPart[]; worker?: boolean }) {

@@ -113,7 +113,7 @@ export function ProviderAccounts({provider}: {provider?: string}) {
       {provider !== "antigravity" && <SettingsGroup title={msg("Account settings")}>
         {provider !== "claude" && <SettingRow
           name="Share Codex history across accounts"
-          detail={msg("Share Codex sessions between profiles added in Soviff.")}
+          detail={msg("Share Codex sessions between profiles added in Tovvu.")}
           value={shareHistory}
           onSave={(value) => update({ shareCodexHistory: value === "true" })}
         />}
@@ -208,7 +208,7 @@ function ProviderAccountGroup({
       }
       description={single ? undefined : msg(
         id === "claude"
-          ? "Soviff can use your normal Claude login. Add accounts for quick switching without moving chat sessions."
+          ? "Tovvu can use your normal Claude login. Add accounts for quick switching without moving chat sessions."
           : "Use your system Codex login or add accounts to switch between them. New sessions use the active account.",
       )}
       action={
@@ -291,7 +291,7 @@ function ProviderAccountGroup({
               remove={async () => {
                 if (
                   await confirmAction({
-                    title: msg("Remove {{v0}} from Soviff?", {
+                    title: msg("Remove {{v0}} from Tovvu?", {
                       v0: account.name,
                     }),
                     confirmLabel: msg("Remove"),

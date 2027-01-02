@@ -50,7 +50,7 @@ export function AgentRules() {
     <SettingsGroup
       id="agent-rules"
       title={msg("Agent rules")}
-      description={msg("Soviff blocks these commands and file changes in every access mode, including Full access.")}
+      description={msg("Tovvu blocks these commands and file changes in every access mode, including Full access.")}
     >
       <form
         className="flex flex-wrap items-center gap-2 py-3"
@@ -124,7 +124,7 @@ export function AgentRules() {
         <SettingsEmpty icon={<ShieldBan className="size-5" />}>{msg("No rules yet.")}</SettingsEmpty>
       )}
       <p className="py-3 text-xs text-muted-foreground">
-        {msg("“git push” also blocks “git push origin main” and chained commands. Use * for any text and ** for nested folders. File rules cover edits made with agent tools; a script or a shell command can still change the file. Codex runs commands it considers read-only without asking Soviff, and in Auto mode it asks you about the rest while rules apply.")}
+        {msg("“git push” also blocks “git push origin main” and chained commands. Use * for any text and ** for nested folders. File rules cover edits made with agent tools; a script or a shell command can still change the file. Codex runs commands it considers read-only without asking Tovvu, and in Auto mode it asks you about the rest while rules apply.")}
       </p>
     </SettingsGroup>
   );

@@ -48,7 +48,7 @@ it("removes and renumbers image references cleanly", () => {
 });
 
 it("shows a stored attachment by name in a sent message", () => {
-  const path = "/Users/me/Library/Application Support/Soviff/chat-attachments/0ef6/report (1).pdf";
+  const path = "/Users/me/Library/Application Support/Tovvu/chat-attachments/0ef6/report (1).pdf";
   const text = "Check " + formatNativeChatFileReference(path) + " and @src/app.ts";
   expect(shortenStoredReferences(text, [
     { kind: "file", path, label: "report (1).pdf" },

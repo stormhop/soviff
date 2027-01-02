@@ -9,7 +9,7 @@ import (
 )
 
 func TestWindowsUpdateRejectsIncompletePairs(t *testing.T) {
-	for _, names := range [][]string{{"soviff.exe"}, {"../soviff.exe", "soviff-desktop.exe"}, {"soviff.exe", "soviff.exe"}, {"soviff.exe", "soviff-desktop.exe"}} {
+	for _, names := range [][]string{{"tovvu.exe"}, {"../tovvu.exe", "tovvu-desktop.exe"}, {"tovvu.exe", "tovvu.exe"}, {"tovvu.exe", "tovvu-desktop.exe"}} {
 		folder := t.TempDir()
 		file, err := os.CreateTemp(folder, "release-*.zip")
 		if err != nil {

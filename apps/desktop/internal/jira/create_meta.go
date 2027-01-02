@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 var ErrCreateDenied = errors.New("You do not have permission to create issues in this project. Choose another project or ask a Jira administrator for the “Create Issues” permission.")

@@ -9,9 +9,9 @@ const { post } = require("./lib/workspace-smoke.cjs");
 
 async function smoke() {
   const profile = await fs.mkdtemp(
-    path.join(os.tmpdir(), "soviff-team-start-"),
+    path.join(os.tmpdir(), "tovvu-team-start-"),
   );
-  const preview = await startTempPreview("soviff-team-start-", {
+  const preview = await startTempPreview("tovvu-team-start-", {
     ...process.env,
     HOME: profile,
     CODEX_HOME: path.join(profile, ".codex"),

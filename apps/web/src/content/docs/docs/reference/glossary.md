@@ -11,7 +11,7 @@ description: "Words these docs and the app use, in one place."
 | **Chat** | A conversation with one agent in one workspace. Also called a session |
 | **Coordinator** | The agent in a team that plans and assigns work |
 | **Hand off** | Continue a chat with a different agent |
-| **Project** | A repository or a folder you added to Soviff |
+| **Project** | A repository or a folder you added to Tovvu |
 | **Provider** | The service behind an agent, with its accounts, models and limits |
 | **Run** | One piece of work done by a team, from your message to the summary |
 | **Skill** | Instructions in `SKILL.md` that an agent loads when it needs them |

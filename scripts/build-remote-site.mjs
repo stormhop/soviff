@@ -9,12 +9,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const frontend = join(root, "apps/desktop/frontend");
 const output = process.argv[2] && resolve(process.argv[2]);
 if (!output || !existsSync(join(output, "CNAME"))) {
-  console.error("usage: build-remote-site.mjs <soviff-remote checkout>");
+  console.error("usage: build-remote-site.mjs <tovvu-remote checkout>");
   process.exit(1);
 }
-const temp = mkdtempSync(join(tmpdir(), "soviff-remote-site-"));
+const temp = mkdtempSync(join(tmpdir(), "tovvu-remote-site-"));
 try {
-  let build = process.env.SOVIFF_SMOKE_ASSETS;
+  let build = process.env.TOVVU_SMOKE_ASSETS;
   if (!build) {
     build = join(temp, "dist");
     execFileSync(process.execPath, [join(frontend, "node_modules/vite/bin/vite.js"), "build", "--outDir", build, "--emptyOutDir", "--logLevel", "warn"], { cwd: frontend, stdio: "inherit" });

@@ -347,7 +347,7 @@ export function ProjectSettings({
                 : undefined
             }
             options={[
-              ["", "Use soviff.yaml"],
+              ["", "Use tovvu.yaml"],
               ["start-immediately", "Start immediately"],
               ["wait-for-setup", "Wait for setup"],
             ]}
@@ -421,7 +421,7 @@ export function ProjectSettings({
               }
             />
             {git && (
-              <SettingRow name="soviff.yaml" detail={files.data?.filename}>
+              <SettingRow name="tovvu.yaml" detail={files.data?.filename}>
                 {(files.error || hookError) && (
                   <span role="alert" className="text-destructive">
                     {String(files.error || hookError)}
@@ -462,7 +462,7 @@ export function ProjectSettings({
               onClick={async () => {
                 setRemoving(true);
                 try {
-                  if (!(await removeProjectSafely(p, msg("Remove this project from Soviff.")))) {
+                  if (!(await removeProjectSafely(p, msg("Remove this project from Tovvu.")))) {
                     setRemoving(false);
                     return;
                   }

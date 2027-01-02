@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 const Schema = `
@@ -229,7 +229,7 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 		return nil, "", err
 	}
 	if method == "status" {
-		return Record{"version": 1, "runtime": "Soviff"}, "", nil
+		return Record{"version": 1, "runtime": "Tovvu"}, "", nil
 	}
 	team, teamRole, _, teamErr := s.currentTeam(caller)
 	if teamErr != nil {
@@ -245,7 +245,7 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 		return nil, "", Fail("invalid_role", "The role flag is only available in a team chat")
 	}
 	if team != nil && method == "orchestration.reset" {
-		return nil, "", Fail("team_run_managed", "Team history is managed by Soviff")
+		return nil, "", Fail("team_run_managed", "Team history is managed by Tovvu")
 	}
 	if team != nil && teamRole == "coordinator" && strings.HasPrefix(method, "orchestration.") && !slices.Contains([]string{"orchestration.inbox", "orchestration.check", "orchestration.worker-show", "orchestration.worker-read", "orchestration.reply"}, method) {
 		current := s.CurrentTeamRun(caller)
@@ -266,7 +266,7 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 	}
 	if strings.HasPrefix(method, "jira.") {
 		if caller == "" {
-			return nil, "", Fail("invalid_caller", "Run Jira commands from a Soviff chat")
+			return nil, "", Fail("invalid_caller", "Run Jira commands from a Tovvu chat")
 		}
 		command := strings.TrimPrefix(method, "jira.")
 		if team != nil && (team.ReadOnly || teamRole == "research") && slices.Contains([]string{"comment", "move", "create"}, command) {
@@ -278,7 +278,7 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 	if service, command, _ := strings.Cut(method, "."); service == "github" || service == "gitlab" {
 		provider := map[string]string{"github": "GitHub", "gitlab": "GitLab"}[service]
 		if caller == "" {
-			return nil, "", Fail("invalid_caller", "Run "+provider+" commands from a Soviff chat")
+			return nil, "", Fail("invalid_caller", "Run "+provider+" commands from a Tovvu chat")
 		}
 		change := changesHosted(command)
 		if change && team != nil && (team.ReadOnly || teamRole == "research") {
@@ -288,7 +288,7 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 		return r, "", e
 	}
 	if !strings.HasPrefix(method, "orchestration.") || caller == "" {
-		return nil, "", Fail("invalid_caller", "Run orchestration commands from a Soviff chat")
+		return nil, "", Fail("invalid_caller", "Run orchestration commands from a Tovvu chat")
 	}
 	if !s.host.Options().Enabled {
 		return nil, "", Fail("disabled", "Enable agent orchestration in Settings")
@@ -392,7 +392,7 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 		if team != nil {
 			next = "Assign any remaining planned tasks, including dependent tasks. Do not repeat this assignment. After all assignments, end your turn and wait for the combined results."
 		} else {
-			next = "End your turn. Soviff wakes you when mail arrives."
+			next = "End your turn. Tovvu wakes you when mail arrives."
 		}
 	case "worker-list":
 		workers, e := records(s.db, "SELECT * FROM orch_dispatches WHERE runId=? ORDER BY rowid DESC", runID)
@@ -409,7 +409,7 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 	case "send", "ask", "reply":
 		result, err = s.send(ctx, cmd, caller, run, f)
 		if cmd == "ask" && f["wait"] != "true" {
-			next = "End your turn. Soviff wakes you with the answer."
+			next = "End your turn. Tovvu wakes you with the answer."
 		}
 		if f["type"] == "worker_done" {
 			next = "End your turn. Your report has settled the task."
@@ -533,17 +533,17 @@ func preamble(task, dispatch, spec string, roles ...string) string {
 	if role == "implementation" || role == "review" || role == "research" {
 		return teamPreamble(task, dispatch, spec, role)
 	}
-	return fmt.Sprintf(`You are working inside Soviff, a multi-agent IDE. You are a dispatched worker. Your assigned role is %[4]s.
+	return fmt.Sprintf(`You are working inside Tovvu, a multi-agent IDE. You are a dispatched worker. Your assigned role is %[4]s.
 Your task ID is: %[1]s
 Your dispatch ID is: %[2]s
 
 The coordinator cannot see this chat. Reach it with the commands below. Ask, report a blocker, and finish with one worker_done. It needs no progress mail unless the task asks. Do only this task yourself unless the task asks for help.
 
-To ask the coordinator, run this command, then end your turn. Soviff wakes you with the answer. Use ask for questions instead of a local interactive question prompt.
-"$SOVIFF_CLI_COMMAND" orchestration ask --question "<your question>"
+To ask the coordinator, run this command, then end your turn. Tovvu wakes you with the answer. Use ask for questions instead of a local interactive question prompt.
+"$TOVVU_CLI_COMMAND" orchestration ask --question "<your question>"
 
 To finish, send exactly once. Give the coordinator three sentences: what you did, what you found, and what is left. Use --outcome failed only if you could not finish. Finished work is succeeded even when results are bad; list the problems in the body. Add --files-modified only with real values.
-"$SOVIFF_CLI_COMMAND" orchestration send --to coordinator --type worker_done --subject "<short status>" --body "<summary>" --task-id %[1]s --dispatch-id %[2]s --outcome succeeded
+"$TOVVU_CLI_COMMAND" orchestration send --to coordinator --type worker_done --subject "<short status>" --body "<summary>" --task-id %[1]s --dispatch-id %[2]s --outcome succeeded
 
 After worker_done, end your turn. Do not start other work or run a sleep or poll loop. A direct user request is new work. More supervised work arrives in this chat as a fresh preamble and TASK block; follow it under its new Dispatch.
 
@@ -599,7 +599,7 @@ func (s *Service) startAs(ctx context.Context, run, caller string, f Flags, prev
 		}
 		if role == "review" {
 			if team.Review == nil || internalRole != "review" {
-				return nil, Fail("invalid_role", "Review tasks can only be started by Soviff")
+				return nil, Fail("invalid_role", "Review tasks can only be started by Tovvu")
 			}
 			assignment = *team.Review
 		}

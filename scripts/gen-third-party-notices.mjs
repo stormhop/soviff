@@ -51,7 +51,7 @@ function npmPackages() {
 
 function goModules() {
   const format = '{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}{{end}}';
-  const listed = execFileSync('go', ['list', '-deps', '-tags', 'production', '-f', format, '.', './cmd/soviff'], {
+  const listed = execFileSync('go', ['list', '-deps', '-tags', 'production', '-f', format, '.', './cmd/tovvu'], {
     cwd: desktop,
     encoding: 'utf8',
   });
@@ -84,7 +84,7 @@ const notices = ['agents', 'fonts', 'speech'].map((name) => readFileSync(join(fr
 writeFileSync(
   output,
   [
-    'npm packages, Go modules, icons, fonts and the speech model distributed with Soviff',
+    'npm packages, Go modules, icons, fonts and the speech model distributed with Tovvu',
     '',
     ...packages.map(section),
     ...modules.map(section),

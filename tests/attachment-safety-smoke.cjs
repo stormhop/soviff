@@ -7,7 +7,7 @@ const { openChat, post } = require("./lib/workspace-smoke.cjs");
 const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-attachment-safety-");
+  const preview = await startTempPreview("tovvu-attachment-safety-");
   const { dir, url } = preview;
   const repo = path.join(dir, "project");
   const scenario = path.join(dir, "scenario.jsonl");
@@ -138,7 +138,7 @@ async function smoke() {
     assert.match(await composer.innerText(), /After a large image/);
     await shot("large-restored");
     await page.evaluate(() => new Promise((resolve, reject) => {
-      const request = indexedDB.open("soviff-chat-drafts");
+      const request = indexedDB.open("tovvu-chat-drafts");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const db = request.result;

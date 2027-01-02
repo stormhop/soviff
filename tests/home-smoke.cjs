@@ -7,7 +7,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { post } = require("./lib/workspace-smoke.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-home-");
+  const preview = await startTempPreview("tovvu-home-");
   const { dir, url } = preview;
   const repo = path.join(dir, "Atlas");
   const plain = path.join(dir, "Notes");

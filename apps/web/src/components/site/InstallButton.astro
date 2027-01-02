@@ -4,7 +4,7 @@ interface Props {
   tag?: string;
 }
 
-const { command = 'git clone https://github.com/stormhop/soviff', tag = 'Copy' } = Astro.props;
+const { command = 'git clone https://github.com/stormhop/tovvu', tag = 'Copy' } = Astro.props;
 ---
 
 <button type="button" class="s-btn s-btn-glass" data-copy={command} aria-label={`Copy ${command}`}>

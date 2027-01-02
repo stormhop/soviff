@@ -21,7 +21,7 @@ const row = {
   ahead: 0,
   behind: 0,
   archiveScript: "docker compose down",
-  archiveFile: "soviff.yaml",
+  archiveFile: "tovvu.yaml",
   archiveHash: "abc",
   archiveTrusted: false,
 };

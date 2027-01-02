@@ -7,7 +7,7 @@ description: "Continue a failed task, replace it or stop the whole team without 
 | --- | --- |
 | The worker needs more information | Open its chat and choose **Clarify task**. Your next message starts a new attempt at the same task |
 | A later task already covered the work | Choose **Link replacement** and confirm the task. Tasks that depended on the old one now follow the new one |
-| A model or account is not available | Check **Settings → Providers**. Soviff never switches to another model without telling you |
+| A model or account is not available | Check **Settings → Providers**. Tovvu never switches to another model without telling you |
 | The connection was lost | Look at the worker's chat and files before you retry. The old process may still be running |
 | The provider refused the request | The refusal stays in the history. Rephrase the task or leave it stopped |
 

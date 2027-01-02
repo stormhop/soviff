@@ -6,7 +6,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-chat-markdown-tables-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-chat-markdown-tables-", process.env, { fixture: "demo" });
   let browser;
   try {
     const state = path.join(preview.state, (await fs.readdir(preview.state)).find(name => name.startsWith("demo-")));
@@ -44,7 +44,7 @@ async function smoke() {
     ].join("\n");
     const boundary = markdown.indexOf("| Total");
     const payload = (text) => JSON.stringify({ text }).replaceAll("'", "''");
-    execFileSync("sqlite3", [path.join(state, "soviff.db")], {
+    execFileSync("sqlite3", [path.join(state, "tovvu.db")], {
       input: `
         PRAGMA trusted_schema=ON;
         UPDATE threads SET status='completed' WHERE id='search';

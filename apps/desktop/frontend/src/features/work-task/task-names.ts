@@ -38,7 +38,7 @@ export function sharedBranches(lists: string[][]) {
   return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
 }
 
-const basesKey = "soviff.taskBases";
+const basesKey = "tovvu.taskBases";
 
 export function rememberedBases(): Record<string, string> {
   try {

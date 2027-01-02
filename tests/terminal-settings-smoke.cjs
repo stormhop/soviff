@@ -13,7 +13,7 @@ async function smoke() {
   const shots = process.env.REVIEW_SCREENSHOTS;
   let server, browser, preview, page;
   try {
-    preview = await startTempPreview("soviff-appearance-", process.env, { fixture: "demo" });
+    preview = await startTempPreview("tovvu-appearance-", process.env, { fixture: "demo" });
     const home = path.join(
       preview.state,
       (await fs.readdir(preview.state)).find((name) => name.startsWith("demo-")),

@@ -70,7 +70,7 @@ type Order = "name" | "cpu" | "rss";
 type ResourceGroup = Metrics & { id: string; name: string; rows: Process[] };
 
 const owners = [
-  { get label() { return msg("Soviff"); }, color: "bg-agent-working" },
+  { get label() { return msg("Tovvu"); }, color: "bg-agent-working" },
   { get label() { return msg("Agents"); }, color: "bg-primary" },
   { get label() { return msg("Other terminals"); }, color: "bg-foreground/45" },
 ];
@@ -115,7 +115,7 @@ function groupResources(
     if (!group) {
       group = {
         id,
-        name: id ? workspaceName(id) : "Soviff",
+        name: id ? workspaceName(id) : "Tovvu",
         cpu: 0,
         rss: 0,
         rows: [],

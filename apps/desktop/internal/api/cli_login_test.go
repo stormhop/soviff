@@ -11,7 +11,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func TestTerminalSignIn(t *testing.T) {
@@ -53,11 +53,11 @@ func TestTerminalSignIn(t *testing.T) {
 }
 
 func init() {
-	kind := os.Getenv("SOVIFF_TEST_CLI_KIND")
+	kind := os.Getenv("TOVVU_TEST_CLI_KIND")
 	if kind == "" {
 		return
 	}
-	marker := os.Getenv("SOVIFF_TEST_CLI_MARKER")
+	marker := os.Getenv("TOVVU_TEST_CLI_MARKER")
 	args := os.Args[1:]
 	if kind == "codex" {
 		if slices.Equal(args, []string{"login"}) {
@@ -100,8 +100,8 @@ func TestBrowserSignInChecksSavedCLI(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "test user's cli.exe")
 			testcli.Copy(t, executable, path)
-			t.Setenv("SOVIFF_TEST_CLI_KIND", kind)
-			t.Setenv("SOVIFF_TEST_CLI_MARKER", filepath.Join(dir, "connected"))
+			t.Setenv("TOVVU_TEST_CLI_KIND", kind)
+			t.Setenv("TOVVU_TEST_CLI_MARKER", filepath.Join(dir, "connected"))
 			h := NewHarness(&Store{Dir: dir})
 			defer h.Close()
 			if err := h.Configure(AgentRequest{Providers: []Provider{{ID: kind, Name: kind, Kind: kind, Binary: path}}}); err != nil {

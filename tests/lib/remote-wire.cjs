@@ -31,7 +31,7 @@ async function receipt(phone, response, request = response.request()) {
     "sha256",
     secret,
     packet.subarray(32, 64),
-    "Soviff Remote v4 /v2/action",
+    "Tovvu Remote v5 /v2/action",
     32,
   );
   function open(data, n) {

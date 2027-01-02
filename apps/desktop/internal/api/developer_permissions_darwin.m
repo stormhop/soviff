@@ -3,13 +3,13 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 
-static AVMediaType soviff_media_type(int mediaType) {
+static AVMediaType tovvu_media_type(int mediaType) {
   return mediaType == 1 ? AVMediaTypeVideo : AVMediaTypeAudio;
 }
 
-int soviff_av_permission_status(int mediaType) {
+int tovvu_av_permission_status(int mediaType) {
   AVAuthorizationStatus status =
-      [AVCaptureDevice authorizationStatusForMediaType:soviff_media_type(mediaType)];
+      [AVCaptureDevice authorizationStatusForMediaType:tovvu_media_type(mediaType)];
   switch (status) {
     case AVAuthorizationStatusNotDetermined:
       return 0;
@@ -24,10 +24,10 @@ int soviff_av_permission_status(int mediaType) {
   }
 }
 
-int soviff_av_request_permission(int mediaType) {
+int tovvu_av_request_permission(int mediaType) {
   dispatch_semaphore_t sem = dispatch_semaphore_create(0);
   __block int granted = 0;
-  [AVCaptureDevice requestAccessForMediaType:soviff_media_type(mediaType)
+  [AVCaptureDevice requestAccessForMediaType:tovvu_media_type(mediaType)
                            completionHandler:^(BOOL ok) {
                              granted = ok ? 1 : 0;
                              dispatch_semaphore_signal(sem);
@@ -36,19 +36,19 @@ int soviff_av_request_permission(int mediaType) {
   return granted;
 }
 
-int soviff_screen_permission_status(void) {
+int tovvu_screen_permission_status(void) {
   return CGPreflightScreenCaptureAccess() ? 1 : 0;
 }
 
-int soviff_screen_request_permission(void) {
+int tovvu_screen_request_permission(void) {
   return CGRequestScreenCaptureAccess() ? 1 : 0;
 }
 
-int soviff_accessibility_status(void) {
+int tovvu_accessibility_status(void) {
   return AXIsProcessTrusted() ? 1 : 0;
 }
 
-int soviff_accessibility_request(void) {
+int tovvu_accessibility_request(void) {
   NSDictionary *options = @{(__bridge id)kAXTrustedCheckOptionPrompt : @YES};
   return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options) ? 1 : 0;
 }

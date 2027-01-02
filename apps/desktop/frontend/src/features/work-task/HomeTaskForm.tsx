@@ -18,7 +18,7 @@ export function taskSummary(names: string[], error?: string) {
 function homeSummary(chosen: string[], error: string, names: TaskNames, prompt: string) {
   if (error || chosen.length < 2 || prompt.trim()) return taskSummary(chosen, error);
   return canNameTask(names, prompt)
-    ? msg("Soviff prepares the worktrees. You can write to the agent later.")
+    ? msg("Tovvu prepares the worktrees. You can write to the agent later.")
     : msg("Enter a new branch, a task name or a message");
 }
 

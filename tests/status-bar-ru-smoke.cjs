@@ -6,7 +6,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { post } = require("./lib/workspace-smoke.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-quotas-ru-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-quotas-ru-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await playwright[process.env.REVIEW_BROWSER || "chromium"].launch();

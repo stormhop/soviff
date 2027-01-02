@@ -7,7 +7,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 async function smoke() {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-setup-home-"));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "tovvu-setup-home-"));
   const browser =
     await playwright[process.env.REVIEW_BROWSER || "chromium"].launch();
   let preview, page;
@@ -21,7 +21,7 @@ async function smoke() {
       '#!/bin/sh\ncase "$1" in\n--version) echo "codex-cli 1.0 (fixture)";;\nlogin) if [ "$2" = status ]; then if [ -f "$HOME/login-fixture" ]; then echo "Logged in"; else echo "Not logged in"; exit 1; fi; else echo fixture > "$HOME/login-fixture"; fi;;\n*) exit 1;;\nesac\n',
       { mode: 0o755 },
     );
-    preview = await startTempPreview("soviff-onboarding-", {
+    preview = await startTempPreview("tovvu-onboarding-", {
       ...process.env,
       HOME: home,
       PATH: bin + path.delimiter + process.env.PATH,
@@ -114,11 +114,11 @@ async function smoke() {
     }
     await post("settings/set", { patch: { notificationsEnabled: false, uiLanguage: "en" } });
     await page.goto(preview.url);
-    await heading("How should Soviff look?");
+    await heading("How should Tovvu look?");
     await page.getByRole("radio", { name: "Русский", exact: true }).click();
-    await heading("Как будет выглядеть Soviff?");
+    await heading("Как будет выглядеть Tovvu?");
     await page.getByRole("radio", { name: "English", exact: true }).click();
-    await heading("How should Soviff look?");
+    await heading("How should Tovvu look?");
     await btn("Notifications").click();
     await btn("Skip").click();
     await heading("Connect code hosting and tasks");
@@ -163,12 +163,12 @@ async function smoke() {
       .getByRole("dialog", { name: "Skip onboarding?" })
       .getByRole("button", { name: "Skip", exact: true })
       .click();
-    await heading("Soviff");
+    await heading("Tovvu");
     await page.getByText("Start a chat or add a project.", { exact: true }).waitFor();
     await page.locator('.ws-list-heading[data-section="chats"]').getByRole("button", { name: "New chat without a project" }).waitFor();
     assert.equal(
       await page.getByRole("link", { name: "Star on GitHub" }).getAttribute("href"),
-      "https://github.com/stormhop/soviff",
+      "https://github.com/stormhop/tovvu",
     );
     assert.equal(await btn("New workspace").count(), 0);
     await page.locator(".col-main").getByRole("button", { name: "Add project", exact: true }).click();
@@ -177,10 +177,10 @@ async function smoke() {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await shoot("empty");
     await restart();
-    await heading("Soviff");
+    await heading("Tovvu");
     await page.goto(preview.url + "/#/settings/onboarding");
     await btn("Start again").click();
-    await heading("How should Soviff look?");
+    await heading("How should Tovvu look?");
     await btn("Continue").click();
     await heading("Which agents do you use?");
     assert.equal(
@@ -282,7 +282,7 @@ async function smoke() {
     } finally {
       testResponse.resolve();
     }
-    const permissionWarning = page.getByRole("alert").filter({ hasText: "macOS is not delivering Soviff notifications" });
+    const permissionWarning = page.getByRole("alert").filter({ hasText: "macOS is not delivering Tovvu notifications" });
     await permissionWarning.waitFor();
     assert.equal(settingsOpened, 0);
     assert.equal(await page.getByText("Notifications are not allowed for this application").count(), 0);
@@ -305,7 +305,7 @@ async function smoke() {
     ]);
     assert.equal(settingsOpened, 1);
     systemPermission = "enabled";
-    await heading("Notifications are off in Soviff");
+    await heading("Notifications are off in Tovvu");
     assert.equal((await post("settings/get")).notificationsEnabled, false);
     await Promise.all([
       page.waitForResponse((response) =>

@@ -21,4 +21,4 @@ description: "Jump to anything, split the window and get closed tabs back."
 - A title in italics is a preview. The next file you open replaces it.
 - `⇧⌘T` brings back closed tabs, one by one.
 
-Soviff restores tabs and panes after a restart.
+Tovvu restores tabs and panes after a restart.

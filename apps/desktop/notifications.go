@@ -2,8 +2,8 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/stormhop/soviff/apps/desktop/internal/api"
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/api"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/dock"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
@@ -113,7 +113,7 @@ func configureNotifications(srv *api.API, app *application.App, window *applicat
 		if err := service.SendNotification(options); err != nil {
 			return notificationDeliveryError(err)
 		}
-		window.ExecJS("window.dispatchEvent(new Event('soviff:notification-sound'))")
+		window.ExecJS("window.dispatchEvent(new Event('tovvu:notification-sound'))")
 		return nil
 	}
 	service.OnNotificationResponse(func(r notifications.NotificationResult) {
@@ -124,7 +124,7 @@ func configureNotifications(srv *api.API, app *application.App, window *applicat
 			encoded, _ := json.Marshal(id)
 			window.Show()
 			window.Focus()
-			window.ExecJS("window.dispatchEvent(new CustomEvent('soviff:service-event',{detail:" + string(encoded) + "}))")
+			window.ExecJS("window.dispatchEvent(new CustomEvent('tovvu:service-event',{detail:" + string(encoded) + "}))")
 		} else if route, ok := r.Response.UserInfo["route"].(string); ok {
 			openRoute(route)
 		}

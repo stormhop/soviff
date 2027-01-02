@@ -23,7 +23,7 @@ To use a skill, describe a task it fits or pick it from the `/` menu in a chat. 
 
 [MCP](https://modelcontextprotocol.io/) servers give agents extra tools, such as a database or a browser.
 
-**Settings → MCP servers** lists the servers it finds in Codex, Claude Code, Antigravity, Gemini CLI, Cursor, Windsurf, Claude Desktop, VS Code and your projects. Click **Add** and the server works in every agent in Soviff. Its environment variables and headers are copied with it, and the original configuration does not change.
+**Settings → MCP servers** lists the servers it finds in Codex, Claude Code, Antigravity, Gemini CLI, Cursor, Windsurf, Claude Desktop, VS Code and your projects. Click **Add** and the server works in every agent in Tovvu. Its environment variables and headers are copied with it, and the original configuration does not change.
 
 To add a server by hand:
 

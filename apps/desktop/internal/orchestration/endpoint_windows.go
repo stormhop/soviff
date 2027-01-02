@@ -4,7 +4,7 @@ import (
 	"context"
 	"net"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/localipc"
+	"github.com/stormhop/tovvu/apps/desktop/internal/localipc"
 )
 
 func RuntimePath(state string) string                                { return localipc.Name(state, "runtime") }

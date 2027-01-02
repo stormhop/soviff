@@ -130,7 +130,7 @@ func TestRemoteRequestGuards(t *testing.T) {
 		r.Host = host
 		r.Header.Set("Content-Type", "text/plain")
 		r.Header.Set("Origin", origin)
-		r.Header.Set("X-Soviff-Remote", csrf)
+		r.Header.Set("X-Tovvu-Remote", csrf)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != want || strings.Contains(w.Body.String(), secret) {
@@ -171,7 +171,7 @@ func TestRemoteTLSAndRevoke(t *testing.T) {
 		}
 		r.Header.Set("Origin", srv.URL)
 		r.Header.Set("Content-Type", "text/plain")
-		r.Header.Set("X-Soviff-Remote", "1")
+		r.Header.Set("X-Tovvu-Remote", "1")
 		if c != nil {
 			r.AddCookie(c)
 		}

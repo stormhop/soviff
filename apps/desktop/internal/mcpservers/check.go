@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
 )
 
 const (
@@ -76,7 +76,7 @@ func Test(ctx context.Context, server model.MCPServer, env []string) Check {
 func handshake(ctx context.Context, call caller, notify func(context.Context, string) error) ([]string, error) {
 	if _, err := call(ctx, 1, "initialize", map[string]any{
 		"protocolVersion": mcpProtocol, "capabilities": map[string]any{},
-		"clientInfo": map[string]string{"name": "soviff", "version": "1"},
+		"clientInfo": map[string]string{"name": "tovvu", "version": "1"},
 	}); err != nil {
 		return nil, err
 	}

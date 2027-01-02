@@ -12,9 +12,9 @@ const browserName = process.env.REVIEW_BROWSER || "chromium";
 
 async function main() {
   const home = await fs.mkdtemp(
-    path.join(os.tmpdir(), "soviff-approval-home-"),
+    path.join(os.tmpdir(), "tovvu-approval-home-"),
   );
-  const preview = await startTempPreview("soviff-team-approval-", {
+  const preview = await startTempPreview("tovvu-team-approval-", {
     ...process.env,
     HOME: home,
     CODEX_HOME: path.join(home, ".codex"),
@@ -28,7 +28,7 @@ async function main() {
   await fs.mkdir(repo, { recursive: true });
   const binary = path.join(preview.dir, "fakeagent");
   for (const [name, target] of [
-    ["soviff", path.join(preview.dir, "soviff")],
+    ["tovvu", path.join(preview.dir, "tovvu")],
     ["fakeagent", binary],
   ])
     execFileSync("go", ["build", "-o", target, `./cmd/${name}`], {
@@ -51,7 +51,7 @@ async function main() {
   const providers = [];
   const command = `node -e "${"console.log('permission check');".repeat(18)}"`;
   const finish = {
-    op: "soviff",
+    op: "tovvu",
     args: [
       "orchestration",
       "send",
@@ -111,7 +111,7 @@ async function main() {
     kind: "codex",
     binary: codex,
     model: "gpt-6.3-astra",
-    env: { SOVIFF_FAKE_SCENARIO: scenario, SOVIFF_FAKE_MODEL: "gpt-6.3-astra" },
+    env: { TOVVU_FAKE_SCENARIO: scenario, TOVVU_FAKE_MODEL: "gpt-6.3-astra" },
   });
   providers.push({
     id: "antigravity",

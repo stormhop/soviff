@@ -158,7 +158,7 @@ export function SpacePane({ space }: { space: Space }) {
         <div className="flex items-center justify-between gap-4 py-2.5 text-xs">
           <span className="text-muted-foreground">
             {spaces.length < 2
-              ? msg("Soviff needs at least one space.")
+              ? msg("Tovvu needs at least one space.")
               : occupied
                 ? msg("Move the projects to another space first. Files and chats stay in place.")
                 : msg("Accounts stay available for other spaces.")}

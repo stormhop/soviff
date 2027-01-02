@@ -109,7 +109,7 @@ func stagedTreeFromIndexWithContext(ctx context.Context, repo, path string) (str
 	if err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
-	dir, err := os.MkdirTemp("", "soviff-staged-tree-")
+	dir, err := os.MkdirTemp("", "tovvu-staged-tree-")
 	if err != nil {
 		return "", err
 	}

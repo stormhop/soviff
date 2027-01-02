@@ -1,4 +1,4 @@
-import { OwlMark } from "../../../widgets/app-shell/ui/OwlMark";
+import { BrandMark } from "../../../widgets/app-shell/ui/BrandMark";
 import { msg } from "../../../shared/i18n/use-translate";
 import { projectSpaceId, useActiveSpace, useSpaces } from "../../../entities/space/model/spaces";
 import { EmptySpace } from "./EmptySpace";
@@ -21,8 +21,8 @@ export function WelcomeHome() {
   return (
     <section className="flex h-full min-h-0 w-full flex-col overflow-y-auto px-5 py-5">
       <div className="my-auto flex shrink-0 flex-col items-center py-6 text-center">
-        <OwlMark home className="size-16" />
-        <h1 className="mt-4 text-display font-semibold tracking-tight">{msg("Soviff")}</h1>
+        <BrandMark home className="size-16" />
+        <h1 className="mt-4 text-display font-semibold tracking-tight">{msg("Tovvu")}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {hasProjects
             ? sidebarOpen

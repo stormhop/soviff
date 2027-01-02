@@ -1,4 +1,4 @@
-# Contributing to Soviff
+# Contributing to Tovvu
 
 Bug reports, documentation fixes and pull requests are welcome. By taking part you agree to follow the
 [Code of Conduct](CODE_OF_CONDUCT.md).
@@ -8,7 +8,7 @@ Bug reports, documentation fixes and pull requests are welcome. By taking part y
 - **Security problem?** Follow [SECURITY.md](SECURITY.md). Do not open a public issue.
 - **Bug fix?** Open a pull request directly.
 - **New feature or changed behaviour?** Open an issue or a
-  [discussion](https://github.com/stormhop/soviff/discussions) first, so we can agree on the approach.
+  [discussion](https://github.com/stormhop/tovvu/discussions) first, so we can agree on the approach.
 
 ## Setup
 

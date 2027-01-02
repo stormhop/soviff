@@ -125,8 +125,8 @@ async function startup(browser, url, workspaceId, id, check) {
   await page.addInitScript(
     ({ workspaceId, id }) => {
       if (id) {
-        localStorage.setItem("soviff.focusedWorkspaceId", workspaceId);
-        localStorage.setItem("soviff.focusedTabId", "chat:" + id);
+        localStorage.setItem("tovvu.focusedWorkspaceId", workspaceId);
+        localStorage.setItem("tovvu.focusedTabId", "chat:" + id);
       }
       const marks = (window.marks = {});
       function sample() {
@@ -176,7 +176,7 @@ async function startup(browser, url, workspaceId, id, check) {
 }
 
 async function main() {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "soviff-perf-home-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tovvu-perf-home-"));
   const env = {
     HOME: home,
     PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
@@ -184,7 +184,7 @@ async function main() {
   };
   let preview, browser;
   try {
-    preview = await startTempPreview("soviff-perf-", env, { metrics: !!soak });
+    preview = await startTempPreview("tovvu-perf-", env, { metrics: !!soak });
     const { dir, state, url } = preview;
     async function post(route, body = {}) {
       const r = await fetch(url + "/api/" + route, {
@@ -300,7 +300,7 @@ async function main() {
       });
       assert.equal(data.matches.length, query === "value" ? 2000 : 0);
     }
-    const db = path.join(state, "soviff.db");
+    const db = path.join(state, "tovvu.db");
     const long = await chat("Long");
     seed(db, long, 20000);
     await layout(long);
@@ -325,8 +325,8 @@ async function main() {
     });
     await page.addInitScript(
       ({ workspaceId, long }) => {
-        localStorage.setItem("soviff.focusedWorkspaceId", workspaceId);
-        localStorage.setItem("soviff.focusedTabId", "chat:" + long);
+        localStorage.setItem("tovvu.focusedWorkspaceId", workspaceId);
+        localStorage.setItem("tovvu.focusedTabId", "chat:" + long);
       },
       { workspaceId, long },
     );

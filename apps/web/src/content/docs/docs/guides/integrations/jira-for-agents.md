@@ -17,4 +17,4 @@ Agents use the Jira account of the space their project belongs to and can always
 Issue text is written by other people. Do not let an agent with write access act on issues from someone you do not trust.
 :::
 
-The skill uses [`soviff jira`](/docs/reference/cli/#jira), which works only inside a Soviff chat.
+The skill uses [`tovvu jira`](/docs/reference/cli/#jira), which works only inside a Tovvu chat.

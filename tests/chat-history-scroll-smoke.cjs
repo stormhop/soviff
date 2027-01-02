@@ -31,7 +31,7 @@ function history(id) {
 }
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-history-scroll-");
+  const preview = await startTempPreview("tovvu-history-scroll-");
   let browser;
   try {
     const repo = path.join(preview.dir, "repo");
@@ -50,7 +50,7 @@ async function smoke() {
     const project = await post("project/add", { path: repo });
     const [ws] = await post("workspaces/list", { projectId: project.id });
     const { id } = await post("chat/create", { workspaceId: ws.id, title: "Long", provider: "fake" });
-    execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], { input: history(id) });
+    execFileSync("sqlite3", [path.join(preview.state, "tovvu.db")], { input: history(id) });
     browser = await engines[process.env.REVIEW_BROWSER || "webkit"].launch();
     const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
     page.setDefaultTimeout(10000);

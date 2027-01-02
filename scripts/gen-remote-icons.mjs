@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const source = readFileSync(join(root, 'apps/desktop/packaging/icon-full.svg'), 'utf8');
 const output = join(root, 'apps/desktop/internal/remote/icons');
-if (!source.includes('viewBox="0 0 100 100"') || !source.includes('fill="url(#n)"') || !source.includes('fill="url(#p)"'))
+if (!source.includes('viewBox="0 0 100 100"') || !source.includes('fill="#f6f1e6"') || !source.includes('fill="#252428"'))
   throw new Error('Unexpected app icon SVG source.');
 
 const render = (size, name) =>

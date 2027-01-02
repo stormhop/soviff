@@ -9,9 +9,9 @@ package api
 #include <stdlib.h>
 #include <stdint.h>
 
-extern void soviffFSEventsGoCallback(uintptr_t handle, int count, char **paths);
+extern void tovvuFSEventsGoCallback(uintptr_t handle, int count, char **paths);
 
-static void soviffFSEventsBridge(
+static void tovvuFSEventsBridge(
 	ConstFSEventStreamRef streamRef,
 	void *clientCallBackInfo,
 	size_t numEvents,
@@ -22,19 +22,19 @@ static void soviffFSEventsBridge(
 	(void)streamRef;
 	(void)eventFlags;
 	(void)eventIds;
-	soviffFSEventsGoCallback((uintptr_t)clientCallBackInfo, (int)numEvents, (char **)eventPaths);
+	tovvuFSEventsGoCallback((uintptr_t)clientCallBackInfo, (int)numEvents, (char **)eventPaths);
 }
 
-static void soviffDispatchNoop(void *ctx) {
+static void tovvuDispatchNoop(void *ctx) {
 	(void)ctx;
 }
 
 typedef struct {
 	FSEventStreamRef stream;
 	dispatch_queue_t queue;
-} SoviffFSEventHandle;
+} TovvuFSEventHandle;
 
-static SoviffFSEventHandle *soviffStartFSEvents(const char **paths, int count, uintptr_t handle) {
+static TovvuFSEventHandle *tovvuStartFSEvents(const char **paths, int count, uintptr_t handle) {
 	if (count <= 0) {
 		return NULL;
 	}
@@ -65,7 +65,7 @@ static SoviffFSEventHandle *soviffStartFSEvents(const char **paths, int count, u
 	FSEventStreamCreateFlags flags = kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer;
 	FSEventStreamRef stream = FSEventStreamCreate(
 		kCFAllocatorDefault,
-		soviffFSEventsBridge,
+		tovvuFSEventsBridge,
 		&ctx,
 		arr,
 		kFSEventStreamEventIdSinceNow,
@@ -76,7 +76,7 @@ static SoviffFSEventHandle *soviffStartFSEvents(const char **paths, int count, u
 	if (stream == NULL) {
 		return NULL;
 	}
-	dispatch_queue_t queue = dispatch_queue_create("dev.soviff.fsevents", DISPATCH_QUEUE_SERIAL);
+	dispatch_queue_t queue = dispatch_queue_create("dev.tovvu.fsevents", DISPATCH_QUEUE_SERIAL);
 	if (queue == NULL) {
 		FSEventStreamRelease(stream);
 		return NULL;
@@ -88,7 +88,7 @@ static SoviffFSEventHandle *soviffStartFSEvents(const char **paths, int count, u
 		dispatch_release(queue);
 		return NULL;
 	}
-	SoviffFSEventHandle *h = (SoviffFSEventHandle *)malloc(sizeof(SoviffFSEventHandle));
+	TovvuFSEventHandle *h = (TovvuFSEventHandle *)malloc(sizeof(TovvuFSEventHandle));
 	if (h == NULL) {
 		FSEventStreamStop(stream);
 		FSEventStreamInvalidate(stream);
@@ -101,14 +101,14 @@ static SoviffFSEventHandle *soviffStartFSEvents(const char **paths, int count, u
 	return h;
 }
 
-static void soviffStopFSEvents(SoviffFSEventHandle *h) {
+static void tovvuStopFSEvents(TovvuFSEventHandle *h) {
 	if (h == NULL) {
 		return;
 	}
 	FSEventStreamStop(h->stream);
 	FSEventStreamInvalidate(h->stream);
 	FSEventStreamRelease(h->stream);
-	dispatch_sync_f(h->queue, NULL, soviffDispatchNoop);
+	dispatch_sync_f(h->queue, NULL, tovvuDispatchNoop);
 	dispatch_release(h->queue);
 	free(h);
 }
@@ -125,7 +125,7 @@ import (
 type darwinFSEventWatch struct {
 	mu     sync.Mutex
 	closed bool
-	native *C.SoviffFSEventHandle
+	native *C.TovvuFSEventHandle
 	handle cgo.Handle
 }
 
@@ -144,7 +144,7 @@ func startPlatformWatch(paths []string, onEvents func([]string)) (platformWatch,
 	}()
 
 	handle := cgo.NewHandle(onEvents)
-	native := C.soviffStartFSEvents((**C.char)(unsafe.Pointer(&cPaths[0])), C.int(len(cPaths)), C.uintptr_t(handle))
+	native := C.tovvuStartFSEvents((**C.char)(unsafe.Pointer(&cPaths[0])), C.int(len(cPaths)), C.uintptr_t(handle))
 	if native == nil {
 		handle.Delete()
 		return nil, errors.New("Could not start macOS FSEvents stream")
@@ -167,6 +167,6 @@ func (w *darwinFSEventWatch) Close() {
 	w.native = nil
 	w.mu.Unlock()
 
-	C.soviffStopFSEvents(native)
+	C.tovvuStopFSEvents(native)
 	handle.Delete()
 }

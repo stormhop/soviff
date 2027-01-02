@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 func setPackagedInstallForTest(t *testing.T, packaged bool) {
@@ -28,12 +28,12 @@ func TestIsWindowsAppsPath(t *testing.T) {
 		exe  string
 		want bool
 	}{
-		{exe: `C:\Program Files\WindowsApps\dev.soviff.app_2.0.2.0_x64__abc123\soviff-desktop.exe`, want: true},
-		{exe: `c:\program files\windowsapps\dev.soviff.app_2.0.2.0_arm64__abc123\soviff-desktop.exe`, want: true},
-		{exe: `D:/WindowsApps/dev.soviff.app_2.0.2.0_x64__abc123/soviff-desktop.exe`, want: true},
-		{exe: `C:\Users\dev\AppData\Local\Programs\Soviff\soviff-desktop.exe`, want: false},
-		{exe: `C:\Program Files\Soviff\soviff-desktop.exe`, want: false},
-		{exe: `C:\Users\dev\MyWindowsApps\soviff-desktop.exe`, want: false},
+		{exe: `C:\Program Files\WindowsApps\dev.tovvu.app_2.0.2.0_x64__abc123\tovvu-desktop.exe`, want: true},
+		{exe: `c:\program files\windowsapps\dev.tovvu.app_2.0.2.0_arm64__abc123\tovvu-desktop.exe`, want: true},
+		{exe: `D:/WindowsApps/dev.tovvu.app_2.0.2.0_x64__abc123/tovvu-desktop.exe`, want: true},
+		{exe: `C:\Users\dev\AppData\Local\Programs\Tovvu\tovvu-desktop.exe`, want: false},
+		{exe: `C:\Program Files\Tovvu\tovvu-desktop.exe`, want: false},
+		{exe: `C:\Users\dev\MyWindowsApps\tovvu-desktop.exe`, want: false},
 		{exe: "", want: false},
 	}
 	for _, tt := range tests {
@@ -44,8 +44,8 @@ func TestIsWindowsAppsPath(t *testing.T) {
 }
 
 func TestIsPackagedInstallTrustsEitherSignal(t *testing.T) {
-	installed := `C:\Users\dev\AppData\Local\Programs\Soviff\soviff-desktop.exe`
-	packaged := `C:\Program Files\WindowsApps\dev.soviff.app_2.0.2.0_x64__abc123\soviff-desktop.exe`
+	installed := `C:\Users\dev\AppData\Local\Programs\Tovvu\tovvu-desktop.exe`
+	packaged := `C:\Program Files\WindowsApps\dev.tovvu.app_2.0.2.0_x64__abc123\tovvu-desktop.exe`
 	if isPackagedInstall(false, installed) {
 		t.Fatal("a plain install without package identity must self-update")
 	}
@@ -90,7 +90,7 @@ func TestMSIXPackageURLPointsAtTheVersionsReleaseAsset(t *testing.T) {
 
 	for _, version := range []string{"2.1.0", "v2.1.0", " 2.1.0 "} {
 		got := msixPackageURL(version, "arm64")
-		want := "https://github.com/owner/project/releases/download/v2.1.0/soviff-2.1.0-windows-arm64.msix"
+		want := "https://github.com/owner/project/releases/download/v2.1.0/tovvu-2.1.0-windows-arm64.msix"
 		if got != want {
 			t.Fatalf("msixPackageURL(%q) = %q, want %q", version, got, want)
 		}
@@ -106,7 +106,7 @@ func TestMSIXPackageURLMatchesTheReleaseWorkflowAssetName(t *testing.T) {
 	if err != nil {
 		t.Skipf("release workflow unavailable: %v", err)
 	}
-	asset := `"release\soviff-$env:VERSION-windows-${{ matrix.arch }}.msix"`
+	asset := `"release\tovvu-$env:VERSION-windows-${{ matrix.arch }}.msix"`
 	if !strings.Contains(string(workflow), asset) {
 		t.Fatalf("release workflow no longer publishes %s; update msixPackageURL to match", asset)
 	}
@@ -114,7 +114,7 @@ func TestMSIXPackageURLMatchesTheReleaseWorkflowAssetName(t *testing.T) {
 		if !strings.Contains(string(workflow), `"arch":"`+arch+`"`) {
 			t.Fatalf("release workflow has no MSIX build for %s", arch)
 		}
-		if got := msixPackageURL("1.2.3", arch); !strings.HasSuffix(got, "/v1.2.3/soviff-1.2.3-windows-"+arch+".msix") {
+		if got := msixPackageURL("1.2.3", arch); !strings.HasSuffix(got, "/v1.2.3/tovvu-1.2.3-windows-"+arch+".msix") {
 			t.Fatalf("unexpected MSIX url for %s: %q", arch, got)
 		}
 	}
@@ -125,7 +125,7 @@ func packagedTestManifest() *updateManifest {
 		Version: "v2.1.0",
 		Platforms: map[string]updatePlatform{
 			platformKey(): {
-				URL:    "https://github.com/stormhop/soviff/releases/download/v2.1.0/soviff-binary",
+				URL:    "https://github.com/stormhop/tovvu/releases/download/v2.1.0/tovvu-binary",
 				SHA256: "abc123",
 			},
 		},
@@ -177,8 +177,8 @@ func TestDownloadAndApplyRefusesPackagedInstallsBeforeDownloading(t *testing.T) 
 
 	err := downloadAndApply(context.Background(), &model.UpdateInfo{
 		Version:     "999.0.0",
-		DownloadURL: server.URL + "/soviff-windows-amd64.exe",
-		AssetName:   "soviff-windows-amd64.exe",
+		DownloadURL: server.URL + "/tovvu-windows-amd64.exe",
+		AssetName:   "tovvu-windows-amd64.exe",
 		SHA256:      "abc123",
 	})
 	if !errors.Is(err, errUpdateManagedByPackage) {

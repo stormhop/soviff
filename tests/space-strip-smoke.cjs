@@ -5,7 +5,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-space-switcher-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-space-switcher-", process.env, { fixture: "demo" });
   const shots = process.env.SMOKE_SHOTS;
   let browser, page;
   const shot = async (name) => {
@@ -68,7 +68,15 @@ async function smoke() {
     await switcher.waitFor();
     assert.equal(await switcher.count(), 1);
     assert.equal(await side.locator(".ws-space-tile").count(), 0);
-    assert.equal(await header.locator(".owl-mark").count(), 1);
+    assert.equal(await header.locator(".brand-mark").count(), 1);
+    const mark = switcher.locator(".brand-mark");
+    const brandImage = mark.locator("img");
+    await brandImage.evaluate(image => image.decode());
+    assert.equal(await brandImage.getAttribute("src"), "/tovvu.png");
+    const slot = await mark.boundingBox();
+    assert.equal(slot.width, 22);
+    assert.equal(slot.height, 22);
+    assert.deepEqual(await brandImage.boundingBox(), { x: slot.x + 3, y: slot.y + 3, width: 16, height: 16 });
     assert.ok((await switcher.textContent()).includes("Работа"));
     await switcher.locator(".ws-space-other-waiting").waitFor();
     await shot("header");

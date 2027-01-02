@@ -1133,7 +1133,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
                             <>
                               <GitBranch size={11} />
                               <code className="min-w-0 max-w-full truncate">
-                                {w.branch.replace(/^soviff\//, "")}
+                                {w.branch.replace(/^tovvu\//, "")}
                               </code>
                             </>
                           )}

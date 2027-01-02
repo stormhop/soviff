@@ -7,7 +7,7 @@ Two agents in one folder edit the same files and break each other's tests. Workt
 
 ## 1. Prepare the project once
 
-A new worktree has only the files in Git. Dependencies and local settings are missing, so tell Soviff how to add them. Create `soviff.yaml` in the repository root:
+A new worktree has only the files in Git. Dependencies and local settings are missing, so tell Tovvu how to add them. Create `tovvu.yaml` in the repository root:
 
 ```yaml
 scripts:
@@ -28,7 +28,7 @@ Commit both files. See [Setup scripts and shared files](/docs/guides/workspaces/
 2. Turn on **Create more** before you click **Create**. The dialog stays open.
 3. Name the second one `upload-retry`, pick another agent if you like, and write its task.
 
-Soviff asks you to approve the setup commands the first time it meets them.
+Tovvu asks you to approve the setup commands the first time it meets them.
 
 ## 3. Work while they run
 
@@ -40,7 +40,7 @@ If you leave the computer, turn on notifications in **Settings → Notifications
 
 ## 4. Bring the work together
 
-Review and commit in each workspace. Then right-click a workspace and choose **Merge and finish…**. Pick the target branch, check the number of commits and merge. Soviff then offers to archive or delete the worktree.
+Review and commit in each workspace. Then right-click a workspace and choose **Merge and finish…**. Pick the target branch, check the number of commits and merge. Tovvu then offers to archive or delete the worktree.
 
 Merge the smaller change first. If the second one conflicts, rebase it on the updated branch from the Git panel and resolve the conflicts there.
 

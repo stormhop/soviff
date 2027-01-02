@@ -6,7 +6,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-mr-labels-", process.env, { fixture: "jira" });
+  const preview = await startTempPreview("tovvu-mr-labels-", process.env, { fixture: "jira" });
   const engine = process.env.WEBKIT ? webkit : chromium;
   const browser = await engine.launch();
   const page = await browser.newPage({ viewport: { width: 1360, height: 800 }, locale: "en-US" });

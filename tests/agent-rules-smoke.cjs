@@ -5,7 +5,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const { connectSpaces } = require("./lib/task-navigation.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-agent-rules-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-agent-rules-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
@@ -42,7 +42,7 @@ async function smoke() {
     assert.equal(await page.getByRole("button", { name: "Открыть в отдельном окне" }).count(), 0);
     const [tasks] = await Promise.all([
       page.waitForEvent("popup"),
-      page.evaluate(() => { window.open("/?popout=tasks#screen=tasks&source=GitLab", "soviff-tasks"); }),
+      page.evaluate(() => { window.open("/?popout=tasks#screen=tasks&source=GitLab", "tovvu-tasks"); }),
     ]);
     await tasks.getByRole("heading", { name: /^(GitHub|GitLab)$/ }).first().waitFor();
     assert.equal(await tasks.locator(".ws-sidebar").count(), 0);

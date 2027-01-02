@@ -10,16 +10,16 @@ npm --prefix frontend run build
 
 review_port=${PORT:-5176}
 review_bin_dir="build/bin"
-review_bundle="$review_bin_dir/Soviff Dev.app"
-review_pending_bundle="$review_bin_dir/Soviff Dev.pending"
-review_candidate_bundle="$review_bin_dir/Soviff Dev.candidate"
-review_staging_bundle="$review_bin_dir/Soviff Dev.staging"
+review_bundle="$review_bin_dir/Tovvu Dev.app"
+review_pending_bundle="$review_bin_dir/Tovvu Dev.pending"
+review_candidate_bundle="$review_bin_dir/Tovvu Dev.candidate"
+review_staging_bundle="$review_bin_dir/Tovvu Dev.staging"
 review_vite_pid=
 review_app_pid=
 review_pending=false
 
-rm -rf build/Soviff\ Dev-*.app "build/Soviff Dev Package.app" build/soviff-dev \
-       "$review_bin_dir/Soviff Dev.pending.app" "$review_bin_dir/Soviff Dev.candidate.app" \
+rm -rf build/Tovvu\ Dev-*.app "build/Tovvu Dev Package.app" build/tovvu-dev \
+       "$review_bin_dir/Tovvu Dev.pending.app" "$review_bin_dir/Tovvu Dev.candidate.app" \
        "$review_pending_bundle" "$review_candidate_bundle" "$review_staging_bundle"
 
 review_process_running() {
@@ -67,9 +67,9 @@ review_build_bundle() {
     rm -rf "$review_staging_bundle"
     mkdir -p "$review_staging_bundle/Contents/MacOS" || return $?
     sh packaging/darwin/bundle-resources.sh "$review_staging_bundle/Contents" || { rm -rf "$review_staging_bundle"; return 1; }
-    /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.soviff.app.dev' "$review_staging_bundle/Contents/Info.plist" || { rm -rf "$review_staging_bundle"; return 1; }
-    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_staging_bundle/Contents/MacOS/soviff-desktop" . || { rm -rf "$review_staging_bundle"; return 1; }
-    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_staging_bundle/Contents/MacOS/soviff" ./cmd/soviff || { rm -rf "$review_staging_bundle"; return 1; }
+    /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.tovvu.app.dev' "$review_staging_bundle/Contents/Info.plist" || { rm -rf "$review_staging_bundle"; return 1; }
+    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_staging_bundle/Contents/MacOS/tovvu-desktop" . || { rm -rf "$review_staging_bundle"; return 1; }
+    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_staging_bundle/Contents/MacOS/tovvu" ./cmd/tovvu || { rm -rf "$review_staging_bundle"; return 1; }
     codesign --force --deep --sign - "$review_staging_bundle" || { rm -rf "$review_staging_bundle"; return 1; }
     rm -rf "$review_target_bundle"
     mv "$review_staging_bundle" "$review_target_bundle" || { rm -rf "$review_staging_bundle"; return 1; }
@@ -78,9 +78,9 @@ review_build_bundle() {
 
 review_launch_app() {
     if [ -n "$review_vite_pid" ]; then
-        FRONTEND_DEVSERVER_URL="http://127.0.0.1:$review_port" "$review_bundle/Contents/MacOS/soviff-desktop" "$@" &
+        FRONTEND_DEVSERVER_URL="http://127.0.0.1:$review_port" "$review_bundle/Contents/MacOS/tovvu-desktop" "$@" &
     else
-        "$review_bundle/Contents/MacOS/soviff-desktop" "$@" &
+        "$review_bundle/Contents/MacOS/tovvu-desktop" "$@" &
     fi
     review_app_pid=$!
 }
@@ -149,7 +149,7 @@ while :; do
             touch "$review_bundle"
             review_pending=false
             review_launch_app "$@"
-            printf '%s\n' 'Soviff reopened with latest build.'
+            printf '%s\n' 'Tovvu reopened with latest build.'
             continue
         fi
         exit "$review_app_exit"

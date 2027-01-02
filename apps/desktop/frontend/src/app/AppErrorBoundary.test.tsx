@@ -26,7 +26,7 @@ afterEach(() => {
 
 it("replaces a crashed app with recovery actions and logs the error", async () => {
   render(<AppErrorBoundary><Broken /></AppErrorBoundary>);
-  expect(screen.getByRole("alert").textContent).toContain("Soviff ran into a problem");
+  expect(screen.getByRole("alert").textContent).toContain("Tovvu ran into a problem");
   expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Open Home" })).toBeTruthy();
   const logged = api.mock.calls.filter(([route]) => route === "app/log-error");
@@ -35,7 +35,7 @@ it("replaces a crashed app with recovery actions and logs the error", async () =
   await waitFor(() => expect(screen.getByRole("link", { name: "Report a problem" }).getAttribute("href")).toContain("version=0.1.0"));
   fireEvent.click(screen.getByRole("button", { name: "Copy error" }));
   await screen.findByText("Error copied");
-  expect(copyText.mock.calls[0][0]).toContain("Soviff 0.1.0\nError: Broken view");
+  expect(copyText.mock.calls[0][0]).toContain("Tovvu 0.1.0\nError: Broken view");
 });
 
 it("leaves a working app alone", () => {

@@ -66,18 +66,18 @@ func (d *daemon) replace(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
-	err = syscall.Exec(executable, []string{executable, "--ptyd", d.state}, append(os.Environ(), "SOVIFF_PTY_HANDOVER="+string(b)))
+	err = syscall.Exec(executable, []string{executable, "--ptyd", d.state}, append(os.Environ(), "TOVVU_PTY_HANDOVER="+string(b)))
 	if err != nil {
 		fail(err)
 	}
 }
 func inherit() (handover, error) {
 	var h handover
-	value := os.Getenv("SOVIFF_PTY_HANDOVER")
+	value := os.Getenv("TOVVU_PTY_HANDOVER")
 	if value == "" {
 		return h, nil
 	}
-	os.Unsetenv("SOVIFF_PTY_HANDOVER")
+	os.Unsetenv("TOVVU_PTY_HANDOVER")
 	err := json.Unmarshal([]byte(value), &h)
 	return h, err
 }

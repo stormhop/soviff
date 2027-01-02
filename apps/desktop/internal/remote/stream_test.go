@@ -13,8 +13,8 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/store"
 )
 
 func chatDB(t *testing.T) *store.Store {
@@ -171,7 +171,7 @@ func TestStreamSocket(t *testing.T) {
 	snapshot := func(thread string, want int) frame {
 		req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/v1/chat/snapshot?project=a&thread="+thread, nil)
 		req.Header = headers.Clone()
-		req.Header.Set("X-Soviff-Remote", "1")
+		req.Header.Set("X-Tovvu-Remote", "1")
 		res, err := srv.Client().Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -245,7 +245,7 @@ func TestReaderScopeAndOutput(t *testing.T) {
 	get := func(path string, want int) string {
 		t.Helper()
 		r := httptest.NewRequest("GET", path, nil)
-		r.Header.Set("X-Soviff-Remote", "1")
+		r.Header.Set("X-Tovvu-Remote", "1")
 		r.AddCookie(&http.Cookie{Name: sessionName, Value: key})
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -256,7 +256,7 @@ func TestReaderScopeAndOutput(t *testing.T) {
 	}
 	for _, route := range []string{"/v1/chats", "/v1/chat/output", "/v1/chat/history"} {
 		r := httptest.NewRequest("GET", route, nil)
-		r.Header.Set("X-Soviff-Remote", "1")
+		r.Header.Set("X-Tovvu-Remote", "1")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != 401 {

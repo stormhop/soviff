@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/workspaces"
 )
 
 var tinyPNGBytes, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=")
@@ -234,7 +234,7 @@ func TestGitLabProjectIconRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tracker.DefaultSecretStore.Save(ctx, hostedService, "Soviff", string(raw)); err != nil {
+	if err := tracker.DefaultSecretStore.Save(ctx, hostedService, "Tovvu", string(raw)); err != nil {
 		t.Fatal(err)
 	}
 	var calls atomic.Int32

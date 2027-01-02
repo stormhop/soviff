@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
-	"github.com/stormhop/soviff/apps/desktop/internal/provider"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/orchestration"
+	"github.com/stormhop/tovvu/apps/desktop/internal/provider"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 type mailTurn struct {
@@ -119,7 +119,7 @@ func TestOrchestrationMailboxAdmissionAndProcessExit(t *testing.T) {
 	waitThread(t, h, owner.ID)
 	long := strings.Repeat("x", 70000)
 	call(owner.ID, "send", orchestration.Flags{"to": "dispatch:" + dispatch, "body": long})
-	pointer := turn(id, "soviff orchestration check --run")
+	pointer := turn(id, "tovvu orchestration check --run")
 	if strings.Contains(pointer.prompt, long) {
 		t.Fatal("Oversized mail injected into transcript")
 	}

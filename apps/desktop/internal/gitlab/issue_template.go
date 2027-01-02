@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/github"
-	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+	"github.com/stormhop/tovvu/apps/desktop/internal/github"
+	"github.com/stormhop/tovvu/apps/desktop/internal/tracker"
 )
 
 func notFound(err error) bool {

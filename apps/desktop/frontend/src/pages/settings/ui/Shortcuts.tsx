@@ -75,7 +75,7 @@ export function Shortcuts() {
         value={settings.terminalShortcutPolicy}
         options={[
           ["terminal-first", "Terminal first"],
-          ["soviff-first", "Soviff first"],
+          ["tovvu-first", "Tovvu first"],
         ]}
         segmented
         onSave={(terminalShortcutPolicy) => update({ terminalShortcutPolicy })}

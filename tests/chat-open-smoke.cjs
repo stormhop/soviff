@@ -6,7 +6,7 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-chat-open-");
+  const preview = await startTempPreview("tovvu-chat-open-");
   const browser = await playwright[process.env.REVIEW_BROWSER || "webkit"].launch();
   try {
     const { dir, url } = preview;

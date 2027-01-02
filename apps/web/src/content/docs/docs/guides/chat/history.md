@@ -14,7 +14,7 @@ description: "Take back a turn, try another direction or continue with a differe
 
 Click **Undo turn** on the changed files card. Your message returns to the message field.
 
-This works with Codex and Claude Code in Git projects, because Soviff saves a snapshot of the files before and after each turn. To turn snapshots off, use **Undo agent turns** in **Settings → Chat**.
+This works with Codex and Claude Code in Git projects, because Tovvu saves a snapshot of the files before and after each turn. To turn snapshots off, use **Undo agent turns** in **Settings → Chat**.
 
 ## Rewind and fork
 

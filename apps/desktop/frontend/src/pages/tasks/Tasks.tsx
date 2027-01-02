@@ -42,7 +42,7 @@ import { RepositoryScope, wholeAccount } from "./RepositoryScope";
 import { TaskEmpty } from "./TaskEmpty";
 import "./tasks.css";
 
-const providerKey = "soviff.tasks.provider.v1";
+const providerKey = "tovvu.tasks.provider.v1";
 
 type IssuesView = { text: string; options: MergeQuery; page: number; position: IssuePosition };
 
@@ -143,7 +143,7 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
   const getAttachedWorkspace = useAttachedWorkspace();
   const ids = allIds.filter((id) => projects[id] && projectSpaceId(projects[id], spaces) === space.id);
   const connection = useConnections().of(space, provider);
-  const scopeKey = "soviff.tasks.repository." + space.id + "." + provider;
+  const scopeKey = "tovvu.tasks.repository." + space.id + "." + provider;
   const [linked, link] = useState("");
   const [chosen, choose] = useState(() => localStorage.getItem(scopeKey) ?? "");
   const viewKey = useMemo(() => ["issues-view", scopeKey, accountId], [scopeKey, accountId]);
@@ -151,7 +151,7 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
   const [text, search] = useState(memory?.text ?? "");
   const [query, setQuery] = useState(memory?.text.trim() ?? "");
   const [options, setOptions] = useState<MergeQuery>(memory?.options ?? { ...defaultMergeQuery, state: "all", role: "all" });
-  const [split, setSplit] = useState(() => localStorage.getItem("soviff.tasks.issues.layout") === "split");
+  const [split, setSplit] = useState(() => localStorage.getItem("tovvu.tasks.issues.layout") === "split");
   const { role, state, sort, filters } = options;
   const mine = role === "assigned";
   const [page, paginate] = useState(memory?.page ?? 1);
@@ -315,7 +315,7 @@ function HostedTasks({ space, provider, accountId, issues }: { space: Space; pro
             split={split}
             toggle={(next) => {
               setSplit(next);
-              localStorage.setItem("soviff.tasks.issues.layout", next ? "split" : "list");
+              localStorage.setItem("tovvu.tasks.issues.layout", next ? "split" : "list");
             }}
             rows={loaded}
             count={!isLoading && !error && page === 1 && loaded.length < 30 ? loaded.length : undefined}

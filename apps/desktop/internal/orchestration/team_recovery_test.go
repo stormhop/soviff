@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
 )
 
 func recoveryFixture(t *testing.T, review bool) (*Service, string) {
@@ -207,7 +207,7 @@ func TestTeamDeclineNeedsUserClarification(t *testing.T) {
 	if err != nil || len(rows) != 2 || rows[1].str("taskId") != task || rows[1].str("retryOf") != "failed" {
 		t.Fatal(rows, err)
 	}
-	if err := s.FinishTeamWorker(t.Context(), "implementation", "Updated docs\nSOVIFF_RESULT "+rows[1].str("id")+" succeeded"); err != nil {
+	if err := s.FinishTeamWorker(t.Context(), "implementation", "Updated docs\nTOVVU_RESULT "+rows[1].str("id")+" succeeded"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = one(s.db, finishedTeam, run); err != nil {

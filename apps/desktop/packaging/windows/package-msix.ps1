@@ -3,13 +3,13 @@ param(
   [string]$Version = "0.0.0",
   [ValidateSet("amd64", "arm64")]
   [string]$Architecture = "amd64",
-  [string]$IdentityName = "dev.soviff.app",
-  [string]$Publisher = "CN=Soviff",
-  [string]$PublisherDisplayName = "Soviff",
-  [string]$DisplayName = "Soviff",
+  [string]$IdentityName = "dev.tovvu.app",
+  [string]$Publisher = "CN=Tovvu",
+  [string]$PublisherDisplayName = "Tovvu",
+  [string]$DisplayName = "Tovvu",
   [string]$Description = "Local Git diff, review and coding agent workspace",
-  [string]$ExecutablePath = "build/bin/soviff-desktop.exe",
-  [string]$CliExecutablePath = "build/bin/soviff.exe",
+  [string]$ExecutablePath = "build/bin/tovvu-desktop.exe",
+  [string]$CliExecutablePath = "build/bin/tovvu.exe",
   [string]$IconPath = "packaging/icon.png",
   [string]$OutputPath = "",
   [string]$CertificatePath = "",
@@ -155,13 +155,13 @@ if (-not (Test-Path -LiteralPath $icon -PathType Leaf)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {
-  $OutputPath = "build/bin/soviff-$msixVersion-windows-$Architecture.msix"
+  $OutputPath = "build/bin/tovvu-$msixVersion-windows-$Architecture.msix"
 }
 $output = Resolve-DesktopPath $OutputPath
 $outputDir = Split-Path -Parent $output
 New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
 
-$stageRoot = Join-Path $DesktopRoot "build/msix/Soviff"
+$stageRoot = Join-Path $DesktopRoot "build/msix/Tovvu"
 $assetsDir = Join-Path $stageRoot "Assets"
 if (Test-Path -LiteralPath $stageRoot) {
   Remove-Item -LiteralPath $stageRoot -Recurse -Force
@@ -201,7 +201,7 @@ $manifest = @"
     <Resource Language="en-us" />
   </Resources>
   <Applications>
-    <Application Id="Soviff" Executable="$(Escape-Xml $exeName)" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="Tovvu" Executable="$(Escape-Xml $exeName)" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="$(Escape-Xml $DisplayName)" Description="$(Escape-Xml $Description)" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
     </Application>
   </Applications>

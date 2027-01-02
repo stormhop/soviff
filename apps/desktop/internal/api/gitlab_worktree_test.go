@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
+	"github.com/stormhop/tovvu/apps/desktop/internal/model"
+	"github.com/stormhop/tovvu/apps/desktop/internal/testcli"
 )
 
 func mergeRequestWorktree(project, branch string) Request {
@@ -98,12 +98,12 @@ func TestGitLabWorktreeFetchesOnlyOnCreate(t *testing.T) {
 	dir := t.TempDir()
 	ssh := filepath.Join(dir, "ssh")
 	testcli.Script(t, ssh, `#!/bin/sh
-printf 'fetch\n' >> "$SOVIFF_TEST_CALLS"
-exec git-upload-pack "$SOVIFF_TEST_REMOTE"
+printf 'fetch\n' >> "$TOVVU_TEST_CALLS"
+exec git-upload-pack "$TOVVU_TEST_REMOTE"
 `)
-	t.Setenv("SOVIFF_TEST_REMOTE", remote)
+	t.Setenv("TOVVU_TEST_REMOTE", remote)
 	calls := filepath.Join(dir, "calls")
-	t.Setenv("SOVIFF_TEST_CALLS", calls)
+	t.Setenv("TOVVU_TEST_CALLS", calls)
 	t.Setenv("GIT_SSH_VARIANT", "ssh")
 	t.Setenv("GIT_SSH_COMMAND", "'"+filepath.ToSlash(ssh)+"'")
 	t.Setenv("GIT_ALLOW_PROTOCOL", "ssh")

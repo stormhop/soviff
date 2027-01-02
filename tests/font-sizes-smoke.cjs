@@ -9,7 +9,7 @@ const { post } = require("./lib/workspace-smoke.cjs");
 async function checkReadingPosition(preview, page, chat) {
   await page.goto("about:blank");
   const demo = (await fs.readdir(preview.state)).find((name) => name.startsWith("demo-"));
-  execFileSync("sqlite3", [path.join(preview.state, demo, "soviff.db")], {
+  execFileSync("sqlite3", [path.join(preview.state, demo, "tovvu.db")], {
     input: `
       PRAGMA trusted_schema=ON;
       BEGIN;
@@ -52,7 +52,7 @@ async function checkReadingPosition(preview, page, chat) {
 }
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-font-sizes-", process.env, { fixture: "demo" });
+  const preview = await startTempPreview("tovvu-font-sizes-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();

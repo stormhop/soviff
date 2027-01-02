@@ -6,7 +6,7 @@ const browsers = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-jump-");
+  const preview = await startTempPreview("tovvu-jump-");
   let browser;
   try {
     async function post(route, data = {}) {
@@ -99,7 +99,7 @@ async function smoke() {
         ],
       },
     });
-    const db = path.join(preview.state, "soviff.db");
+    const db = path.join(preview.state, "tovvu.db");
     const sql = (query) =>
       execFileSync("sqlite3", [db], { input: query, encoding: "utf8" });
     const columns = sql("select name from pragma_table_info('threads')")
